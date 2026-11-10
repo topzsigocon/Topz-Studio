@@ -1,0 +1,110 @@
+name: Unpack update
+
+# Deliver an update as ONE zip: put it in updates/ (e.g. updates/update.zip) and push,
+# or run this workflow manually. The zip is validated, applied, built, and only then
+# committed. If anything fails nothing is pushed.
+
+on:
+  push:
+    branches: [main]
+    paths: ['updates/*.zip']
+  workflow_dispatch:
+    inputs:
+      zip:
+        description: 'Path of the zip inside the repo'
+        default: 'updates/update.zip'
+        required: true
+      commit:
+        description: 'Commit and push the result (false = dry run, build only)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: unpack-update
+  cancel-in-progress: false
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Locate update zip
+        id: find
+        env:
+          INPUT_ZIP: ${{ github.event.inputs.zip }}
+        run: |
+          if [ -n "$INPUT_ZIP" ]; then
+            case "$INPUT_ZIP" in /*|*..*) echo "::error::Invalid zip path: $INPUT_ZIP"; exit 1;; esac
+            ZIP="$INPUT_ZIP"
+          else
+            COUNT=$(ls updates/*.zip 2>/dev/null | wc -l)
+            if [ "$COUNT" -ne 1 ]; then
+              echo "::error::Expected exactly one zip in updates/, found $COUNT. Keep only the update you want applied."
+              exit 1
+            fi
+            ZIP=$(ls updates/*.zip)
+          fi
+          [ -f "$ZIP" ] || { echo "::error::Zip not found in repository: $ZIP"; exit 1; }
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+
+      - name: Validate and apply zip
+        run: python3 tools/unpack_update.py "${{ steps.find.outputs.zip }}" "$GITHUB_WORKSPACE"
+
+      - name: Validate project files
+        run: |
+          [ -f gradle/wrapper/gradle-wrapper.jar ] || { echo "::error::gradle/wrapper/gradle-wrapper.jar missing"; exit 1; }
+          chmod +x gradlew
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-34 build-tools;34.0.0'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Build debug APK
+        run: ./gradlew --no-daemon assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TopzStudio-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Commit and push (only after a successful build)
+        if: github.event_name == 'push' || github.event.inputs.commit == 'true'
+        env:
+          ZIP: ${{ steps.find.outputs.zip }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q --cached -f -- "$ZIP" 2>/dev/null || true
+          rm -f -- "$ZIP"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Apply update from $(basename "$ZIP")"
+            git push || { echo "::error::Push failed (new commits on main?). Re-run this workflow."; exit 1; }
+          fi
+
+      - name: Report result
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            echo "### ✅ Update applied and APK built — artifact **TopzStudio-debug-apk**." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### ❌ Update NOT applied — nothing was pushed. See the failing step." >> "$GITHUB_STEP_SUMMARY"
+          fi
