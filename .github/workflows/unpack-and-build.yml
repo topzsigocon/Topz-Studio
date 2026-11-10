@@ -1,0 +1,73 @@
+name: Topz Studio Unpack and Build
+on:
+  push:
+    paths: [ 'updates/*.zip' ]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: topz-studio-unpack-build
+  cancel-in-progress: false
+jobs:
+  unpack-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Validate and safely extract update ZIP
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, zipfile
+          root = pathlib.Path('.').resolve()
+          archives = sorted(pathlib.Path('updates').glob('*.zip'))
+          if len(archives) != 1:
+              raise SystemExit(f'Expected exactly one ZIP in updates/, found {len(archives)}')
+          archive = archives[0]
+          with zipfile.ZipFile(archive) as z:
+              entries = z.infolist()
+              if not entries:
+                  raise SystemExit('Update ZIP is empty')
+              for item in entries:
+                  name = item.filename.replace('\\\\', '/')
+                  parts = pathlib.PurePosixPath(name).parts
+                  if name.startswith('/') or '..' in parts or not parts:
+                      raise SystemExit(f'Unsafe ZIP path: {item.filename}')
+                  if parts[0] in {'.git', 'updates'}:
+                      raise SystemExit(f'Update ZIP may not write into {parts[0]}/')
+                  target = (root / pathlib.Path(*parts)).resolve()
+                  if target != root and root not in target.parents:
+                      raise SystemExit(f'ZIP path escapes repository: {item.filename}')
+              z.extractall(root)
+          archive.unlink()
+          PY
+      - name: Commit extracted update
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'No project changes found in update ZIP.'
+            exit 1
+          fi
+          git commit -m "Apply Topz Studio update package"
+          git push
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.4'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Topz-Studio-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
