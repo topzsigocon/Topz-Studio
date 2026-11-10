@@ -2,7 +2,7 @@
 
 Origin: the existing **Vec.Draw** repo, used as the foundation of the vector engine only.
 Nothing from its UI is meant to survive; `app/…/MainActivity.kt`, `Pop.kt` and `VecCanvas.kt`
-are a **temporary host** so the engine can be run and tested until the new TOPZ workspace exists.
+are a **temporary host** so the engine can be run and tested until the new Topz Studio workspace exists.
 
 ## Layout
 

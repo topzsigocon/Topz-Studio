@@ -12,7 +12,7 @@ Rules
   * Files are only added or replaced. Nothing is deleted unless the ZIP carries a
     `_delete.txt` manifest (one repo-relative file path per line); only those exact
     files are removed, directories and wildcards are refused.
-  * .git/, .github/ and updates/ are protected (GITHUB_TOKEN cannot push workflow
+  * .git/, .github/, updates/ and keystore/ (the signing key) are protected (GITHUB_TOKEN cannot push workflow
     changes); such entries are skipped with a warning.
   * XML / JSON / Kotlin / Gradle files are sanity-checked, and the resulting tree
     must still contain the required project files.
@@ -28,7 +28,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 KNOWN_ROOTS = {"app", "core", "docs", "gradle", "tools", "updates", ".github"}
-PROTECTED = (".git/", ".github/", "updates/")
+PROTECTED = (".git/", ".github/", "updates/", "keystore/")
 REQUIRED = ["settings.gradle.kts", "build.gradle.kts", "app/build.gradle.kts",
             "core/build.gradle.kts", "app/src/main/AndroidManifest.xml", "gradlew"]
 MAX_TOTAL = 500 * 1024 * 1024

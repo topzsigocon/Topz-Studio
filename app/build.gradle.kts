@@ -10,11 +10,26 @@ android {
         applicationId = "com.topz.studio"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.2.0"
+        // Minutes since 2026-01-01: always increases, so every new build installs over the old one.
+        versionCode = ((System.currentTimeMillis() / 1000L - 1_767_225_600L) / 60L).toInt().coerceAtLeast(2)
+        versionName = "0.4.0"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
-    buildTypes { release { isMinifyEnabled = false } }
+    // Permanent signing key (keystore/topz-studio.jks). Every build - debug and release - is signed with
+    // it, so updates install over the previous version without uninstalling. KEEP THE REPOSITORY PRIVATE
+    // and keep a backup of the .jks: with a different key Android refuses to update the app.
+    signingConfigs {
+        create("topz") {
+            storeFile = rootProject.file("keystore/topz-studio.jks")
+            storePassword = "wAV3Nvb7CNA239jEieI6n5wPAGn9"
+            keyAlias = "topz"
+            keyPassword = "wAV3Nvb7CNA239jEieI6n5wPAGn9"
+        }
+    }
+    buildTypes {
+        debug { signingConfig = signingConfigs.getByName("topz") }
+        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("topz") }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }

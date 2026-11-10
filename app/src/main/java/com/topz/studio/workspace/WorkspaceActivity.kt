@@ -1,0 +1,679 @@
+package com.topz.studio.workspace
+
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import com.topz.studio.document.ImageIO
+import com.topz.studio.document.TopzFile
+import com.topz.studio.drawing.Blends
+import com.topz.studio.drawing.BrushLibrary
+import com.topz.studio.drawing.PaintDocument
+import com.topz.studio.drawing.PaintLayer
+import com.topz.studio.vector.ColorWheelView
+import com.topz.studio.vector.CreateAny
+import com.topz.studio.vector.FlowLayout
+import com.topz.studio.vector.IconView
+import com.topz.studio.vector.MainActivity
+import com.topz.studio.vector.R
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Topz Studio workspace. Layout follows the familiar mobile-painting arrangement:
+ * top bar (menu, undo / redo), canvas, quick size / opacity sliders and a bottom tool bar
+ * (brush, eraser, fill, picker, move, colour, layers). Layers dock on the right in landscape
+ * and slide up as a sheet in portrait.
+ */
+class WorkspaceActivity : AppCompatActivity() {
+    private lateinit var pv: PaintView
+    private lateinit var autosaveFile: File
+    private val toolBtns = LinkedHashMap<Tool, LinearLayout>()
+    private var undoBtn: View? = null
+    private var redoBtn: View? = null
+    private var colorBtn: View? = null
+    private var quickHolder: LinearLayout? = null
+    private var layersOpen: Boolean? = null     // null = default for the orientation
+    private val layersPanel: LinearLayout by lazy { buildLayersPanel() }
+    private lateinit var layerList: LinearLayout
+    private lateinit var layerProps: LinearLayout
+
+    private var currentUri: Uri? = null
+    @Volatile private var changed = false
+    private val saving = AtomicBoolean(false)
+    private val handler = Handler(Looper.getMainLooper())
+    private val autosaveTask = Runnable { autosave() }
+    private var exportFmt = ImageIO.Format.PNG
+    private val prefs by lazy { getSharedPreferences("topz", MODE_PRIVATE) }
+
+    private val saveAsLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) { currentUri = uri; saveTo(uri) } }
+    private val openLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) openFrom(uri) }
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importFrom(uri) }
+    private val exportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportTo(uri) }
+
+    // ---- original flat icons (24x24 grid, see IconView) ----
+    private object Ic {
+        const val BRUSH = "M5 19c1.5 0 2.5-1 2.5-2.5L9 15l2 2-1.5 1.5C8.5 20 7 20 5 19z|~M11 15l7-9 2 2-9 7z"
+        const val ERASER = "M5 14l8-8 6 6-6 6H8z|M13 18h7"
+        const val FILL = "~M5 12l7-7 7 7-7 7z|M5 12l7-7 7 7-7 7z|M19.5 15c1 1.4 1.8 2.4 1.8 3.4a1.8 1.8 0 0 1-3.6 0c0-1 .8-2 1.8-3.4z"
+        const val PICKER = "M15 4l5 5-2 2-5-5z|M13 8l-8 8v3h3l8-8"
+        const val HAND = "M6 13V8|M9.5 12V5|M13 12V6|M16.5 13V9|M6 13c0 5 2 8 6 8s6-3 6-8"
+        const val UNDO = "M9 8L4 12l5 4|M4 12h9c4 0 6 2 6 5s-2 4-5 4h-2"
+        const val REDO = "M15 8l5 4-5 4|M20 12h-9c-4 0-6 2-6 5s2 4 5 4h2"
+        const val LAYERS = "M12 4l9 5-9 5-9-5z|M3 14l9 5 9-5"
+        const val VECTOR = "~M12 3l5 9-5 9-7-9z|M12 3v9|@M11 11h2v2h-2z"
+        const val MENU = "M4 6h16|M4 12h16|M4 18h10"
+        const val CLOSE = "M6 6l12 12|M18 6L6 18"
+        const val EYE = "M2 12c3-6 7-7 10-7s7 1 10 7c-3 6-7 7-10 7S5 18 2 12z|@M11 11h2v2h-2z"
+        const val LOCK = "M6 11h12v9H6z|M8 11V8c0-3 8-3 8 0v3"
+    }
+
+    private val palette = intArrayOf(
+        0xFF111111.toInt(), 0xFFFFFFFF.toInt(), 0xFF7A7F8C.toInt(), 0xFFD4AF37.toInt(), 0xFFE5B94C.toInt(),
+        0xFFE53935.toInt(), 0xFFFB8C00.toInt(), 0xFFFDD835.toInt(), 0xFF43A047.toInt(), 0xFF1E88E5.toInt(),
+        0xFF071629.toInt(), 0xFF8E24AA.toInt()
+    )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        autosaveFile = File(filesDir, "autosave.topz")
+        pv = PaintView(this)
+        pv.onColorPicked = { c -> setColor(c) }
+        pv.onDocChanged = { markChanged(); refreshLayers(); updateUndoState() }
+        pv.onMessage = { m -> Toast.makeText(this, m, Toast.LENGTH_SHORT).show() }
+        build()
+        restoreAutosave()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        layersOpen = null
+        build()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        handler.removeCallbacks(autosaveTask)
+        autosave()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(autosaveTask)
+        super.onDestroy()
+    }
+
+    // ---- helpers ----
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).roundToInt()
+    private fun lp(w: Int, h: Int, wt: Float = 0f) = LinearLayout.LayoutParams(w, h, wt)
+    private fun mlp(l: Int = 0, t: Int = 0, r: Int = 0, b: Int = 0) =
+        ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.setMargins(l, t, r, b) }
+    private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+    private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+    private fun rounded(color: Int, r: Int = 10) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
+
+    private fun msg(m: String) = runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_SHORT).show() }
+
+    private fun iconBtn(path: String, click: () -> Unit): FrameLayout = FrameLayout(this).apply {
+        addView(IconView(context, path), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        setOnClickListener { click() }
+    }
+
+    private fun chip(text: String, click: () -> Unit): TextView = TextView(this).apply {
+        this.text = text; textSize = 12f; setTextColor(Theme.METAL)
+        background = rounded(Theme.MED_GRAY, 8)
+        setPadding(dp(10), dp(6), dp(10), dp(6))
+        setOnClickListener { click() }
+    }
+
+    private fun toggle(label: String, get: () -> Boolean, set: (Boolean) -> Unit): TextView {
+        lateinit var t: TextView
+        fun upd() { t.text = "$label: ${if (get()) "on" else "off"}" }
+        t = chip("") { set(!get()); upd() }
+        upd()
+        return t
+    }
+
+    private fun slider(
+        label: String, min: Int, max: Int, value: Int,
+        onStart: () -> Unit = {}, onStop: () -> Unit = {}, onChange: (Int) -> Unit
+    ): LinearLayout {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val t = TextView(this).apply { text = "$label $value"; setTextColor(Theme.WHITE); textSize = 11f }
+        val sb = SeekBar(this).apply {
+            this.max = max - min
+            progress = (value - min).coerceIn(0, max - min)
+            progressTintList = ColorStateList.valueOf(Theme.METAL)
+            thumbTintList = ColorStateList.valueOf(Theme.METAL)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    val v = p + min
+                    t.text = "$label $v"
+                    if (fromUser) onChange(v)
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) { onStart() }
+                override fun onStopTrackingTouch(s: SeekBar?) { onStop() }
+            })
+        }
+        row.addView(t, lp(dp(72), WRAP))
+        row.addView(sb, lp(0, WRAP, 1f))
+        return row
+    }
+
+    private fun setColor(c: Int) { pv.color = c; updateColorBtn() }
+
+    // ---- layout ----
+    private fun build() {
+        val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        (pv.parent as? ViewGroup)?.removeView(pv)
+        (layersPanel.parent as? ViewGroup)?.removeView(layersPanel)
+        toolBtns.clear()
+        val open = layersOpen ?: land
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.BLACK) }
+        root.addView(topBar(), lp(MATCH, WRAP))
+        if (land) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(pv, lp(0, MATCH, 1f))
+            row.addView(layersPanel, lp(dp(260), MATCH))
+            layersPanel.visibility = if (open) View.VISIBLE else View.GONE
+            root.addView(row, lp(MATCH, 0, 1f))
+        } else {
+            val frame = FrameLayout(this)
+            frame.addView(pv, FrameLayout.LayoutParams(MATCH, MATCH))
+            frame.addView(layersPanel, FrameLayout.LayoutParams(MATCH, dp(330), Gravity.BOTTOM))
+            layersPanel.visibility = if (open) View.VISIBLE else View.GONE
+            root.addView(frame, lp(MATCH, 0, 1f))
+        }
+        val qh = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.DEEP_NAVY) }
+        quickHolder = qh
+        root.addView(qh, lp(MATCH, WRAP))
+        root.addView(toolBar(), lp(MATCH, dp(60)))
+        setContentView(root)
+        refreshQuick(); refreshToolStates(); refreshLayers(); updateUndoState(); updateColorBtn()
+    }
+
+    private fun topBar(): View {
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Theme.DARK_BLUE); setPadding(dp(4), 0, dp(4), 0)
+        }
+        bar.addView(iconBtn(Ic.MENU) { fileMenu() }, lp(dp(44), dp(44)))
+        bar.addView(TextView(this).apply {
+            text = "Topz Studio"; setTextColor(Theme.METAL); textSize = 16f
+            setTypeface(typeface, Typeface.BOLD); setPadding(dp(6), 0, 0, 0)
+        }, lp(0, WRAP, 1f))
+        undoBtn = iconBtn(Ic.UNDO) { pv.undo() }.also { bar.addView(it, lp(dp(44), dp(44))) }
+        redoBtn = iconBtn(Ic.REDO) { pv.redo() }.also { bar.addView(it, lp(dp(44), dp(44))) }
+        bar.addView(iconBtn(Ic.VECTOR) { startActivity(Intent(this, MainActivity::class.java)) }, lp(dp(44), dp(44)))
+        wrap.addView(bar, lp(MATCH, dp(48)))
+        wrap.addView(View(this).apply { setBackgroundColor(0x55D4AF37) }, lp(MATCH, dp(1)))
+        return wrap
+    }
+
+    private fun toolBar(): View {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setBackgroundColor(Theme.DARK_BLUE); setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        fun label(text: String) = TextView(this).apply {
+            this.text = text; textSize = 10f; gravity = Gravity.CENTER; setTextColor(Theme.WHITE); maxLines = 1
+        }
+        fun tool(icon: String, text: String, t: Tool) {
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+            col.addView(IconView(this, icon), lp(dp(24), dp(24)))
+            col.addView(label(text), lp(WRAP, WRAP))
+            col.setOnClickListener {
+                if (pv.tool == t && t == Tool.BRUSH) brushDialog()
+                else { pv.tool = t; refreshToolStates(); refreshQuick() }
+            }
+            toolBtns[t] = col
+            bar.addView(col, lp(0, MATCH, 1f).also { it.setMargins(dp(2), 0, dp(2), 0) })
+        }
+        tool(Ic.BRUSH, "Brush", Tool.BRUSH)
+        tool(Ic.ERASER, "Eraser", Tool.ERASER)
+        tool(Ic.FILL, "Fill", Tool.FILL)
+        tool(Ic.PICKER, "Pick", Tool.PICKER)
+        tool(Ic.HAND, "Move", Tool.HAND)
+        val cw = FrameLayout(this)
+        val dot = View(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(pv.color); setStroke(dp(3), Theme.GOLD) }
+        }
+        cw.addView(dot, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
+        cw.setOnClickListener { colorDialog() }
+        colorBtn = dot
+        bar.addView(cw, lp(0, MATCH, 1f))
+        val lay = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        lay.addView(IconView(this, Ic.LAYERS), lp(dp(24), dp(24)))
+        lay.addView(label("Layers"), lp(WRAP, WRAP))
+        lay.setOnClickListener { toggleLayers() }
+        bar.addView(lay, lp(0, MATCH, 1f))
+        return bar
+    }
+
+    private fun refreshQuick() {
+        val h = quickHolder ?: return
+        h.removeAllViews()
+        h.addView(contextBar(), lp(MATCH, WRAP))
+    }
+
+    private fun contextBar(): View {
+        val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(2), dp(12), dp(2))
+        }
+        fun hint(text: String) { col.addView(TextView(this).apply { this.text = text; setTextColor(Theme.WHITE); textSize = 12f; setPadding(0, dp(10), 0, dp(10)) }) }
+        when (pv.tool) {
+            Tool.BRUSH, Tool.ERASER -> {
+                val b = pv.brush
+                val size = slider("Size", 1, 300, b.size.roundToInt().coerceIn(1, 300)) { b.size = it.toFloat() }
+                val opacity = slider("Opacity", 1, 100, (b.opacity * 100).roundToInt().coerceIn(1, 100)) { b.opacity = it / 100f }
+                if (land) {
+                    val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                    r.addView(size, lp(0, WRAP, 1f)); r.addView(View(this), lp(dp(16), 1)); r.addView(opacity, lp(0, WRAP, 1f))
+                    col.addView(r, lp(MATCH, WRAP))
+                } else {
+                    col.addView(size, lp(MATCH, WRAP)); col.addView(opacity, lp(MATCH, WRAP))
+                }
+            }
+            Tool.FILL -> col.addView(slider("Tolerance", 0, 128, pv.fillTolerance) { pv.fillTolerance = it }, lp(MATCH, WRAP))
+            Tool.PICKER -> hint("Touch the canvas to pick a colour")
+            Tool.HAND -> hint("Drag to move the canvas")
+        }
+        return col
+    }
+
+    private fun refreshToolStates() {
+        for ((t, v) in toolBtns) {
+            val sel = t == pv.tool
+            v.background = rounded(if (sel) Theme.GOLD else Theme.DARK_BLUE, 12)
+            (v.getChildAt(0) as? IconView)?.let { it.isSelected = sel; it.invalidate() }
+            (v.getChildAt(1) as? TextView)?.setTextColor(if (sel) Theme.DEEP_NAVY else Theme.WHITE)
+        }
+    }
+
+    private fun updateUndoState() {
+        undoBtn?.alpha = if (pv.doc.history.canUndo) 1f else 0.35f
+        redoBtn?.alpha = if (pv.doc.history.canRedo) 1f else 0.35f
+    }
+
+    private fun updateColorBtn() { (colorBtn?.background as? GradientDrawable)?.setColor(pv.color) }
+
+    private fun toggleLayers() {
+        val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val cur = layersOpen ?: land
+        layersOpen = !cur
+        layersPanel.visibility = if (!cur) View.VISIBLE else View.GONE
+    }
+
+    // ---- layers panel ----
+    private fun buildLayersPanel(): LinearLayout {
+        val p = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.DARK_GRAY); setPadding(dp(8), dp(4), dp(8), dp(8))
+        }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(TextView(this).apply { text = "Layers"; setTextColor(Theme.METAL); textSize = 15f }, lp(0, WRAP, 1f))
+        head.addView(iconBtn(Ic.CLOSE) { toggleLayers() }, lp(dp(40), dp(40)))
+        p.addView(head, lp(MATCH, WRAP))
+        layerList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        p.addView(ScrollView(this).apply { addView(layerList) }, lp(MATCH, 0, 1f))
+        layerProps = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        p.addView(layerProps, lp(MATCH, WRAP))
+        val actions = FlowLayout(this)
+        fun act(text: String, f: () -> Boolean, fail: String) =
+            actions.addView(chip(text) { if (f()) afterLayerEdit() else msg(fail) }, mlp(0, dp(4), dp(6), 0))
+        act("+ Add", { pv.doc.addLayer() }, "Layer limit reached for this canvas size")
+        act("Duplicate", { pv.doc.duplicateLayer() }, "Layer limit reached for this canvas size")
+        act("Delete", { pv.doc.deleteLayer() }, "A document needs at least one layer")
+        act("Merge down", { pv.doc.mergeDown() }, "Nothing to merge into (or layer hidden)")
+        act("Up", { pv.doc.moveLayer(1) }, "Already on top")
+        act("Down", { pv.doc.moveLayer(-1) }, "Already at the bottom")
+        p.addView(actions, lp(MATCH, WRAP))
+        return p
+    }
+
+    private fun afterLayerEdit() { pv.redraw(); refreshLayers(); updateUndoState(); markChanged() }
+
+    private fun refreshLayers() {
+        layersPanel // make sure the panel (and its lists) exist
+        val d = pv.doc
+        layerList.removeAllViews()
+        for (i in d.layers.indices.reversed()) {
+            val l = d.layers[i]
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                background = rounded(if (i == d.active) Theme.MED_GRAY else Theme.DARK_GRAY, 8)
+            }
+            val th = ImageView(this).apply {
+                setBackgroundColor(Theme.MED_GRAY)
+                val tw = 120; val thh = max(1, 120 * l.h / l.w)
+                setImageBitmap(Bitmap.createScaledBitmap(l.bmp, tw, thh, true))
+            }
+            row.addView(th, lp(dp(40), dp(40)))
+            row.addView(TextView(this).apply {
+                text = l.name; setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(8), 0, dp(4), 0)
+                setOnClickListener { d.active = i; refreshLayers() }
+                setOnLongClickListener { renameDialog(l); true }
+            }, lp(0, WRAP, 1f))
+            row.addView(iconBtn(Ic.EYE) { editLayer(l) { visible = !visible } }.apply { alpha = if (l.visible) 1f else 0.3f }, lp(dp(34), dp(34)))
+            row.addView(iconBtn(Ic.LOCK) { editLayer(l) { locked = !locked } }.apply { alpha = if (l.locked) 1f else 0.3f }, lp(dp(34), dp(34)))
+            layerList.addView(row, lp(MATCH, WRAP).also { it.setMargins(0, dp(3), 0, 0) })
+        }
+        refreshProps()
+    }
+
+    private fun refreshProps() {
+        layerProps.removeAllViews()
+        val d = pv.doc; val l = d.activeLayer()
+        var before = l.state()
+        layerProps.addView(slider("Opacity", 0, 100, (l.opacity * 100).roundToInt(),
+            onStart = { before = l.state() },
+            onStop = { d.pushProp(l, before); updateUndoState(); markChanged() }) {
+            l.opacity = it / 100f; pv.redraw()
+        }, lp(MATCH, WRAP))
+        val row = FlowLayout(this)
+        row.addView(chip("Blend: ${Blends.nameOf(l.blend)}") { blendDialog(l) }, mlp(0, dp(4), dp(6), 0))
+        row.addView(chip("Alpha lock: ${if (l.alphaLock) "on" else "off"}") { editLayer(l) { alphaLock = !alphaLock } }, mlp(0, dp(4), dp(6), 0))
+        layerProps.addView(row, lp(MATCH, WRAP))
+    }
+
+    private fun editLayer(l: PaintLayer, edit: PaintLayer.() -> Unit) {
+        val before = l.state()
+        l.edit()
+        pv.doc.pushProp(l, before)
+        afterLayerEdit()
+    }
+
+    // ---- dialogs ----
+    private fun dialog() = AlertDialog.Builder(this, R.style.AppDialog)
+
+    private fun renameDialog(l: PaintLayer) {
+        val et = EditText(this).apply { setText(l.name); setTextColor(Theme.WHITE); setSingleLine() }
+        dialog().setTitle("Layer name").setView(et)
+            .setPositiveButton("OK") { _, _ ->
+                val n = et.text.toString().trim()
+                if (n.isNotEmpty()) editLayer(l) { name = n }
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun blendDialog(l: PaintLayer) {
+        dialog().setTitle("Blend mode")
+            .setItems(Blends.all.map { it.first }.toTypedArray()) { _, i -> editLayer(l) { blend = Blends.all[i].second } }
+            .show()
+    }
+
+    private fun brushDialog() {
+        val b = pv.brush
+        var dlg: AlertDialog? = null
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
+        col.addView(TextView(this).apply { text = "Brush: ${b.name}"; setTextColor(Theme.METAL); textSize = 13f })
+        val presets = FlowLayout(this)
+        for (p in BrushLibrary.presets) {
+            presets.addView(chip(p.name) {
+                pv.brush = p.copy(); pv.tool = Tool.BRUSH
+                dlg?.dismiss(); refreshToolStates(); refreshQuick()
+            }, mlp(0, dp(6), dp(6), 0))
+        }
+        col.addView(presets, lp(MATCH, WRAP))
+        col.addView(slider("Hardness", 0, 100, (b.hardness * 100).roundToInt()) { b.hardness = it / 100f }, lp(MATCH, WRAP))
+        col.addView(slider("Smooth", 0, 92, (b.smoothing * 100).roundToInt().coerceIn(0, 92)) { b.smoothing = it / 100f }, lp(MATCH, WRAP))
+        col.addView(slider("Spacing", 1, 100, (b.spacing * 100).roundToInt().coerceIn(1, 100)) { b.spacing = it / 100f }, lp(MATCH, WRAP))
+        col.addView(slider("Min size", 0, 100, (b.minSize * 100).roundToInt().coerceIn(0, 100)) { b.minSize = it / 100f }, lp(MATCH, WRAP))
+        val tg = FlowLayout(this)
+        tg.addView(toggle("Pressure size", { b.pressureSize }, { b.pressureSize = it }), mlp(0, dp(8), dp(6), 0))
+        tg.addView(toggle("Pressure opacity", { b.pressureOpacity }, { b.pressureOpacity = it }), mlp(0, dp(8), dp(6), 0))
+        col.addView(tg, lp(MATCH, WRAP))
+        val sv = ScrollView(this).apply { addView(col) }
+        dlg = dialog().setTitle("Brushes").setView(sv)
+            .setPositiveButton("OK") { _, _ -> refreshQuick() }
+            .setOnDismissListener { refreshQuick() }
+            .create()
+        dlg?.show()
+    }
+
+    private fun recentColors(): List<Int> =
+        (prefs.getString("recent", "") ?: "").split(",").mapNotNull { it.toLongOrNull(16)?.toInt() }.take(12)
+
+    private fun rememberColor(c: Int) {
+        val l = listOf(c) + recentColors().filter { it != c }
+        prefs.edit().putString("recent", l.take(12).joinToString(",") { Integer.toHexString(it) }).apply()
+    }
+
+    private fun colorDialog() {
+        val old = pv.color
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        val wheel = ColorWheelView(this).apply { setColor(old) }
+        wheel.onChange = { c -> setColor(c) }
+        col.addView(wheel, lp(MATCH, dp(220)))
+        col.addView(slider("Bright", 0, 100, (wheel.value * 100).roundToInt()) { wheel.setValue(it / 100f) }, lp(MATCH, WRAP))
+        val quick = FlowLayout(this)
+        for (c in (recentColors() + palette.toList()).distinct().take(20)) {
+            quick.addView(View(this).apply {
+                background = rounded(c, 8)
+                setOnClickListener { wheel.setColor(c); setColor(c) }
+            }, ViewGroup.MarginLayoutParams(dp(32), dp(32)).also { it.setMargins(0, dp(8), dp(6), 0) })
+        }
+        col.addView(quick, lp(MATCH, WRAP))
+        dialog().setTitle("Colour").setView(ScrollView(this).apply { addView(col) })
+            .setPositiveButton("OK") { _, _ -> rememberColor(pv.color) }
+            .setNegativeButton("Cancel") { _, _ -> setColor(old) }
+            .show()
+    }
+
+    // ---- file menu ----
+    private fun fileMenu() {
+        val items = arrayOf(
+            "New canvas…", "Open project (.topz)…", "Save", "Save as…", "Export image (PNG / JPEG / WebP)…",
+            "Import image as layer…", "Fit canvas to screen", "Stylus only: ${if (pv.stylusOnly) "on" else "off"}"
+        )
+        dialog().setTitle("Topz Studio").setItems(items) { _, i ->
+            when (i) {
+                0 -> newCanvasDialog()
+                1 -> openLauncher.launch(arrayOf("*/*"))
+                2 -> { val u = currentUri; if (u != null) saveTo(u) else saveAsLauncher.launch("drawing.topz" to "application/octet-stream") }
+                3 -> saveAsLauncher.launch("drawing.topz" to "application/octet-stream")
+                4 -> exportDialog()
+                5 -> importLauncher.launch(arrayOf("image/*"))
+                6 -> pv.fit()
+                else -> pv.stylusOnly = !pv.stylusOnly
+            }
+        }.show()
+    }
+
+    private fun exportDialog() {
+        val fm = ImageIO.Format.values()
+        dialog().setTitle("Export image").setItems(fm.map { it.label }.toTypedArray()) { _, i ->
+            exportFmt = fm[i]
+            exportLauncher.launch("topz-drawing.${fm[i].ext}" to fm[i].mime)
+        }.show()
+    }
+
+    private fun newCanvasDialog() {
+        val items = arrayOf("1080 × 1920 (portrait)", "1920 × 1080 (landscape)", "2048 × 2048", "3000 × 3000", "Custom…")
+        dialog().setTitle("New canvas (closes the current drawing)").setItems(items) { _, i ->
+            when (i) {
+                0 -> createDoc(1080, 1920)
+                1 -> createDoc(1920, 1080)
+                2 -> createDoc(2048, 2048)
+                3 -> createDoc(3000, 3000)
+                else -> customCanvasDialog()
+            }
+        }.show()
+    }
+
+    private fun customCanvasDialog() {
+        fun field(hint: String) = EditText(this).apply {
+            this.hint = hint; inputType = InputType.TYPE_CLASS_NUMBER; setTextColor(Theme.WHITE); setHintTextColor(Theme.MED_GRAY)
+        }
+        val w = field("Width (px)"); val h = field("Height (px)")
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), 0) }
+        col.addView(w); col.addView(h)
+        dialog().setTitle("Custom canvas (64–8192 px)").setView(col)
+            .setPositiveButton("Create") { _, _ ->
+                createDoc(w.text.toString().toIntOrNull() ?: 0, h.text.toString().toIntOrNull() ?: 0)
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun createDoc(w: Int, h: Int) {
+        if (w !in 64..8192 || h !in 64..8192) { msg("Size must be between 64 and 8192 px"); return }
+        if (w.toLong() * h * 4 * 3 > Runtime.getRuntime().maxMemory() * 7 / 10) { msg("Not enough memory for that canvas size"); return }
+        try {
+            pv.setDocument(PaintDocument(w, h))
+            currentUri = null
+            refreshLayers(); updateUndoState(); markChanged()
+        } catch (e: OutOfMemoryError) {
+            msg("Out of memory — try a smaller canvas")
+        }
+    }
+
+    // ---- files: save / open / export / import ----
+    private fun saveTo(uri: Uri) {
+        val snap = try { pv.doc.snapshot() } catch (e: OutOfMemoryError) { msg("Not enough memory to save"); return }
+        Thread {
+            try {
+                val os = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open the file")
+                BufferedOutputStream(os, 65536).use { TopzFile.write(snap, it) }
+                msg("Saved")
+            } catch (e: Exception) {
+                currentUri = null
+                msg("Save failed: ${e.message}. Try Save as…")
+            } finally {
+                snap.release()
+            }
+        }.start()
+    }
+
+    private fun openFrom(uri: Uri) {
+        Thread {
+            try {
+                val d = contentResolver.openInputStream(uri)?.use { TopzFile.read(BufferedInputStream(it, 65536)) }
+                    ?: throw IOException("Cannot open the file")
+                runOnUiThread {
+                    pv.setDocument(d); currentUri = uri
+                    refreshLayers(); updateUndoState(); markChanged()
+                    msg("Opened")
+                }
+            } catch (e: OutOfMemoryError) {
+                msg("Not enough memory to open this file")
+            } catch (e: Exception) {
+                msg("Could not open: ${e.message}")
+            }
+        }.start()
+    }
+
+    private fun exportTo(uri: Uri) {
+        val bmp = pv.snapshot()
+        val f = exportFmt
+        Thread {
+            try {
+                val os = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open the file")
+                BufferedOutputStream(os, 65536).use { ImageIO.export(bmp, f, it) }
+                msg("Exported ${f.label}")
+            } catch (e: Exception) {
+                msg("Export failed: ${e.message}")
+            } finally {
+                bmp.recycle()
+            }
+        }.start()
+    }
+
+    private fun importFrom(uri: Uri) {
+        val side = max(pv.doc.w, pv.doc.h)
+        Thread {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Cannot open the file")
+                if (bytes.size > 120 * 1024 * 1024) throw IOException("Image file is too large")
+                val bmp = ImageIO.decode(bytes, side) ?: throw IOException("Unsupported image")
+                runOnUiThread {
+                    val ok = pv.doc.addImageLayer(bmp, "Image")
+                    bmp.recycle()
+                    if (ok) { pv.redraw(); refreshLayers(); updateUndoState(); markChanged() }
+                    else msg("Layer limit reached for this canvas size")
+                }
+            } catch (e: OutOfMemoryError) {
+                msg("Not enough memory to import this image")
+            } catch (e: Exception) {
+                msg("Import failed: ${e.message}")
+            }
+        }.start()
+    }
+
+    // ---- autosave / crash recovery ----
+    private fun markChanged() {
+        changed = true
+        handler.removeCallbacks(autosaveTask)
+        handler.postDelayed(autosaveTask, 20_000L)
+    }
+
+    private fun autosave() {
+        if (!changed || !saving.compareAndSet(false, true)) return
+        val snap = try { pv.doc.snapshot() } catch (e: OutOfMemoryError) { saving.set(false); return }
+        changed = false
+        val target = autosaveFile
+        Thread {
+            try {
+                val tmp = File(target.parentFile, "autosave.tmp")
+                FileOutputStream(tmp).use { fos ->
+                    val bos = BufferedOutputStream(fos, 65536)
+                    TopzFile.write(snap, bos)
+                    bos.flush()
+                    fos.fd.sync()
+                }
+                if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
+            } catch (e: Exception) {
+                changed = true
+            } finally {
+                snap.release()
+                saving.set(false)
+            }
+        }.start()
+    }
+
+    private fun restoreAutosave() {
+        val f = autosaveFile
+        if (!f.exists()) return
+        Thread {
+            try {
+                val d = FileInputStream(f).use { TopzFile.read(BufferedInputStream(it, 65536)) }
+                runOnUiThread {
+                    if (isDestroyed || changed) d.release()
+                    else { pv.setDocument(d); refreshLayers(); updateUndoState(); msg("Restored your last drawing") }
+                }
+            } catch (e: OutOfMemoryError) {
+                msg("Not enough memory to restore the last drawing")
+            } catch (e: Exception) {
+                f.renameTo(File(f.parentFile, "autosave.damaged"))
+                msg("The saved drawing could not be restored: ${e.message}")
+            }
+        }.start()
+    }
+}

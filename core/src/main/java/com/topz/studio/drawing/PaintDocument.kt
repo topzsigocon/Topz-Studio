@@ -1,0 +1,215 @@
+package com.topz.studio.drawing
+
+import android.graphics.Bitmap
+import android.graphics.BlendMode
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import java.util.Collections
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** The 16 blend modes of the spec, mapped to the platform BlendMode (API 29+). */
+object Blends {
+    val all: List<Pair<String, BlendMode>> = listOf(
+        "Normal" to BlendMode.SRC_OVER, "Multiply" to BlendMode.MULTIPLY, "Screen" to BlendMode.SCREEN,
+        "Overlay" to BlendMode.OVERLAY, "Soft Light" to BlendMode.SOFT_LIGHT, "Hard Light" to BlendMode.HARD_LIGHT,
+        "Darken" to BlendMode.DARKEN, "Lighten" to BlendMode.LIGHTEN, "Color Dodge" to BlendMode.COLOR_DODGE,
+        "Color Burn" to BlendMode.COLOR_BURN, "Difference" to BlendMode.DIFFERENCE, "Exclusion" to BlendMode.EXCLUSION,
+        "Hue" to BlendMode.HUE, "Saturation" to BlendMode.SATURATION, "Color" to BlendMode.COLOR,
+        "Luminosity" to BlendMode.LUMINOSITY
+    )
+
+    fun nameOf(m: BlendMode): String = all.firstOrNull { it.second == m }?.first ?: "Normal"
+}
+
+data class LayerState(
+    val name: String, val visible: Boolean, val locked: Boolean, val alphaLock: Boolean,
+    val opacity: Float, val blend: BlendMode
+)
+
+class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = null) {
+    var bmp: Bitmap = bitmap ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    var visible = true
+    var locked = false
+    var alphaLock = false
+    var opacity = 1f
+    var blend: BlendMode = BlendMode.SRC_OVER
+
+    val byteSize: Long get() = w.toLong() * h * 4
+
+    fun state() = LayerState(name, visible, locked, alphaLock, opacity, blend)
+
+    fun restore(s: LayerState) {
+        name = s.name; visible = s.visible; locked = s.locked
+        alphaLock = s.alphaLock; opacity = s.opacity; blend = s.blend
+    }
+
+    fun duplicate(): PaintLayer {
+        val c = PaintLayer(w, h, "$name copy", bmp.copy(Bitmap.Config.ARGB_8888, true))
+        c.restore(state().copy(name = "$name copy"))
+        return c
+    }
+}
+
+/**
+ * A raster document: a stack of layers over a paper colour, plus its history.
+ * All structural edits (add / delete / duplicate / move / merge / property change) are undoable.
+ */
+class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
+    var dpi = 300
+    val layers = ArrayList<PaintLayer>()
+    var active = 0
+    var paper: Int = Color.WHITE
+    val history = History()
+    private var seq = 1
+    private val lp = Paint()
+
+    init { if (withLayer) layers.add(PaintLayer(w, h, "Layer 1")) }
+
+    fun activeLayer(): PaintLayer = layers[active.coerceIn(0, layers.size - 1)]
+
+    /** Layer budget from the memory the app may use (about 60% of the heap, one RGBA bitmap per layer). */
+    fun maxLayers(): Int {
+        val per = w.toLong() * h * 4
+        return max(3, (Runtime.getRuntime().maxMemory() * 6 / 10 / per).toInt())
+    }
+
+    /** Composite paper + visible layers (with opacity and blend mode) into [c], optionally only inside [dirty]. */
+    fun composite(c: Canvas, dirty: Rect?) {
+        val r = dirty ?: Rect(0, 0, w, h)
+        c.save()
+        c.clipRect(r)
+        c.drawColor(paper, BlendMode.SRC)
+        for (l in layers) {
+            if (!l.visible) continue
+            lp.alpha = (255 * l.opacity).roundToInt().coerceIn(0, 255)
+            lp.blendMode = l.blend
+            c.drawBitmap(l.bmp, r, r, lp)
+        }
+        c.restore()
+    }
+
+    fun release() { for (l in layers) l.bmp.recycle(); layers.clear(); history.clear() }
+
+    // ---- structural edits -------------------------------------------------
+
+    fun addLayer(): Boolean {
+        if (layers.size >= maxLayers()) return false
+        val l = PaintLayer(w, h, "Layer ${++seq}")
+        insert(l, active + 1)
+        return true
+    }
+
+    /** Add [img] as a new layer above the active one, scaled to fit the canvas and centred. Undoable. */
+    fun addImageLayer(img: Bitmap, name: String): Boolean {
+        if (layers.size >= maxLayers()) return false
+        val l = PaintLayer(w, h, name)
+        val s = minOf(w.toFloat() / img.width, h.toFloat() / img.height)
+        val dw = img.width * s; val dh = img.height * s
+        val left = (w - dw) / 2f; val top = (h - dh) / 2f
+        Canvas(l.bmp).drawBitmap(img, null, RectF(left, top, left + dw, top + dh), Paint(Paint.FILTER_BITMAP_FLAG))
+        insert(l, active + 1)
+        return true
+    }
+
+    /** Independent copy of the pixels and layer settings (no history), e.g. for saving in the background. */
+    fun snapshot(): PaintDocument {
+        val d = PaintDocument(w, h, false)
+        d.dpi = dpi; d.paper = paper; d.active = active
+        for (l in layers) {
+            val c = PaintLayer(w, h, l.name, l.bmp.copy(Bitmap.Config.ARGB_8888, true))
+            c.restore(l.state())
+            d.layers.add(c)
+        }
+        return d
+    }
+
+    fun duplicateLayer(): Boolean {
+        if (layers.size >= maxLayers()) return false
+        insert(activeLayer().duplicate(), active + 1)
+        return true
+    }
+
+    private fun insert(l: PaintLayer, idx: Int) {
+        layers.add(idx, l); active = idx
+        history.push(AddEntry(this, l, idx))
+    }
+
+    fun deleteLayer(): Boolean {
+        if (layers.size <= 1) return false
+        val i = active
+        val l = layers.removeAt(i)
+        active = minOf(i, layers.size - 1)
+        history.push(DeleteEntry(this, l, i))
+        return true
+    }
+
+    /** dir = +1 moves the active layer up, -1 down. */
+    fun moveLayer(dir: Int): Boolean {
+        val i = active; val j = i + dir
+        if (j !in layers.indices) return false
+        Collections.swap(layers, i, j); active = j
+        history.push(MoveEntry(this, i, j))
+        return true
+    }
+
+    fun mergeDown(): Boolean {
+        if (active <= 0) return false
+        val upIdx = active
+        val upper = layers[upIdx]; val lower = layers[upIdx - 1]
+        if (!upper.visible) return false
+        val backup = lower.bmp.copy(Bitmap.Config.ARGB_8888, true)
+        val p = Paint()
+        p.alpha = (255 * upper.opacity).roundToInt().coerceIn(0, 255)
+        p.blendMode = upper.blend
+        Canvas(lower.bmp).drawBitmap(upper.bmp, 0f, 0f, p)
+        layers.removeAt(upIdx); active = upIdx - 1
+        history.push(MergeEntry(this, upper, lower, backup, upIdx))
+        return true
+    }
+
+    /** Record a property change (name / visibility / lock / opacity / blend) made since [before]. */
+    fun pushProp(l: PaintLayer, before: LayerState) {
+        val after = l.state()
+        if (after != before) history.push(PropEntry(l, before, after))
+    }
+
+    // ---- history entries --------------------------------------------------
+
+    private class AddEntry(val d: PaintDocument, val l: PaintLayer, val idx: Int) : HistoryEntry {
+        override val bytes = 0L
+        override fun undo() { d.layers.remove(l); d.active = minOf(d.active, d.layers.size - 1).coerceAtLeast(0) }
+        override fun redo() { d.layers.add(idx, l); d.active = idx }
+    }
+
+    private class DeleteEntry(val d: PaintDocument, val l: PaintLayer, val idx: Int) : HistoryEntry {
+        override val bytes: Long get() = l.byteSize
+        override fun undo() { d.layers.add(idx, l); d.active = idx }
+        override fun redo() { d.layers.remove(l); d.active = minOf(idx, d.layers.size - 1).coerceAtLeast(0) }
+    }
+
+    private class MoveEntry(val d: PaintDocument, val from: Int, val to: Int) : HistoryEntry {
+        override val bytes = 0L
+        override fun undo() { Collections.swap(d.layers, from, to); d.active = from }
+        override fun redo() { Collections.swap(d.layers, from, to); d.active = to }
+    }
+
+    private class MergeEntry(
+        val d: PaintDocument, val upper: PaintLayer, val lower: PaintLayer,
+        var saved: Bitmap, val upIdx: Int
+    ) : HistoryEntry {
+        override val bytes: Long get() = upper.byteSize * 2
+        private fun swap() { val cur = lower.bmp; lower.bmp = saved; saved = cur }
+        override fun undo() { swap(); d.layers.add(upIdx, upper); d.active = upIdx }
+        override fun redo() { swap(); d.layers.remove(upper); d.active = upIdx - 1 }
+    }
+
+    private class PropEntry(val l: PaintLayer, val before: LayerState, val after: LayerState) : HistoryEntry {
+        override val bytes = 0L
+        override fun undo() { l.restore(before) }
+        override fun redo() { l.restore(after) }
+    }
+}

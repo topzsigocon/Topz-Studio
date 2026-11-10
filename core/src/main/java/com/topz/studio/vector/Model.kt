@@ -266,7 +266,7 @@ class Doc {
     fun uf() = when (unit) { "cm" -> 10f; "in" -> 25.4f; "px" -> 25.4f / 96f; else -> 1f }
 
     fun toJson(): JSONObject = JSONObject().apply {
-        put("app", "TOPZ Studio"); put("v", 1); put("w", w.toDouble()); put("h", h.toDouble()); put("unit", unit); put("grid", grid.toDouble())
+        put("app", "Topz Studio"); put("v", 1); put("w", w.toDouble()); put("h", h.toDouble()); put("unit", unit); put("grid", grid.toDouble())
         put("layers", JSONArray().also { a -> layers.forEach { a.put(JSONObject().put("n", it.name).put("v", it.visible).put("l", it.locked).put("o", it.opacity.toDouble())) } })
         put("hg", JSONArray(hg.map { it.toDouble() })); put("vg", JSONArray(vg.map { it.toDouble() }))
         put("objs", JSONArray().also { a -> objs.forEach { a.put(it.toJson()) } })
@@ -290,7 +290,7 @@ class Doc {
 
 /** A document made of several pages; each page is a Doc (own size, layers, guides, objects). Old single-page files still load. */
 object Project {
-    fun toJson(pages: List<Doc>, cur: Int): JSONObject = JSONObject().put("app", "TOPZ Studio").put("v", 2).put("cur", cur)
+    fun toJson(pages: List<Doc>, cur: Int): JSONObject = JSONObject().put("app", "Topz Studio").put("v", 2).put("cur", cur)
         .put("pages", JSONArray().also { a -> pages.forEach { a.put(it.toJson()) } })
 
     fun fromJson(j: JSONObject): Pair<List<Doc>, Int> {

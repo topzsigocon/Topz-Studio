@@ -3,11 +3,12 @@
     <!-- Intentionally NO INTERNET permission: the app cannot touch the network. -->
     <application
         android:allowBackup="false"
+        android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/AppTheme">
         <activity
-            android:name="com.topz.studio.vector.MainActivity"
+            android:name="com.topz.studio.workspace.WorkspaceActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
             android:windowSoftInputMode="adjustPan">
@@ -16,5 +17,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Vector editor (engine host, from Vec.Draw) - opened from the workspace toolbar. -->
+        <activity
+            android:name="com.topz.studio.vector.MainActivity"
+            android:label="Topz Studio – Vector"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustPan" />
     </application>
 </manifest>

@@ -1023,7 +1023,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- Menus ----------
-    private fun mainMenu() = menu("TOPZ Studio", listOf(
+    private fun mainMenu() = menu("Topz Studio", listOf(
         "File" to { fileMenu() }, "Edit" to { editMenu() }, "Arrange / Transform" to { arrangeMenu() },
         "Effects" to { effectsMenu() }, "View" to { viewMenu() }, "Pages…" to { pagesMenu() }, "Page & Grid" to { pageMenu() }, "Panels" to { panelMenu() }, "Settings…" to { settingsDialog() }, "Reset panel layout" to { layoutPanels(true) }, "Layout (classic / full canvas)…" to { layoutMenu() }))
 
@@ -1132,7 +1132,7 @@ class MainActivity : AppCompatActivity() {
             AlertDialog.Builder(this, R.style.AppDialog).setTitle("The app had a problem last time")
                 .setView(ScrollView(this).apply { addView(tv) })
                 .setPositiveButton("Copy") { _, _ ->
-                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("TOPZ Studio crash report", txt))
+                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Topz Studio crash report", txt))
                     f.delete(); toast("Copied - paste it in the chat")
                 }
                 .setNegativeButton("Close") { _, _ -> f.delete() }.show()
@@ -1326,7 +1326,7 @@ class MainActivity : AppCompatActivity() {
         val a = if (leftHanded) Gravity.RIGHT else Gravity.LEFT; val b = if (leftHanded) Gravity.LEFT else Gravity.RIGHT
         val s = dp(44); val m = dp(8); val gap = dp(6); val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         // main button + hotbar of the last tools used
-        addFull(fab("☰") { treeOpen("TOPZ Studio", rootNodes()) }, Gravity.TOP or a, s, s, m, m, m, m)
+        addFull(fab("☰") { treeOpen("Topz Studio", rootNodes()) }, Gravity.TOP or a, s, s, m, m, m, m)
         val hb = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }; hotbar = hb
         val off = m + s + gap
         addFull(hb, Gravity.TOP or a, wrap, s, if (leftHanded) m else off, m, if (leftHanded) off else m, m)
