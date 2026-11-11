@@ -1,10 +1,8 @@
 package com.topz.studio.drawing
 
 import android.graphics.Bitmap
-import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /** Seamless 256 px grain textures (alpha only matters: they are multiplied into the stroke). */
 object Grain {
@@ -54,8 +52,11 @@ object Grain {
                     clamp01((n - 0.45f) * 4f)
                 }
                 GrainKind.CANVAS -> {
-                    val w = 0.5f + 0.25f * sin(2.0 * PI * x / 8.0).toFloat() + 0.25f * sin(2.0 * PI * y / 8.0).toFloat()
-                    clamp01(0.75f * w + 0.4f * vn(u, v, 128, 128, 7) + 0.1f)
+                    // irregular linen weave: each 4 px thread has its own random strength (no regular checkerboard)
+                    val cx = x / 4; val cy = y / 4
+                    val thread = if ((cx + cy) % 2 == 0) hash(cx, 0, 13) else hash(0, cy, 14)
+                    val fine = 0.6f * vn(u, v, 85, 85, 7) + 0.4f * vn(u, v, 256, 256, 15)
+                    clamp01(0.3f * thread + 0.7f * fine + 0.05f)
                 }
                 GrainKind.CRAYON -> {
                     val n = 0.6f * vn(u, v, 128, 24, 8) + 0.4f * vn(u, v, 256, 256, 9)
