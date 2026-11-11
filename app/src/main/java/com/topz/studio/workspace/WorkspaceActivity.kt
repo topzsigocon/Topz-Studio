@@ -194,7 +194,7 @@ class WorkspaceActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(s: SeekBar?) { onStop() }
             })
         }
-        row.addView(t, lp(dp(72), WRAP))
+        row.addView(t, lp(dp(96), WRAP))
         row.addView(sb, lp(0, WRAP, 1f))
         return row
     }
@@ -563,37 +563,60 @@ class WorkspaceActivity : AppCompatActivity() {
     private fun brushEditor() {
         val b = pv.brush
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
+        val prev = ImageView(this).apply { setBackgroundColor(0xFFF5F5F5.toInt()) }
+        fun upd() { try { prev.setImageBitmap(BrushPreview.render(b, 360, 80, pv.color or 0xFF000000.toInt())) } catch (e: Exception) { } }
         col.addView(TextView(this).apply { text = "Editing: ${b.name}"; setTextColor(Theme.METAL); textSize = 13f })
+        col.addView(prev, lp(MATCH, dp(64)).also { it.setMargins(0, dp(6), 0, dp(4)) })
+        fun head(t: String) = col.addView(TextView(this).apply {
+            text = t; setTextColor(Theme.GOLD); textSize = 12f; setTypeface(typeface, Typeface.BOLD); setPadding(0, dp(14), 0, dp(2))
+        })
+        fun num(label: String, lo: Int, hi: Int, v: Int, set: (Int) -> Unit) =
+            col.addView(slider(label, lo, hi, v.coerceIn(lo, hi)) { set(it); upd() }, lp(MATCH, WRAP))
         fun pct(label: String, get: () -> Float, set: (Float) -> Unit, lo: Int = 0, hi: Int = 100) =
-            col.addView(slider(label, lo, hi, (get() * 100).roundToInt().coerceIn(lo, hi)) { set(it / 100f) }, lp(MATCH, WRAP))
-        col.addView(slider("Size", 1, 500, b.size.roundToInt().coerceIn(1, 500)) { b.size = it.toFloat() }, lp(MATCH, WRAP))
+            num(label, lo, hi, (get() * 100).roundToInt()) { set(it / 100f) }
+        fun flow(vararg v: View) { val f = FlowLayout(this); for (x in v) f.addView(x, mlp(0, dp(8), dp(6), 0)); col.addView(f, lp(MATCH, WRAP)) }
+        fun tg(label: String, get: () -> Boolean, set: (Boolean) -> Unit) = toggle(label, get, { set(it); upd() })
+
+        head("STROKE")
+        num("Size", 1, 500, b.size.roundToInt()) { b.size = it.toFloat() }
         pct("Opacity", { b.opacity }, { b.opacity = it }, 1)
         pct("Flow", { b.flow }, { b.flow = it }, 1)
-        pct("Hardness", { b.hardness }, { b.hardness = it })
         pct("Spacing", { b.spacing }, { b.spacing = it }, 1, 300)
-        pct("Roundness", { b.roundness }, { b.roundness = it }, 5)
-        col.addView(slider("Angle", -180, 180, b.angle.roundToInt().coerceIn(-180, 180)) { b.angle = it.toFloat() }, lp(MATCH, WRAP))
         pct("Smooth", { b.smoothing }, { b.smoothing = it }, 0, 92)
         pct("Streamline", { b.streamline }, { b.streamline = it }, 0, 90)
+        pct("Taper start", { b.taperStart }, { b.taperStart = it })
+
+        head("SHAPE")
+        pct("Hardness", { b.hardness }, { b.hardness = it })
+        pct("Roundness", { b.roundness }, { b.roundness = it }, 5)
+        num("Angle", -180, 180, b.angle.roundToInt()) { b.angle = it.toFloat() }
         pct("Scatter", { b.scatter }, { b.scatter = it }, 0, 200)
-        pct("Jitter", { b.sizeJitter }, { b.sizeJitter = it })
-        pct("Min size", { b.minSize }, { b.minSize = it })
-        pct("Tilt", { b.tilt }, { b.tilt = it })
-        pct("Grain", { b.grainStrength }, { b.grainStrength = it })
-        col.addView(slider("Grain scale", 1, 8, b.grainScale.roundToInt().coerceIn(1, 8)) { b.grainScale = it.toFloat() }, lp(MATCH, WRAP))
-        pct("Mix", { b.mix }, { b.mix = it })
-        val tg = FlowLayout(this)
-        tg.addView(toggle("Pressure size", { b.pressureSize }, { b.pressureSize = it }), mlp(0, dp(8), dp(6), 0))
-        tg.addView(toggle("Pressure opacity", { b.pressureOpacity }, { b.pressureOpacity = it }), mlp(0, dp(8), dp(6), 0))
-        tg.addView(toggle("Follow stroke", { b.angleFollow }, { b.angleFollow = it }), mlp(0, dp(8), dp(6), 0))
-        tg.addView(toggle("Pixel", { b.pixel }, { b.pixel = it }), mlp(0, dp(8), dp(6), 0))
+        pct("Size jitter", { b.sizeJitter }, { b.sizeJitter = it })
+        pct("Angle jitter", { b.angleJitter }, { b.angleJitter = it })
+        pct("Opacity jitter", { b.opacityJitter }, { b.opacityJitter = it })
+        flow(tg("Follow stroke", { b.angleFollow }, { b.angleFollow = it }), tg("Pixel", { b.pixel }, { b.pixel = it }))
+
+        head("GRAIN")
         lateinit var gb: TextView
-        gb = chip("Grain: ${b.grain.name.lowercase()}") {
+        gb = chip("Texture: ${b.grain.name.lowercase()}") {
             val all = GrainKind.values()
-            b.grain = all[(b.grain.ordinal + 1) % all.size]; gb.text = "Grain: ${b.grain.name.lowercase()}"
+            b.grain = all[(b.grain.ordinal + 1) % all.size]; gb.text = "Texture: ${b.grain.name.lowercase()}"; upd()
         }
-        tg.addView(gb, mlp(0, dp(8), dp(6), 0))
-        col.addView(tg, lp(MATCH, WRAP))
+        flow(gb, tg("Random offset", { b.grainRandom }, { b.grainRandom = it }))
+        pct("Depth", { b.grainStrength }, { b.grainStrength = it })
+        num("Scale %", 25, 800, (b.grainScale * 100).roundToInt()) { b.grainScale = it / 100f }
+        num("Grain angle", -180, 180, b.grainAngle.roundToInt()) { b.grainAngle = it.toFloat() }
+
+        head("DYNAMICS (pressure / stylus)")
+        flow(tg("Pressure size", { b.pressureSize }, { b.pressureSize = it }), tg("Pressure opacity", { b.pressureOpacity }, { b.pressureOpacity = it }))
+        pct("Min size", { b.minSize }, { b.minSize = it })
+        num("Pressure curve", 30, 300, (b.pressureCurve * 100).roundToInt()) { b.pressureCurve = it / 100f }
+        pct("Tilt", { b.tilt }, { b.tilt = it })
+
+        head("WET")
+        pct("Colour mix", { b.mix }, { b.mix = it })
+
+        upd()
         dialog().setTitle("Brush settings").setView(ScrollView(this).apply { addView(col) })
             .setPositiveButton("OK", null)
             .setNeutralButton("Save as…") { _, _ ->

@@ -19,6 +19,7 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -117,6 +118,8 @@ class StrokeRenderer(
     private val dst: Canvas = Canvas(buf ?: layer.bmp)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rnd = Random(7)
+    private val grainOx: Float
+    private val grainOy: Float
     private val base: Int = if (brush.eraser) Color.BLACK else (color or 0xFF000000.toInt())
     private var cur: Int = base
     private var filterColor = 0
@@ -145,6 +148,7 @@ class StrokeRenderer(
     private var carry = 0f
     private var started = false
     private var lastDir = 0f
+    private var travel = 0f
 
     private val dirty = Rect(); private var hasDirty = false
     private val all = Rect(); private var hasAll = false
@@ -165,6 +169,10 @@ class StrokeRenderer(
     )
 
     init {
+        if (brush.grainRandom) {
+            val g = Random(System.nanoTime())
+            grainOx = g.nextFloat() * 256f; grainOy = g.nextFloat() * 256f
+        } else { grainOx = 0f; grainOy = 0f }
         paint.shader = soft
         if (brush.pixel) paint.isAntiAlias = false
         paint.blendMode = when {
@@ -177,8 +185,11 @@ class StrokeRenderer(
 
     // ---- dabs ----------------------------------------------------------------
 
+    private fun curve(p: Float): Float =
+        if (brush.pressureCurve == 1f) p else p.coerceIn(0f, 1f).pow(brush.pressureCurve.coerceIn(0.3f, 3f))
+
     private fun diameter(p: Float): Float {
-        val f = if (brush.pressureSize) brush.minSize + (1f - brush.minSize) * p else 1f
+        val f = if (brush.pressureSize) brush.minSize + (1f - brush.minSize) * curve(p) else 1f
         return max(1f, brush.size * f)
     }
 
@@ -231,10 +242,16 @@ class StrokeRenderer(
     private fun dab(x0: Float, y0: Float, p: Float, t: Float, az: Float, dirDeg: Float) {
         if (brush.eraser && layer.alphaLock) return     // erasing would break the alpha lock
         var d = diameter(p)
+        if (brush.taperStart > 0f) {
+            val len = max(1f, brush.taperStart * brush.size * 8f)
+            d *= 0.1f + 0.9f * (travel / len).coerceIn(0f, 1f)
+        }
         if (brush.sizeJitter > 0f) d *= 1f - brush.sizeJitter * rnd.nextFloat()
         var round = brush.roundness.coerceIn(0.05f, 1f)
         var ang = brush.angle + (if (brush.angleFollow) dirDeg else 0f)
-        var a = brush.flow * (if (brush.pressureOpacity) p else 1f)
+        if (brush.angleJitter > 0f) ang += (rnd.nextFloat() - 0.5f) * 360f * brush.angleJitter
+        var a = brush.flow * (if (brush.pressureOpacity) curve(p) else 1f)
+        if (brush.opacityJitter > 0f) a *= 1f - brush.opacityJitter * rnd.nextFloat()
         if (brush.tilt > 0f && t > 0.05f) {
             val s = sin(t)
             d *= 1f + brush.tilt * s * 1.8f
@@ -325,12 +342,15 @@ class StrokeRenderer(
         lastDir = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
         val step = max(0.75f, diameter((p + wp) / 2f) * brush.spacing)
         var pos = step - carry
+        val t0 = travel
         while (pos <= d) {
             val k = pos / d
+            travel = t0 + pos
             dab(wx + dx * k, wy + dy * k, wp + (p - wp) * k, wt + (t - wt) * k, az, lastDir)
             pos += step
         }
         carry = d - (pos - step)
+        travel = t0 + d
         wx = x; wy = y; wp = p; wt = t
     }
 
@@ -422,7 +442,8 @@ class StrokeRenderer(
             val gs = brush.grainScale.coerceIn(0.25f, 8f)
             gm.reset()
             gm.setScale(gs, gs)
-            gm.postTranslate(-r.left.toFloat(), -r.top.toFloat())
+            if (brush.grainAngle != 0f) gm.postRotate(brush.grainAngle)
+            gm.postTranslate(grainOx - r.left.toFloat(), grainOy - r.top.toFloat())
             grainShader.setLocalMatrix(gm)
             grainPaint.shader = grainShader
             tc.drawRect(0f, 0f, rw.toFloat(), rh.toFloat(), grainPaint)

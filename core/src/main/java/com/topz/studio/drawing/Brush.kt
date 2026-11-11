@@ -34,6 +34,12 @@ data class Brush(
     var grainStrength: Float = 0.6f,
     var grainScale: Float = 1f,
     var mix: Float = 0f,                 // colour pickup from the canvas (wet mixing)
+    var grainAngle: Float = 0f,          // rotation of the grain texture, degrees
+    var grainRandom: Boolean = false,    // new random grain offset for every stroke
+    var pressureCurve: Float = 1f,       // <1 = soft (light pressure already strong), >1 = firm
+    var taperStart: Float = 0f,          // 0..1 how long the stroke takes to grow to full size
+    var angleJitter: Float = 0f,         // 0..1 random tip rotation (1 = +-180 degrees)
+    var opacityJitter: Float = 0f,       // 0..1 random strength per dab
     var smudge: Boolean = false,
     var pixel: Boolean = false,
     var eraser: Boolean = false,
@@ -50,7 +56,7 @@ object BrushLibrary {
         Brush("Graphite", "Pencil", size = 9f, opacity = 0.85f, flow = 0.6f, hardness = 0.6f, spacing = 0.05f, minSize = 0.4f,
             smoothing = 0.1f, tilt = 1f, pressureOpacity = true, grain = GrainKind.PAPER, grainStrength = 0.75f),
         Brush("Technical Pen", "Pen", size = 4f, hardness = 1f, spacing = 0.04f, pressureSize = false, smoothing = 0.5f),
-        Brush("Ink Pen", "Pen", size = 10f, hardness = 1f, spacing = 0.04f, minSize = 0.15f, smoothing = 0.45f, streamline = 0.5f),
+        Brush("Ink Pen", "Pen", size = 10f, hardness = 1f, spacing = 0.04f, minSize = 0.15f, smoothing = 0.45f, streamline = 0.5f, taperStart = 0.1f),
         Brush("Calligraphy", "Pen", size = 22f, hardness = 1f, spacing = 0.03f, roundness = 0.22f, angle = 40f,
             minSize = 0.6f, smoothing = 0.4f, streamline = 0.4f),
         Brush("Soft Airbrush", "Airbrush", size = 90f, flow = 0.12f, hardness = 0f, spacing = 0.06f, pressureSize = false,
@@ -114,6 +120,8 @@ object BrushLibrary {
         .put("tilt", b.tilt.toDouble()).put("smoothing", b.smoothing.toDouble()).put("streamline", b.streamline.toDouble())
         .put("grain", b.grain.name).put("grainStrength", b.grainStrength.toDouble()).put("grainScale", b.grainScale.toDouble())
         .put("mix", b.mix.toDouble()).put("smudge", b.smudge).put("pixel", b.pixel)
+        .put("grainAngle", b.grainAngle.toDouble()).put("grainRandom", b.grainRandom).put("pressureCurve", b.pressureCurve.toDouble())
+        .put("taperStart", b.taperStart.toDouble()).put("angleJitter", b.angleJitter.toDouble()).put("opacityJitter", b.opacityJitter.toDouble())
 
     private fun f(o: JSONObject, k: String, def: Float, lo: Float, hi: Float): Float =
         o.optDouble(k, def.toDouble()).toFloat().let { if (it.isNaN()) def else it }.coerceIn(lo, hi)
@@ -131,7 +139,10 @@ object BrushLibrary {
             pressureOpacity = o.optBoolean("pressureOpacity", false), minSize = f(o, "minSize", 0.2f, 0f, 1f),
             tilt = f(o, "tilt", 0f, 0f, 1f), smoothing = f(o, "smoothing", 0.2f, 0f, 0.92f), streamline = f(o, "streamline", 0f, 0f, 0.9f),
             grain = grain, grainStrength = f(o, "grainStrength", 0.6f, 0f, 1f), grainScale = f(o, "grainScale", 1f, 0.25f, 8f),
-            mix = f(o, "mix", 0f, 0f, 1f), smudge = o.optBoolean("smudge", false), pixel = o.optBoolean("pixel", false)
+            mix = f(o, "mix", 0f, 0f, 1f), smudge = o.optBoolean("smudge", false), pixel = o.optBoolean("pixel", false),
+            grainAngle = f(o, "grainAngle", 0f, -360f, 360f), grainRandom = o.optBoolean("grainRandom", false),
+            pressureCurve = f(o, "pressureCurve", 1f, 0.3f, 3f), taperStart = f(o, "taperStart", 0f, 0f, 1f),
+            angleJitter = f(o, "angleJitter", 0f, 0f, 1f), opacityJitter = f(o, "opacityJitter", 0f, 0f, 1f)
         )
     }
 
