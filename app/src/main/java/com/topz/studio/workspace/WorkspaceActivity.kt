@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -28,7 +29,11 @@ import androidx.appcompat.app.AppCompatActivity
 import com.topz.studio.document.ImageIO
 import com.topz.studio.document.TopzFile
 import com.topz.studio.drawing.Blends
+import com.topz.studio.drawing.Brush
 import com.topz.studio.drawing.BrushLibrary
+import com.topz.studio.drawing.BrushPreview
+import com.topz.studio.drawing.GrainKind
+import com.topz.studio.drawing.Selection
 import com.topz.studio.drawing.PaintDocument
 import com.topz.studio.drawing.PaintLayer
 import com.topz.studio.vector.ColorWheelView
@@ -78,6 +83,9 @@ class WorkspaceActivity : AppCompatActivity() {
     private val openLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) openFrom(uri) }
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importFrom(uri) }
     private val exportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportTo(uri) }
+    private val brushImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importBrushes(uri) }
+    private val brushExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportBrushes(uri) }
+    private val brushFile by lazy { File(filesDir, "brushes.json") }
 
     // ---- original flat icons (24x24 grid, see IconView) ----
     private object Ic {
@@ -85,6 +93,8 @@ class WorkspaceActivity : AppCompatActivity() {
         const val ERASER = "M5 14l8-8 6 6-6 6H8z|M13 18h7"
         const val FILL = "~M5 12l7-7 7 7-7 7z|M5 12l7-7 7 7-7 7z|M19.5 15c1 1.4 1.8 2.4 1.8 3.4a1.8 1.8 0 0 1-3.6 0c0-1 .8-2 1.8-3.4z"
         const val PICKER = "M15 4l5 5-2 2-5-5z|M13 8l-8 8v3h3l8-8"
+        const val SMUDGE = "M4 18c3-1 4-4 6-7l3-4 4 4-4 3c-3 2-6 3-9 4z|M15 18h5"
+        const val SELECT = "M5 5h4|M15 5h4|M19 9v4|M19 15v4|M15 19h4|M9 19H5|M5 15v-4|M5 9V5"
         const val HAND = "M6 13V8|M9.5 12V5|M13 12V6|M16.5 13V9|M6 13c0 5 2 8 6 8s6-3 6-8"
         const val UNDO = "M9 8L4 12l5 4|M4 12h9c4 0 6 2 6 5s-2 4-5 4h-2"
         const val REDO = "M15 8l5 4-5 4|M20 12h-9c-4 0-6 2-6 5s2 4 5 4h2"
@@ -105,6 +115,7 @@ class WorkspaceActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         autosaveFile = File(filesDir, "autosave.topz")
+        try { BrushLibrary.loadUser(brushFile) } catch (e: Exception) { }
         pv = PaintView(this)
         pv.onColorPicked = { c -> setColor(c) }
         pv.onDocChanged = { markChanged(); refreshLayers(); updateUndoState() }
@@ -241,28 +252,33 @@ class WorkspaceActivity : AppCompatActivity() {
 
     private fun toolBar(): View {
         val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Theme.DARK_BLUE); setPadding(dp(4), dp(4), dp(4), dp(4))
         }
         fun label(text: String) = TextView(this).apply {
             this.text = text; textSize = 10f; gravity = Gravity.CENTER; setTextColor(Theme.WHITE); maxLines = 1
         }
+        val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         fun tool(icon: String, text: String, t: Tool) {
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
             col.addView(IconView(this, icon), lp(dp(24), dp(24)))
             col.addView(label(text), lp(WRAP, WRAP))
             col.setOnClickListener {
-                if (pv.tool == t && t == Tool.BRUSH) brushDialog()
+                if (pv.tool == t && (t == Tool.BRUSH || t == Tool.SMUDGE)) brushLibraryDialog()
                 else { pv.tool = t; refreshToolStates(); refreshQuick() }
             }
             toolBtns[t] = col
-            bar.addView(col, lp(0, MATCH, 1f).also { it.setMargins(dp(2), 0, dp(2), 0) })
+            tools.addView(col, lp(dp(54), MATCH).also { it.setMargins(dp(2), 0, dp(2), 0) })
         }
         tool(Ic.BRUSH, "Brush", Tool.BRUSH)
+        tool(Ic.SMUDGE, "Smudge", Tool.SMUDGE)
         tool(Ic.ERASER, "Eraser", Tool.ERASER)
         tool(Ic.FILL, "Fill", Tool.FILL)
+        tool(Ic.SELECT, "Select", Tool.SELECT)
         tool(Ic.PICKER, "Pick", Tool.PICKER)
         tool(Ic.HAND, "Move", Tool.HAND)
+        val sc = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tools) }
+        bar.addView(sc, lp(0, MATCH, 1f))
         val cw = FrameLayout(this)
         val dot = View(this).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(pv.color); setStroke(dp(3), Theme.GOLD) }
@@ -270,12 +286,12 @@ class WorkspaceActivity : AppCompatActivity() {
         cw.addView(dot, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
         cw.setOnClickListener { colorDialog() }
         colorBtn = dot
-        bar.addView(cw, lp(0, MATCH, 1f))
+        bar.addView(cw, lp(dp(56), MATCH))
         val lay = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
         lay.addView(IconView(this, Ic.LAYERS), lp(dp(24), dp(24)))
         lay.addView(label("Layers"), lp(WRAP, WRAP))
         lay.setOnClickListener { toggleLayers() }
-        bar.addView(lay, lp(0, MATCH, 1f))
+        bar.addView(lay, lp(dp(56), MATCH))
         return bar
     }
 
@@ -292,10 +308,10 @@ class WorkspaceActivity : AppCompatActivity() {
         }
         fun hint(text: String) { col.addView(TextView(this).apply { this.text = text; setTextColor(Theme.WHITE); textSize = 12f; setPadding(0, dp(10), 0, dp(10)) }) }
         when (pv.tool) {
-            Tool.BRUSH, Tool.ERASER -> {
+            Tool.BRUSH, Tool.ERASER, Tool.SMUDGE -> {
                 val b = pv.brush
                 val size = slider("Size", 1, 300, b.size.roundToInt().coerceIn(1, 300)) { b.size = it.toFloat() }
-                val opacity = slider("Opacity", 1, 100, (b.opacity * 100).roundToInt().coerceIn(1, 100)) { b.opacity = it / 100f }
+                val opacity = slider(if (pv.tool == Tool.SMUDGE) "Strength" else "Opacity", 1, 100, (b.opacity * 100).roundToInt().coerceIn(1, 100)) { b.opacity = it / 100f }
                 if (land) {
                     val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                     r.addView(size, lp(0, WRAP, 1f)); r.addView(View(this), lp(dp(16), 1)); r.addView(opacity, lp(0, WRAP, 1f))
@@ -305,6 +321,7 @@ class WorkspaceActivity : AppCompatActivity() {
                 }
             }
             Tool.FILL -> col.addView(slider("Tolerance", 0, 128, pv.fillTolerance) { pv.fillTolerance = it }, lp(MATCH, WRAP))
+            Tool.SELECT -> selectBar(col)
             Tool.PICKER -> hint("Touch the canvas to pick a colour")
             Tool.HAND -> hint("Drag to move the canvas")
         }
@@ -431,33 +448,191 @@ class WorkspaceActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun brushDialog() {
-        val b = pv.brush
+    private fun selectBar(col: LinearLayout) {
+        val row = FlowLayout(this)
+        fun add(v: View) = row.addView(v, mlp(0, dp(4), dp(6), dp(4)))
+        add(chip("Shape: " + when (pv.selShape) {
+            SelShape.RECT -> "Rectangle"; SelShape.ELLIPSE -> "Ellipse"; SelShape.LASSO -> "Lasso"; SelShape.WAND -> "Wand"
+        }) {
+            val all = SelShape.values()
+            pv.selShape = all[(pv.selShape.ordinal + 1) % all.size]; refreshQuick()
+        })
+        add(chip("Mode: " + when (pv.selMode) {
+            Selection.Mode.REPLACE -> "New"; Selection.Mode.ADD -> "Add"; Selection.Mode.SUBTRACT -> "Subtract"
+        }) {
+            val all = Selection.Mode.values()
+            pv.selMode = all[(pv.selMode.ordinal + 1) % all.size]; refreshQuick()
+        })
+        add(chip("All") { pv.selectAll() })
+        add(chip("None") { pv.selectNone() })
+        add(chip("Invert") { pv.invertSelection() })
+        add(chip("Clear pixels") { pv.clearSelected() })
+        col.addView(row, lp(MATCH, WRAP))
+        if (pv.selShape == SelShape.WAND)
+            col.addView(slider("Tolerance", 0, 128, pv.fillTolerance) { pv.fillTolerance = it }, lp(MATCH, WRAP))
+    }
+
+    private fun saveBrushes() {
+        try { BrushLibrary.saveUser(brushFile) } catch (e: Exception) { msg("Could not save your brushes: ${e.message}") }
+    }
+
+    private fun useBrush(b: Brush) {
+        pv.brush = b.copy(builtIn = false)
+        pv.tool = if (b.smudge) Tool.SMUDGE else Tool.BRUSH
+        refreshToolStates(); refreshQuick()
+    }
+
+    private fun nameDialog(title: String, initial: String, ok: (String) -> Unit) {
+        val et = EditText(this).apply { setText(initial); setTextColor(Theme.WHITE); setSingleLine() }
+        dialog().setTitle(title).setView(et)
+            .setPositiveButton("OK") { _, _ -> val n = et.text.toString().trim(); if (n.isNotEmpty()) ok(n.take(40)) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private var libCategory = "All"
+
+    private fun brushLibraryDialog() {
         var dlg: AlertDialog? = null
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
-        col.addView(TextView(this).apply { text = "Brush: ${b.name}"; setTextColor(Theme.METAL); textSize = 13f })
-        val presets = FlowLayout(this)
-        for (p in BrushLibrary.presets) {
-            presets.addView(chip(p.name) {
-                pv.brush = p.copy(); pv.tool = Tool.BRUSH
-                dlg?.dismiss(); refreshToolStates(); refreshQuick()
-            }, mlp(0, dp(6), dp(6), 0))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        col.addView(TextView(this).apply { text = "Current: ${pv.brush.name}"; setTextColor(Theme.METAL); textSize = 13f })
+        val cats = FlowLayout(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun fill() {
+            list.removeAllViews()
+            val shown = BrushLibrary.presets.filter { libCategory == "All" || it.category == libCategory }
+            if (shown.isEmpty()) list.addView(TextView(this).apply { text = "No brushes in this category"; setTextColor(Theme.WHITE); setPadding(0, dp(12), 0, dp(12)) })
+            for (b in shown) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    background = rounded(Theme.DARK_GRAY, 8); setPadding(dp(6), dp(4), dp(6), dp(4))
+                }
+                val prev = ImageView(this).apply {
+                    setBackgroundColor(0xFFF5F5F5.toInt())
+                    try { setImageBitmap(BrushPreview.render(b, 240, 60, 0xFF111111.toInt())) } catch (e: Exception) { }
+                }
+                row.addView(prev, lp(dp(120), dp(36)))
+                row.addView(TextView(this).apply {
+                    text = b.name + if (!b.builtIn) " ★" else ""
+                    setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(10), 0, 0, 0)
+                }, lp(0, WRAP, 1f))
+                row.setOnClickListener { useBrush(b); dlg?.dismiss() }
+                if (!b.builtIn) row.setOnLongClickListener { customBrushMenu(b) { dlg?.dismiss(); brushLibraryDialog() }; true }
+                else row.setOnLongClickListener {
+                    dialog().setTitle(b.name).setItems(arrayOf("Duplicate to Custom")) { _, _ ->
+                        val c = BrushLibrary.duplicate(b); saveBrushes(); msg("Created \"${c.name}\""); dlg?.dismiss(); brushLibraryDialog()
+                    }.show(); true
+                }
+                list.addView(row, lp(MATCH, WRAP).also { it.setMargins(0, dp(3), 0, 0) })
+            }
         }
-        col.addView(presets, lp(MATCH, WRAP))
-        col.addView(slider("Hardness", 0, 100, (b.hardness * 100).roundToInt()) { b.hardness = it / 100f }, lp(MATCH, WRAP))
-        col.addView(slider("Smooth", 0, 92, (b.smoothing * 100).roundToInt().coerceIn(0, 92)) { b.smoothing = it / 100f }, lp(MATCH, WRAP))
-        col.addView(slider("Spacing", 1, 100, (b.spacing * 100).roundToInt().coerceIn(1, 100)) { b.spacing = it / 100f }, lp(MATCH, WRAP))
-        col.addView(slider("Min size", 0, 100, (b.minSize * 100).roundToInt().coerceIn(0, 100)) { b.minSize = it / 100f }, lp(MATCH, WRAP))
+        for (c in listOf("All") + BrushLibrary.categories) {
+            cats.addView(chip(c) { libCategory = c; fill() }, mlp(0, dp(4), dp(6), 0))
+        }
+        col.addView(cats, lp(MATCH, WRAP))
+        col.addView(list, lp(MATCH, WRAP).also { it.setMargins(0, dp(8), 0, 0) })
+        val acts = FlowLayout(this)
+        acts.addView(chip("Edit current") { dlg?.dismiss(); brushEditor() }, mlp(0, dp(10), dp(6), 0))
+        acts.addView(chip("Save current as…") {
+            nameDialog("Save brush as", pv.brush.name) { n ->
+                BrushLibrary.addUser(pv.brush.copy(name = n, category = "Custom")); saveBrushes()
+                msg("Saved to Custom"); dlg?.dismiss(); brushLibraryDialog()
+            }
+        }, mlp(0, dp(10), dp(6), 0))
+        acts.addView(chip("Import…") { dlg?.dismiss(); brushImportLauncher.launch(arrayOf("*/*")) }, mlp(0, dp(10), dp(6), 0))
+        acts.addView(chip("Export custom…") {
+            if (BrushLibrary.user.isEmpty()) msg("You have no custom brushes yet")
+            else { dlg?.dismiss(); brushExportLauncher.launch("topz-brushes.topzbrush" to "application/octet-stream") }
+        }, mlp(0, dp(10), dp(6), 0))
+        col.addView(acts, lp(MATCH, WRAP))
+        fill()
+        dlg = dialog().setTitle("Brush library").setView(ScrollView(this).apply { addView(col) })
+            .setPositiveButton("Close", null).create()
+        dlg.show()
+    }
+
+    private fun customBrushMenu(b: Brush, after: () -> Unit) {
+        dialog().setTitle(b.name).setItems(arrayOf("Rename", "Duplicate", "Delete")) { _, i ->
+            when (i) {
+                0 -> nameDialog("Brush name", b.name) { n -> b.name = BrushLibrary.uniqueName(n); saveBrushes(); after() }
+                1 -> { BrushLibrary.duplicate(b); saveBrushes(); after() }
+                else -> { BrushLibrary.delete(b); saveBrushes(); after() }
+            }
+        }.show()
+    }
+
+    private fun brushEditor() {
+        val b = pv.brush
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
+        col.addView(TextView(this).apply { text = "Editing: ${b.name}"; setTextColor(Theme.METAL); textSize = 13f })
+        fun pct(label: String, get: () -> Float, set: (Float) -> Unit, lo: Int = 0, hi: Int = 100) =
+            col.addView(slider(label, lo, hi, (get() * 100).roundToInt().coerceIn(lo, hi)) { set(it / 100f) }, lp(MATCH, WRAP))
+        col.addView(slider("Size", 1, 500, b.size.roundToInt().coerceIn(1, 500)) { b.size = it.toFloat() }, lp(MATCH, WRAP))
+        pct("Opacity", { b.opacity }, { b.opacity = it }, 1)
+        pct("Flow", { b.flow }, { b.flow = it }, 1)
+        pct("Hardness", { b.hardness }, { b.hardness = it })
+        pct("Spacing", { b.spacing }, { b.spacing = it }, 1, 300)
+        pct("Roundness", { b.roundness }, { b.roundness = it }, 5)
+        col.addView(slider("Angle", -180, 180, b.angle.roundToInt().coerceIn(-180, 180)) { b.angle = it.toFloat() }, lp(MATCH, WRAP))
+        pct("Smooth", { b.smoothing }, { b.smoothing = it }, 0, 92)
+        pct("Streamline", { b.streamline }, { b.streamline = it }, 0, 90)
+        pct("Scatter", { b.scatter }, { b.scatter = it }, 0, 200)
+        pct("Jitter", { b.sizeJitter }, { b.sizeJitter = it })
+        pct("Min size", { b.minSize }, { b.minSize = it })
+        pct("Tilt", { b.tilt }, { b.tilt = it })
+        pct("Grain", { b.grainStrength }, { b.grainStrength = it })
+        col.addView(slider("Grain scale", 1, 8, b.grainScale.roundToInt().coerceIn(1, 8)) { b.grainScale = it.toFloat() }, lp(MATCH, WRAP))
+        pct("Mix", { b.mix }, { b.mix = it })
         val tg = FlowLayout(this)
         tg.addView(toggle("Pressure size", { b.pressureSize }, { b.pressureSize = it }), mlp(0, dp(8), dp(6), 0))
         tg.addView(toggle("Pressure opacity", { b.pressureOpacity }, { b.pressureOpacity = it }), mlp(0, dp(8), dp(6), 0))
+        tg.addView(toggle("Follow stroke", { b.angleFollow }, { b.angleFollow = it }), mlp(0, dp(8), dp(6), 0))
+        tg.addView(toggle("Pixel", { b.pixel }, { b.pixel = it }), mlp(0, dp(8), dp(6), 0))
+        lateinit var gb: TextView
+        gb = chip("Grain: ${b.grain.name.lowercase()}") {
+            val all = GrainKind.values()
+            b.grain = all[(b.grain.ordinal + 1) % all.size]; gb.text = "Grain: ${b.grain.name.lowercase()}"
+        }
+        tg.addView(gb, mlp(0, dp(8), dp(6), 0))
         col.addView(tg, lp(MATCH, WRAP))
-        val sv = ScrollView(this).apply { addView(col) }
-        dlg = dialog().setTitle("Brushes").setView(sv)
-            .setPositiveButton("OK") { _, _ -> refreshQuick() }
+        dialog().setTitle("Brush settings").setView(ScrollView(this).apply { addView(col) })
+            .setPositiveButton("OK", null)
+            .setNeutralButton("Save as…") { _, _ ->
+                nameDialog("Save brush as", b.name) { n ->
+                    BrushLibrary.addUser(b.copy(name = n, category = "Custom")); saveBrushes(); msg("Saved to Custom")
+                }
+            }
             .setOnDismissListener { refreshQuick() }
-            .create()
-        dlg?.show()
+            .show()
+    }
+
+    private fun importBrushes(uri: Uri) {
+        Thread {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Cannot open the file")
+                if (bytes.size > 5 * 1024 * 1024) throw IOException("File is too large")
+                val list = BrushLibrary.fromJson(String(bytes, Charsets.UTF_8))
+                runOnUiThread {
+                    for (b in list) BrushLibrary.addUser(b.copy(category = "Custom"))
+                    saveBrushes()
+                    msg("Imported ${list.size} brush(es) into Custom")
+                }
+            } catch (e: Exception) {
+                msg("Import failed: ${e.message}")
+            }
+        }.start()
+    }
+
+    private fun exportBrushes(uri: Uri) {
+        val text = BrushLibrary.toJson(BrushLibrary.user.toList())
+        Thread {
+            try {
+                val os = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open the file")
+                os.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                msg("Exported custom brushes")
+            } catch (e: Exception) {
+                msg("Export failed: ${e.message}")
+            }
+        }.start()
     }
 
     private fun recentColors(): List<Int> =

@@ -64,8 +64,12 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
     var active = 0
     var paper: Int = Color.WHITE
     val history = History()
+    val selection = Selection(w, h)
+    private var strokeBuf: Bitmap? = null
     private var seq = 1
     private val lp = Paint()
+
+    companion object { const val BUFFER_MAX_PIXELS = 16_000_000L }
 
     init { if (withLayer) layers.add(PaintLayer(w, h, "Layer 1")) }
 
@@ -92,7 +96,25 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         c.restore()
     }
 
-    fun release() { for (l in layers) l.bmp.recycle(); layers.clear(); history.clear() }
+    /**
+     * Shared stroke buffer (one canvas-sized bitmap, created on first use). Null for very large canvases or
+     * when memory is short - strokes then paint directly and selections are unavailable.
+     */
+    fun buffer(): Bitmap? {
+        if (w.toLong() * h > BUFFER_MAX_PIXELS) return null
+        var b = strokeBuf
+        if (b == null) {
+            b = try { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) } catch (e: OutOfMemoryError) { null }
+            strokeBuf = b
+        }
+        return b
+    }
+
+    fun release() {
+        for (l in layers) l.bmp.recycle()
+        layers.clear(); history.clear(); selection.clear()
+        strokeBuf?.recycle(); strokeBuf = null
+    }
 
     // ---- structural edits -------------------------------------------------
 
