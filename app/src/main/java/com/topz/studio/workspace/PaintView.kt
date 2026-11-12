@@ -19,6 +19,7 @@ import com.topz.studio.drawing.PaintDocument
 import com.topz.studio.drawing.Selection
 import com.topz.studio.drawing.StrokeRenderer
 import com.topz.studio.drawing.StrokeSurface
+import com.topz.studio.drawing.TransformSession
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -28,7 +29,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-enum class Tool { BRUSH, SMUDGE, ERASER, FILL, SELECT, PICKER, HAND }
+enum class Tool { BRUSH, SMUDGE, ERASER, FILL, SELECT, PICKER, HAND, TRANSFORM }
 enum class SelShape { RECT, ELLIPSE, LASSO, WAND }
 
 /**
@@ -75,6 +76,11 @@ class PaintView(ctx: Context) : View(ctx) {
     private var rotAccum = 0f
     private var rotating = false
     private val bmpPaint = Paint()
+    private val floatPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /** Pixels lifted for moving / scaling / rotating; null when no transform is in progress. */
+    var transform: TransformSession? = null
+        private set
     private val framePaint = Paint().apply { style = Paint.Style.STROKE; color = Theme.GOLD }
 
     // selection drag state (document coordinates)
@@ -109,6 +115,7 @@ class PaintView(ctx: Context) : View(ctx) {
     fun setDocument(d: PaintDocument) {
         cancelStroke()
         selDragging = false; lasso = null
+        transform?.floating?.recycle(); transform = null
         if (::doc.isInitialized) doc.release()
         if (::display.isInitialized) display.recycle()
         doc = d
@@ -181,8 +188,36 @@ class PaintView(ctx: Context) : View(ctx) {
     fun refresh(dirty: Rect?) { doc.composite(dc, dirty); invalidate() }
     fun redraw() = refresh(null)
 
-    fun undo() { cancelStroke(); if (doc.history.undo()) { refresh(null); onDocChanged() } }
-    fun redo() { cancelStroke(); if (doc.history.redo()) { refresh(null); onDocChanged() } }
+    // ---- transform tool ----
+    fun beginTransform(): Boolean {
+        if (transform != null) return true
+        val l = doc.activeLayer()
+        val why = when {
+            l.vec != null -> "Rasterize the vector layer first"
+            !l.visible -> "The active layer is hidden"
+            l.locked -> "The active layer is locked"
+            l.alphaLock -> "Turn alpha lock off to transform this layer"
+            else -> null
+        }
+        if (why != null) { onMessage(why); return false }
+        val t = try { TransformSession.begin(doc, l) } catch (e: OutOfMemoryError) { onMessage("Not enough memory to transform"); null }
+        if (t == null) { if (doc.selection.active) onMessage("Nothing is selected"); return false }
+        transform = t
+        refresh(null)
+        return true
+    }
+
+    /** Finish the transform: keep the result ([apply]) or put everything back. */
+    fun endTransform(apply: Boolean) {
+        val t = transform ?: return
+        transform = null
+        if (!doc.layers.contains(t.layer)) { t.floating.recycle(); refresh(null); return }
+        if (apply) doc.pushGrouped(t.commit(), t.hadSelection) else t.cancel()
+        refresh(null); onDocChanged()
+    }
+
+    fun undo() { if (transform != null) { endTransform(false); return }; cancelStroke(); if (doc.history.undo()) { refresh(null); onDocChanged() } }
+    fun redo() { if (transform != null) return; cancelStroke(); if (doc.history.redo()) { refresh(null); onDocChanged() } }
 
     /** A copy of the flattened image (paper included) for export. */
     fun snapshot(): Bitmap = display.copy(Bitmap.Config.ARGB_8888, false)
@@ -224,8 +259,18 @@ class PaintView(ctx: Context) : View(ctx) {
         c.drawBitmap(display, 0f, 0f, bmpPaint)
         framePaint.strokeWidth = 1f / scale
         c.drawRect(0f, 0f, doc.w.toFloat(), doc.h.toFloat(), framePaint)
-        doc.selection.mask?.let { c.drawBitmap(it, 0f, 0f, tint) }
-        doc.selection.outline?.let { ants(c, it) }
+        val tr = transform
+        if (tr != null) {
+            val m = tr.matrix()
+            floatPaint.alpha = (255 * tr.layer.opacity).roundToInt().coerceIn(0, 255)
+            c.save(); c.concat(m); c.drawBitmap(tr.floating, 0f, 0f, floatPaint); c.restore()
+            val box = Path().apply { addRect(0f, 0f, tr.floating.width.toFloat(), tr.floating.height.toFloat(), Path.Direction.CW) }
+            box.transform(m)
+            ants(c, box)
+        } else {
+            doc.selection.mask?.let { c.drawBitmap(it, 0f, 0f, tint) }
+            doc.selection.outline?.let { ants(c, it) }
+        }
         if (selDragging) {
             val p = Path()
             when (selShape) {
@@ -306,6 +351,7 @@ class PaintView(ctx: Context) : View(ctx) {
             Tool.HAND -> { hx = e.x; hy = e.y }
             Tool.FILL -> fillAt(x, y)
             Tool.SELECT -> selectDown(x, y)
+            Tool.TRANSFORM -> { if (transform != null) { hx = e.x; hy = e.y } else ignoring = true }
             else -> beginStroke(x, y, pr(e, e.pressure), tiltOf(e, -1), azOf(e, -1))
         }
     }
@@ -399,6 +445,12 @@ class PaintView(ctx: Context) : View(ctx) {
             Tool.PICKER -> pick(dx(e.x, e.y), dy(e.x, e.y))
             Tool.HAND -> { panX += e.x - hx; panY += e.y - hy; hx = e.x; hy = e.y; invalidate() }
             Tool.FILL -> {}
+            Tool.TRANSFORM -> {
+                val t = transform ?: return
+                t.tx += dx(e.x, e.y) - dx(hx, hy); t.ty += dy(e.x, e.y) - dy(hx, hy)
+                hx = e.x; hy = e.y
+                invalidate()
+            }
             Tool.SELECT -> {
                 if (!selDragging) return
                 selX1 = dx(e.x, e.y); selY1 = dy(e.x, e.y)
@@ -416,6 +468,7 @@ class PaintView(ctx: Context) : View(ctx) {
     }
 
     private fun up(e: MotionEvent) {
+        if (tool == Tool.TRANSFORM) return
         if (tool == Tool.SELECT) { selectUp(dx(e.x, e.y), dy(e.x, e.y)); return }
         val s = stroke ?: return
         val entry = s.end(dx(e.x, e.y), dy(e.x, e.y), pr(e, e.pressure), tiltOf(e, -1), azOf(e, -1))

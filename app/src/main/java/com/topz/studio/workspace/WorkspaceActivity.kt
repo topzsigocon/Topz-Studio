@@ -28,6 +28,9 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.topz.studio.document.ImageIO
 import com.topz.studio.document.TopzFile
+import com.topz.studio.drawing.Adjust
+import com.topz.studio.drawing.AdjustOp
+import com.topz.studio.drawing.AdjustSession
 import com.topz.studio.drawing.Blends
 import com.topz.studio.drawing.Brush
 import com.topz.studio.drawing.BrushLibrary
@@ -102,6 +105,7 @@ class WorkspaceActivity : AppCompatActivity() {
         const val FILL = "~M5 12l7-7 7 7-7 7z|M5 12l7-7 7 7-7 7z|M19.5 15c1 1.4 1.8 2.4 1.8 3.4a1.8 1.8 0 0 1-3.6 0c0-1 .8-2 1.8-3.4z"
         const val PICKER = "M15 4l5 5-2 2-5-5z|M13 8l-8 8v3h3l8-8"
         const val SMUDGE = "M4 18c3-1 4-4 6-7l3-4 4 4-4 3c-3 2-6 3-9 4z|M15 18h5"
+        const val TRANSFORM = "M12 3v18|M3 12h18|M8 7l4-4 4 4|M8 17l4 4 4-4|M7 8l-4 4 4 4|M17 8l4 4-4 4"
         const val SELECT = "M5 5h4|M15 5h4|M19 9v4|M19 15v4|M15 19h4|M9 19H5|M5 15v-4|M5 9V5"
         const val HAND = "M6 13V8|M9.5 12V5|M13 12V6|M16.5 13V9|M6 13c0 5 2 8 6 8s6-3 6-8"
         const val UNDO = "M9 8L4 12l5 4|M4 12h9c4 0 6 2 6 5s-2 4-5 4h-2"
@@ -146,6 +150,7 @@ class WorkspaceActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        pv.endTransform(true)
         handler.removeCallbacks(autosaveTask)
         autosave()
     }
@@ -279,7 +284,12 @@ class WorkspaceActivity : AppCompatActivity() {
             col.addView(label(text), lp(WRAP, WRAP))
             col.setOnClickListener {
                 if (pv.tool == t && (t == Tool.BRUSH || t == Tool.SMUDGE)) brushLibraryDialog()
-                else { pv.tool = t; refreshToolStates(); refreshQuick() }
+                else {
+                    if (pv.tool == Tool.TRANSFORM && t != Tool.TRANSFORM) pv.endTransform(true)
+                    pv.tool = t
+                    if (t == Tool.TRANSFORM && !pv.beginTransform()) pv.tool = Tool.BRUSH
+                    refreshToolStates(); refreshQuick()
+                }
             }
             toolBtns[t] = col
             tools.addView(col, lp(dp(54), MATCH).also { it.setMargins(dp(2), 0, dp(2), 0) })
@@ -291,6 +301,7 @@ class WorkspaceActivity : AppCompatActivity() {
         tool(Ic.SELECT, "Select", Tool.SELECT)
         tool(Ic.PICKER, "Pick", Tool.PICKER)
         tool(Ic.HAND, "Move", Tool.HAND)
+        tool(Ic.TRANSFORM, "Transform", Tool.TRANSFORM)
         val sc = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tools) }
         bar.addView(sc, lp(0, MATCH, 1f))
         val cw = FrameLayout(this)
@@ -337,6 +348,7 @@ class WorkspaceActivity : AppCompatActivity() {
             Tool.FILL -> col.addView(slider("Tolerance", 0, 128, pv.fillTolerance) { pv.fillTolerance = it }, lp(MATCH, WRAP))
             Tool.SELECT -> selectBar(col)
             Tool.PICKER -> hint("Touch the canvas to pick a colour")
+            Tool.TRANSFORM -> transformBar(col)
             Tool.HAND -> {
                 val row = FlowLayout(this)
                 row.addView(chip("Rotate 90°") { pv.rotate90() }, mlp(0, dp(4), dp(6), dp(4)))
@@ -367,6 +379,7 @@ class WorkspaceActivity : AppCompatActivity() {
     private fun updateColorBtn() { (colorBtn?.background as? GradientDrawable)?.setColor(pv.color) }
 
     private fun toggleLayers() {
+        pv.endTransform(true)
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val cur = layersOpen ?: land
         layersOpen = !cur
@@ -420,7 +433,7 @@ class WorkspaceActivity : AppCompatActivity() {
             }
             row.addView(th, lp(dp(40), dp(40)))
             row.addView(TextView(this).apply {
-                text = (if (l.vec != null) "◆ " else "") + l.name; setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(8), 0, dp(4), 0)
+                text = (if (l.clip) "↳ " else "") + (if (l.vec != null) "◆ " else "") + l.name; setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(8), 0, dp(4), 0)
                 setOnClickListener { d.active = i; refreshLayers() }
                 setOnLongClickListener { renameDialog(l); true }
             }, lp(0, WRAP, 1f))
@@ -442,6 +455,9 @@ class WorkspaceActivity : AppCompatActivity() {
         }, lp(MATCH, WRAP))
         val row = FlowLayout(this)
         row.addView(chip("Blend: ${Blends.nameOf(l.blend)}") { blendDialog(l) }, mlp(0, dp(4), dp(6), 0))
+        row.addView(chip("Clip to below: ${if (l.clip) "on" else "off"}") {
+            if (d.active == 0) msg("The bottom layer has nothing below it to clip to") else editLayer(l) { clip = !clip }
+        }, mlp(0, dp(4), dp(6), 0))
         row.addView(chip("Alpha lock: ${if (l.alphaLock) "on" else "off"}") { editLayer(l) { alphaLock = !alphaLock } }, mlp(0, dp(4), dp(6), 0))
         if (l.vec != null) {
             row.addView(chip("Edit vector") { editVector() }.apply { setTextColor(Theme.DEEP_NAVY); background = rounded(Theme.GOLD, 8) }, mlp(0, dp(4), dp(6), 0))
@@ -540,6 +556,94 @@ class WorkspaceActivity : AppCompatActivity() {
         dialog().setTitle("Blend mode")
             .setItems(Blends.all.map { it.first }.toTypedArray()) { _, i -> editLayer(l) { blend = Blends.all[i].second } }
             .show()
+    }
+
+    private fun transformBar(col: LinearLayout) {
+        val t = pv.transform
+        if (t == null) { col.addView(TextView(this).apply { text = "Nothing is being transformed"; setTextColor(Theme.WHITE); textSize = 12f; setPadding(0, dp(10), 0, dp(10)) }); return }
+        fun leave(apply: Boolean) { pv.endTransform(apply); pv.tool = Tool.BRUSH; refreshToolStates(); refreshQuick(); updateUndoState(); if (apply) markChanged() }
+        val row = FlowLayout(this)
+        fun add(v: View) = row.addView(v, mlp(0, dp(4), dp(6), dp(4)))
+        add(chip("✓ Apply") { leave(true) }.apply { setTextColor(Theme.DEEP_NAVY); background = rounded(Theme.GOLD, 8) })
+        add(chip("✕ Cancel") { leave(false) })
+        add(chip("Flip ↔") { t.flipH = !t.flipH; pv.invalidate() })
+        add(chip("Flip ↕") { t.flipV = !t.flipV; pv.invalidate() })
+        add(chip("Rotate 90°") {
+            var r = t.rot + 90f
+            while (r > 180f) r -= 360f
+            t.rot = r; pv.invalidate(); refreshQuick()
+        })
+        add(chip("Reset") { t.tx = 0f; t.ty = 0f; t.scale = 1f; t.rot = 0f; t.flipH = false; t.flipV = false; pv.invalidate(); refreshQuick() })
+        col.addView(row, lp(MATCH, WRAP))
+        col.addView(slider("Scale %", 10, 400, (t.scale * 100).roundToInt().coerceIn(10, 400)) { t.scale = it / 100f; pv.invalidate() }, lp(MATCH, WRAP))
+        col.addView(slider("Rotate °", -180, 180, t.rot.roundToInt().coerceIn(-180, 180)) { t.rot = it.toFloat(); pv.invalidate() }, lp(MATCH, WRAP))
+        col.addView(TextView(this).apply {
+            text = if (t.hadSelection) "Drag to move the selected pixels." else "Drag to move the whole layer."
+            setTextColor(Theme.METAL); textSize = 11f
+        })
+    }
+
+    private class AdjParam(val label: String, val min: Int, val max: Int, val init: Int)
+
+    private fun adjustMenu() {
+        pv.endTransform(true)
+        val names = arrayOf("Brightness / Contrast", "Hue / Saturation / Lightness", "Levels", "Invert", "Blur", "Sharpen")
+        dialog().setTitle(if (pv.doc.selection.active) "Adjust (selected area only)" else "Adjust the active layer").setItems(names) { _, i ->
+            when (i) {
+                0 -> runAdjust("Brightness / Contrast", listOf(AdjParam("Brightness", -100, 100, 0), AdjParam("Contrast", -100, 100, 0))) { v ->
+                    AdjustOp.Pixel(Adjust.brightnessContrast(v[0], v[1]))
+                }
+                1 -> runAdjust("Hue / Saturation / Lightness", listOf(AdjParam("Hue", -180, 180, 0), AdjParam("Saturation", -100, 100, 0), AdjParam("Lightness", -100, 100, 0))) { v ->
+                    AdjustOp.Pixel(Adjust.hsl(v[0], v[1], v[2]))
+                }
+                2 -> runAdjust("Levels", listOf(AdjParam("Black", 0, 254, 0), AdjParam("White", 1, 255, 255), AdjParam("Gamma %", 10, 300, 100))) { v ->
+                    AdjustOp.Pixel(Adjust.levels(v[0], v[1], v[2]))
+                }
+                3 -> runAdjust("Invert colours", emptyList()) { AdjustOp.Pixel(Adjust.invert()) }
+                4 -> runAdjust("Blur", listOf(AdjParam("Radius", 1, 100, 8))) { v -> AdjustOp.Blur(v[0], false, 0f) }
+                else -> runAdjust("Sharpen", listOf(AdjParam("Radius", 1, 50, 4), AdjParam("Amount %", 10, 300, 100))) { v -> AdjustOp.Blur(v[0], true, v[1] / 100f) }
+            }
+        }.show()
+    }
+
+    /** Live-preview an adjustment on the active layer; Apply keeps it (one undo step), Cancel restores the layer. */
+    private fun runAdjust(title: String, params: List<AdjParam>, make: (IntArray) -> AdjustOp) {
+        val l = pv.doc.activeLayer()
+        val why = when {
+            l.vec != null -> "Rasterize the vector layer first"
+            !l.visible -> "The active layer is hidden"
+            l.locked -> "The active layer is locked"
+            else -> null
+        }
+        if (why != null) { msg(why); return }
+        if ((title == "Blur" || title == "Sharpen") && l.alphaLock) { msg("Turn alpha lock off to use this filter"); return }
+        val session = try { AdjustSession(pv.doc, l) } catch (e: OutOfMemoryError) { msg("Not enough memory"); return }
+        val values = IntArray(params.size) { params[it].init }
+        var queued = false
+        var done = false
+        fun applyNow(): Boolean = try { session.apply(make(values)); pv.refresh(null); true }
+            catch (e: OutOfMemoryError) { msg("Not enough memory"); false }
+            catch (e: IllegalStateException) { msg(e.message ?: "Could not apply"); false }
+        val run = Runnable { queued = false; if (!done) applyNow() }
+        fun preview() { if (!queued) { queued = true; pv.post(run) } }
+        fun cancelIt() { if (!done) { done = true; session.cancel(); pv.refresh(null) } }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
+        params.forEachIndexed { i, p -> col.addView(slider(p.label, p.min, p.max, p.init) { values[i] = it; preview() }, lp(MATCH, WRAP)) }
+        if (pv.doc.selection.active) col.addView(TextView(this).apply { text = "Only the selected area is changed."; setTextColor(Theme.METAL); textSize = 12f })
+        dialog().setTitle(title).setView(col)
+            .setPositiveButton("Apply") { _, _ ->
+                if (!done) {
+                    done = true
+                    if (applyNow()) {
+                        val e = session.commit()
+                        if (e != null) { pv.doc.history.push(e); updateUndoState(); markChanged() }
+                    } else { session.cancel(); pv.refresh(null) }
+                }
+            }
+            .setNegativeButton("Cancel") { _, _ -> cancelIt() }
+            .setOnCancelListener { cancelIt() }
+            .show()
+        preview()
     }
 
     private fun selectBar(col: LinearLayout) {
@@ -784,10 +888,11 @@ class WorkspaceActivity : AppCompatActivity() {
 
     // ---- file menu ----
     private fun fileMenu() {
+        pv.endTransform(true)
         val items = arrayOf(
             "New canvas…", "Open project (.topz)…", "Save", "Save as…", "Export image (PNG / JPEG / WebP)…",
             "Export SVG (vector layers stay vector)…", "Export PDF…",
-            "Import image as layer…", "Import SVG as vector layer…", "Fit canvas to screen", "Stylus only: ${if (pv.stylusOnly) "on" else "off"}"
+            "Import image as layer…", "Import SVG as vector layer…", "Adjustments (colour, blur, sharpen)…", "Fit canvas to screen", "Stylus only: ${if (pv.stylusOnly) "on" else "off"}"
         )
         dialog().setTitle("Topz Studio").setItems(items) { _, i ->
             when (i) {
@@ -800,7 +905,8 @@ class WorkspaceActivity : AppCompatActivity() {
                 6 -> { vecKind = "pdf"; vecExportLauncher.launch("topz-drawing.pdf" to "application/pdf") }
                 7 -> importLauncher.launch(arrayOf("image/*"))
                 8 -> svgImportLauncher.launch(arrayOf("*/*"))
-                9 -> pv.fit()
+                9 -> adjustMenu()
+                10 -> pv.fit()
                 else -> pv.stylusOnly = !pv.stylusOnly
             }
         }.show()
@@ -932,7 +1038,7 @@ class WorkspaceActivity : AppCompatActivity() {
     }
 
     private fun autosave() {
-        if (!changed || !saving.compareAndSet(false, true)) return
+        if (pv.transform != null || !changed || !saving.compareAndSet(false, true)) return
         val snap = try { pv.doc.snapshot() } catch (e: OutOfMemoryError) { saving.set(false); return }
         changed = false
         val target = autosaveFile

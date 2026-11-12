@@ -42,7 +42,7 @@ object TopzFile {
         doc.layers.forEachIndexed { i, l ->
             val o = JSONObject().put("name", l.name).put("visible", l.visible).put("locked", l.locked)
                 .put("alphaLock", l.alphaLock).put("opacity", l.opacity.toDouble())
-                .put("blend", Blends.nameOf(l.blend)).put("file", "layers/$i.png")
+                .put("blend", Blends.nameOf(l.blend)).put("file", "layers/$i.png").put("clip", l.clip)
             if (l.vec != null) o.put("vector", "vector/$i.json")
             layers.put(o)
         }
@@ -69,7 +69,7 @@ object TopzFile {
 
     private class Spec(
         val name: String, val visible: Boolean, val locked: Boolean, val alphaLock: Boolean,
-        val opacity: Float, val blend: String, val file: String, val vector: String = ""
+        val opacity: Float, val blend: String, val file: String, val vector: String = "", val clip: Boolean = false
     )
 
     private fun readLimited(z: InputStream, limit: Long): ByteArray {
@@ -114,7 +114,7 @@ object TopzFile {
                         Spec(
                             o.optString("name", "Layer ${i + 1}"), o.optBoolean("visible", true), o.optBoolean("locked", false),
                             o.optBoolean("alphaLock", false), o.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f),
-                            o.optString("blend", "Normal"), o.optString("file"), o.optString("vector", "")
+                            o.optString("blend", "Normal"), o.optString("file"), o.optString("vector", ""), o.optBoolean("clip", false)
                         )
                     }
                 } else if (LAYER_NAME.matches(name)) {
@@ -141,7 +141,7 @@ object TopzFile {
             for (s in sp) {
                 val bmp = decoded.remove(s.file) ?: throw TopzFormatException("Layer image missing: ${s.file}")
                 val l = PaintLayer(w, h, s.name, bmp)
-                l.visible = s.visible; l.locked = s.locked; l.alphaLock = s.alphaLock; l.opacity = s.opacity
+                l.visible = s.visible; l.locked = s.locked; l.alphaLock = s.alphaLock; l.clip = s.clip; l.opacity = s.opacity
                 l.blend = Blends.all.firstOrNull { it.first == s.blend }?.second ?: Blends.all[0].second
                 if (s.vector.isNotEmpty()) {
                     // a damaged vector entry is not fatal: the layer simply opens as a painted layer

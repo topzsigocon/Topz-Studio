@@ -30,7 +30,7 @@ object Blends {
 
 data class LayerState(
     val name: String, val visible: Boolean, val locked: Boolean, val alphaLock: Boolean,
-    val opacity: Float, val blend: BlendMode
+    val opacity: Float, val blend: BlendMode, val clip: Boolean = false
 )
 
 class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = null) {
@@ -40,16 +40,18 @@ class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = nul
     var alphaLock = false
     var opacity = 1f
     var blend: BlendMode = BlendMode.SRC_OVER
+    /** Clipping mask: only shows where the nearest layer below that is not clipped has content. */
+    var clip = false
     /** Vector content (null for a painted layer). The bitmap is then only a cache of its rendering. */
     var vec: Doc? = null
 
     val byteSize: Long get() = w.toLong() * h * 4
 
-    fun state() = LayerState(name, visible, locked, alphaLock, opacity, blend)
+    fun state() = LayerState(name, visible, locked, alphaLock, opacity, blend, clip)
 
     fun restore(s: LayerState) {
         name = s.name; visible = s.visible; locked = s.locked
-        alphaLock = s.alphaLock; opacity = s.opacity; blend = s.blend
+        alphaLock = s.alphaLock; opacity = s.opacity; blend = s.blend; clip = s.clip
     }
 
     fun duplicate(): PaintLayer {
@@ -74,6 +76,9 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
     private var strokeBuf: Bitmap? = null
     private var seq = 1
     private val lp = Paint()
+    private val clipMask = Paint().apply { blendMode = BlendMode.DST_IN }
+    private val clipSrc = Paint().apply { blendMode = BlendMode.SRC }
+    private var clipTmp: Bitmap? = null
 
     companion object { const val BUFFER_MAX_PIXELS = 16_000_000L }
 
@@ -93,11 +98,32 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         c.save()
         c.clipRect(r)
         c.drawColor(paper, BlendMode.SRC)
+        var base: PaintLayer? = null
         for (l in layers) {
-            if (!l.visible) continue
-            lp.alpha = (255 * l.opacity).roundToInt().coerceIn(0, 255)
-            lp.blendMode = l.blend
-            c.drawBitmap(l.bmp, r, r, lp)
+            if (!l.clip || base == null) {
+                base = l
+                if (!l.visible) continue
+                lp.alpha = (255 * l.opacity).roundToInt().coerceIn(0, 255)
+                lp.blendMode = l.blend
+                c.drawBitmap(l.bmp, r, r, lp)
+            } else {
+                val b = base ?: continue
+                if (!l.visible || !b.visible) continue
+                var t = clipTmp
+                if (t == null || t.width < r.width() || t.height < r.height()) {
+                    t?.recycle()
+                    t = Bitmap.createBitmap(max(r.width(), 64), max(r.height(), 64), Bitmap.Config.ARGB_8888)
+                    clipTmp = t
+                }
+                val to = Rect(0, 0, r.width(), r.height())
+                val tc = Canvas(t)
+                tc.drawBitmap(l.bmp, r, to, clipSrc)
+                clipMask.alpha = (255 * b.opacity).roundToInt().coerceIn(0, 255)
+                tc.drawBitmap(b.bmp, r, to, clipMask)
+                lp.alpha = (255 * l.opacity).roundToInt().coerceIn(0, 255)
+                lp.blendMode = l.blend
+                c.drawBitmap(t, to, r, lp)
+            }
         }
         c.restore()
     }
@@ -120,6 +146,7 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         for (l in layers) l.bmp.recycle()
         layers.clear(); history.clear(); selection.clear()
         strokeBuf?.recycle(); strokeBuf = null
+        clipTmp?.recycle(); clipTmp = null
     }
 
     // ---- structural edits -------------------------------------------------
@@ -235,6 +262,18 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         return true
     }
 
+    /** Push a pixel edit and (optionally) the removal of the selection as ONE undo step. */
+    fun pushGrouped(pixels: HistoryEntry?, dropSelection: Boolean) {
+        val list = ArrayList<HistoryEntry>()
+        if (pixels != null) list.add(pixels)
+        if (dropSelection && selection.active) {
+            val before = selection.capture()
+            selection.clear()
+            list.add(SelEntry(selection, before, selection.capture()))
+        }
+        if (list.size == 1) history.push(list[0]) else if (list.size > 1) history.push(GroupEntry(list))
+    }
+
     /** Run [change] on the selection and record one undo step for it. */
     fun selectionEdit(change: () -> Unit) {
         val before = selection.capture()
@@ -283,6 +322,12 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         private fun swap() { val cur = lower.bmp; lower.bmp = saved; saved = cur }
         override fun undo() { swap(); d.layers.add(upIdx, upper); d.active = upIdx }
         override fun redo() { swap(); d.layers.remove(upper); d.active = upIdx - 1 }
+    }
+
+    private class GroupEntry(val list: List<HistoryEntry>) : HistoryEntry {
+        override val bytes: Long get() = list.sumOf { it.bytes }
+        override fun undo() { for (i in list.indices.reversed()) list[i].undo() }
+        override fun redo() { for (e in list) e.redo() }
     }
 
     private class SelEntry(val s: Selection, val before: Selection.Snapshot, val after: Selection.Snapshot) : HistoryEntry {
