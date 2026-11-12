@@ -41,6 +41,11 @@ import com.topz.studio.vector.CreateAny
 import com.topz.studio.vector.FlowLayout
 import com.topz.studio.vector.IconView
 import com.topz.studio.vector.MainActivity
+import com.topz.studio.vector.Export
+import com.topz.studio.vector.Fonts
+import com.topz.studio.vector.SvgImport
+import com.topz.studio.vector.VectorBridge
+import com.topz.studio.drawing.UnifiedExport
 import com.topz.studio.vector.R
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -85,6 +90,9 @@ class WorkspaceActivity : AppCompatActivity() {
     private val exportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportTo(uri) }
     private val brushImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importBrushes(uri) }
     private val brushExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportBrushes(uri) }
+    private val svgImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importSvg(uri) }
+    private var vecKind = "svg"
+    private val vecExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportVector(uri) }
     private val brushFile by lazy { File(filesDir, "brushes.json") }
 
     // ---- original flat icons (24x24 grid, see IconView) ----
@@ -115,6 +123,7 @@ class WorkspaceActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         autosaveFile = File(filesDir, "autosave.topz")
+        Fonts.init(filesDir)
         try { BrushLibrary.loadUser(brushFile) } catch (e: Exception) { }
         pv = PaintView(this)
         pv.onColorPicked = { c -> setColor(c) }
@@ -128,6 +137,11 @@ class WorkspaceActivity : AppCompatActivity() {
         super.onConfigurationChanged(newConfig)
         layersOpen = null
         build()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        finishVectorEdit()
     }
 
     override fun onStop() {
@@ -368,9 +382,10 @@ class WorkspaceActivity : AppCompatActivity() {
         fun act(text: String, f: () -> Boolean, fail: String) =
             actions.addView(chip(text) { if (f()) afterLayerEdit() else msg(fail) }, mlp(0, dp(4), dp(6), 0))
         act("+ Add", { pv.doc.addLayer() }, "Layer limit reached for this canvas size")
+        act("+ Vector", { pv.doc.addVectorLayer() }, "Layer limit reached for this canvas size")
         act("Duplicate", { pv.doc.duplicateLayer() }, "Layer limit reached for this canvas size")
         act("Delete", { pv.doc.deleteLayer() }, "A document needs at least one layer")
-        act("Merge down", { pv.doc.mergeDown() }, "Nothing to merge into (or layer hidden)")
+        act("Merge down", { pv.doc.mergeDown() }, "Cannot merge here (nothing below, layer hidden, or the layer below is a vector layer: rasterize it first)")
         act("Up", { pv.doc.moveLayer(1) }, "Already on top")
         act("Down", { pv.doc.moveLayer(-1) }, "Already at the bottom")
         p.addView(actions, lp(MATCH, WRAP))
@@ -397,7 +412,7 @@ class WorkspaceActivity : AppCompatActivity() {
             }
             row.addView(th, lp(dp(40), dp(40)))
             row.addView(TextView(this).apply {
-                text = l.name; setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(8), 0, dp(4), 0)
+                text = (if (l.vec != null) "◆ " else "") + l.name; setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(8), 0, dp(4), 0)
                 setOnClickListener { d.active = i; refreshLayers() }
                 setOnLongClickListener { renameDialog(l); true }
             }, lp(0, WRAP, 1f))
@@ -420,7 +435,78 @@ class WorkspaceActivity : AppCompatActivity() {
         val row = FlowLayout(this)
         row.addView(chip("Blend: ${Blends.nameOf(l.blend)}") { blendDialog(l) }, mlp(0, dp(4), dp(6), 0))
         row.addView(chip("Alpha lock: ${if (l.alphaLock) "on" else "off"}") { editLayer(l) { alphaLock = !alphaLock } }, mlp(0, dp(4), dp(6), 0))
+        if (l.vec != null) {
+            row.addView(chip("Edit vector") { editVector() }.apply { setTextColor(Theme.DEEP_NAVY); background = rounded(Theme.GOLD, 8) }, mlp(0, dp(4), dp(6), 0))
+            row.addView(chip("Rasterize") {
+                dialog().setTitle("Rasterize this vector layer?")
+                    .setMessage("It becomes a normal painted layer you can paint on. It can no longer be edited as vector (you can undo this).")
+                    .setPositiveButton("Rasterize") { _, _ -> if (pv.doc.rasterize(l)) afterLayerEdit() }
+                    .setNegativeButton("Cancel", null).show()
+            }, mlp(0, dp(4), dp(6), 0))
+        }
         layerProps.addView(row, lp(MATCH, WRAP))
+    }
+
+    // ---- vector layers ----
+    private fun editVector() {
+        val l = pv.doc.activeLayer(); val v = l.vec ?: return
+        VectorBridge.doc = v
+        VectorBridge.beforeJson = v.toJson().toString()
+        VectorBridge.layer = l
+        startActivity(Intent(this, MainActivity::class.java).putExtra("layerMode", true))
+    }
+
+    /** Called when the workspace is back in front: pick up what the vector editor changed. */
+    private fun finishVectorEdit() {
+        val l = VectorBridge.layer as? PaintLayer ?: return
+        val edited = VectorBridge.doc
+        val before = VectorBridge.beforeJson
+        VectorBridge.clear()
+        if (edited != null) l.vec = edited
+        if (pv.doc.layers.contains(l) && pv.doc.commitVectorEdit(l, before)) {
+            pv.redraw(); refreshLayers(); updateUndoState(); markChanged()
+        }
+    }
+
+    private fun importSvg(uri: Uri) {
+        Thread {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Cannot open the file")
+                if (bytes.size > 40 * 1024 * 1024) throw IOException("SVG file is too large")
+                val objs = SvgImport.parse(String(bytes, Charsets.UTF_8), 0)
+                if (objs.isEmpty()) throw IOException("No importable shapes (text, images, clips and <use> are skipped)")
+                runOnUiThread {
+                    val name = "SVG"
+                    if (pv.doc.addVectorLayer(objs, name)) { pv.redraw(); refreshLayers(); updateUndoState(); markChanged(); msg("Imported ${objs.size} shapes as a vector layer") }
+                    else msg("Layer limit reached for this canvas size")
+                }
+            } catch (e: OutOfMemoryError) {
+                msg("Not enough memory to import this SVG")
+            } catch (e: Exception) {
+                msg("SVG import failed: ${e.message}")
+            }
+        }.start()
+    }
+
+    private fun exportVector(uri: Uri) {
+        val snap = try { pv.doc.snapshot() } catch (e: OutOfMemoryError) { msg("Not enough memory to export"); return }
+        val kind = vecKind
+        Thread {
+            try {
+                val vd = UnifiedExport.toVecDoc(snap)
+                val os = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open the file")
+                BufferedOutputStream(os, 65536).use {
+                    if (kind == "pdf") Export.pdf(vd, it) else it.write(Export.svg(vd).toByteArray(Charsets.UTF_8))
+                }
+                msg("Exported ${kind.uppercase()}")
+            } catch (e: OutOfMemoryError) {
+                msg("Not enough memory to export")
+            } catch (e: Exception) {
+                msg("Export failed: ${e.message}")
+            } finally {
+                snap.release()
+            }
+        }.start()
     }
 
     private fun editLayer(l: PaintLayer, edit: PaintLayer.() -> Unit) {
@@ -691,7 +777,8 @@ class WorkspaceActivity : AppCompatActivity() {
     private fun fileMenu() {
         val items = arrayOf(
             "New canvas…", "Open project (.topz)…", "Save", "Save as…", "Export image (PNG / JPEG / WebP)…",
-            "Import image as layer…", "Fit canvas to screen", "Stylus only: ${if (pv.stylusOnly) "on" else "off"}"
+            "Export SVG (vector layers stay vector)…", "Export PDF…",
+            "Import image as layer…", "Import SVG as vector layer…", "Fit canvas to screen", "Stylus only: ${if (pv.stylusOnly) "on" else "off"}"
         )
         dialog().setTitle("Topz Studio").setItems(items) { _, i ->
             when (i) {
@@ -700,8 +787,11 @@ class WorkspaceActivity : AppCompatActivity() {
                 2 -> { val u = currentUri; if (u != null) saveTo(u) else saveAsLauncher.launch("drawing.topz" to "application/octet-stream") }
                 3 -> saveAsLauncher.launch("drawing.topz" to "application/octet-stream")
                 4 -> exportDialog()
-                5 -> importLauncher.launch(arrayOf("image/*"))
-                6 -> pv.fit()
+                5 -> { vecKind = "svg"; vecExportLauncher.launch("topz-drawing.svg" to "image/svg+xml") }
+                6 -> { vecKind = "pdf"; vecExportLauncher.launch("topz-drawing.pdf" to "application/pdf") }
+                7 -> importLauncher.launch(arrayOf("image/*"))
+                8 -> svgImportLauncher.launch(arrayOf("*/*"))
+                9 -> pv.fit()
                 else -> pv.stylusOnly = !pv.stylusOnly
             }
         }.show()

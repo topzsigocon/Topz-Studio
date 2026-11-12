@@ -7,6 +7,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import com.topz.studio.vector.Doc
+import com.topz.studio.vector.VObj
+import org.json.JSONObject
 import java.util.Collections
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -37,6 +40,8 @@ class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = nul
     var alphaLock = false
     var opacity = 1f
     var blend: BlendMode = BlendMode.SRC_OVER
+    /** Vector content (null for a painted layer). The bitmap is then only a cache of its rendering. */
+    var vec: Doc? = null
 
     val byteSize: Long get() = w.toLong() * h * 4
 
@@ -50,6 +55,7 @@ class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = nul
     fun duplicate(): PaintLayer {
         val c = PaintLayer(w, h, "$name copy", bmp.copy(Bitmap.Config.ARGB_8888, true))
         c.restore(state().copy(name = "$name copy"))
+        c.vec = vec?.let { VectorLayers.copyDoc(it) }
         return c
     }
 }
@@ -144,6 +150,7 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         for (l in layers) {
             val c = PaintLayer(w, h, l.name, l.bmp.copy(Bitmap.Config.ARGB_8888, true))
             c.restore(l.state())
+            c.vec = l.vec?.let { VectorLayers.copyDoc(it) }
             d.layers.add(c)
         }
         return d
@@ -178,8 +185,43 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         return true
     }
 
+    /** New empty vector layer above the active layer, or one holding [objs] (fitted to the canvas). Undoable. */
+    fun addVectorLayer(objs: List<VObj>? = null, name: String? = null): Boolean {
+        if (layers.size >= maxLayers()) return false
+        val l = PaintLayer(w, h, name ?: "Vector ${++seq}")
+        val vec = VectorLayers.newDoc(w, h)
+        if (objs != null) { VectorLayers.fitInto(vec, objs); vec.objs.addAll(objs) }
+        l.vec = vec
+        VectorLayers.render(l)
+        insert(l, active + 1)
+        return true
+    }
+
+    /**
+     * Finish an edit of a vector layer: re-render it and record an undo step when its content changed.
+     * [beforeJson] is `layer.vec.toJson().toString()` taken before editing. Returns true when something changed.
+     */
+    fun commitVectorEdit(l: PaintLayer, beforeJson: String): Boolean {
+        val vec = l.vec ?: return false
+        VectorLayers.normalize(vec, w, h)
+        val after = vec.toJson().toString()
+        if (after == beforeJson) return false
+        VectorLayers.render(l)
+        history.push(VecEditEntry(l, beforeJson, after))
+        return true
+    }
+
+    /** Turn a vector layer into an ordinary painted layer (keeps the pixels, drops the vector data). Undoable. */
+    fun rasterize(l: PaintLayer): Boolean {
+        val vec = l.vec ?: return false
+        l.vec = null
+        history.push(RasterizeEntry(l, vec))
+        return true
+    }
+
     fun mergeDown(): Boolean {
         if (active <= 0) return false
+        if (layers[active - 1].vec != null) return false     // painting into a vector layer would desync its vector data
         val upIdx = active
         val upper = layers[upIdx]; val lower = layers[upIdx - 1]
         if (!upper.visible) return false
@@ -227,6 +269,22 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         private fun swap() { val cur = lower.bmp; lower.bmp = saved; saved = cur }
         override fun undo() { swap(); d.layers.add(upIdx, upper); d.active = upIdx }
         override fun redo() { swap(); d.layers.remove(upper); d.active = upIdx - 1 }
+    }
+
+    private class VecEditEntry(val l: PaintLayer, val before: String, val after: String) : HistoryEntry {
+        override val bytes: Long get() = (before.length + after.length) * 2L
+        private fun apply(json: String) {
+            l.vec = Doc.fromJson(JSONObject(json))
+            VectorLayers.render(l)
+        }
+        override fun undo() = apply(before)
+        override fun redo() = apply(after)
+    }
+
+    private class RasterizeEntry(val l: PaintLayer, val vec: Doc) : HistoryEntry {
+        override val bytes = 0L
+        override fun undo() { l.vec = vec }
+        override fun redo() { l.vec = null }
     }
 
     private class PropEntry(val l: PaintLayer, val before: LayerState, val after: LayerState) : HistoryEntry {

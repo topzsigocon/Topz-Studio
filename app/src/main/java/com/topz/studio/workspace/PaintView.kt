@@ -133,6 +133,7 @@ class PaintView(ctx: Context) : View(ctx) {
         val l = doc.activeLayer()
         when {
             !doc.selection.active -> onMessage("Nothing is selected")
+            l.vec != null -> onMessage("This is a vector layer: rasterize it first")
             !l.visible -> onMessage("The active layer is hidden")
             l.locked -> onMessage("The active layer is locked")
             else -> {
@@ -227,6 +228,7 @@ class PaintView(ctx: Context) : View(ctx) {
     private fun checkLayer(): String? {
         val l = doc.activeLayer()
         return when {
+            l.vec != null -> "This is a vector layer: use Edit vector, or Rasterize it to paint on it"
             !l.visible -> "The active layer is hidden"
             l.locked -> "The active layer is locked"
             else -> null

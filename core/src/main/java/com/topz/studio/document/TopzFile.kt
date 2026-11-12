@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import com.topz.studio.drawing.Blends
 import com.topz.studio.drawing.PaintDocument
 import com.topz.studio.drawing.PaintLayer
+import com.topz.studio.drawing.VectorLayers
+import com.topz.studio.vector.Doc
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -20,8 +22,8 @@ class TopzFormatException(msg: String) : IOException(msg)
 /**
  * The native .topz project format: a ZIP container with `manifest.json` (first entry) and one PNG per
  * layer (`layers/N.png`). The manifest keeps canvas size, DPI, paper colour, active layer and every layer
- * property (name, visibility, lock, alpha lock, opacity, blend mode). Vector objects are reserved for a
- * later `vector/` folder; readers must ignore entries they do not know.
+ * property (name, visibility, lock, alpha lock, opacity, blend mode). A vector layer also has a `vector/N.json`
+ * entry (the Vec.Draw document); its PNG stays as the rendered fallback. Readers must ignore entries they do not know.
  */
 object TopzFile {
     const val VERSION = 1
@@ -30,17 +32,19 @@ object TopzFile {
     private const val MAX_LAYERS = 512
     private const val MAX_ENTRY = 400L * 1024 * 1024
     private val LAYER_NAME = Regex("layers/\\d{1,4}\\.png")
+    private val VECTOR_NAME = Regex("vector/\\d{1,4}\\.json")
+    private const val MAX_VECTOR = 128L * 1024 * 1024
 
     fun write(doc: PaintDocument, out: OutputStream) {
         val z = ZipOutputStream(out)
         z.setLevel(1)
         val layers = JSONArray()
         doc.layers.forEachIndexed { i, l ->
-            layers.put(
-                JSONObject().put("name", l.name).put("visible", l.visible).put("locked", l.locked)
-                    .put("alphaLock", l.alphaLock).put("opacity", l.opacity.toDouble())
-                    .put("blend", Blends.nameOf(l.blend)).put("file", "layers/$i.png")
-            )
+            val o = JSONObject().put("name", l.name).put("visible", l.visible).put("locked", l.locked)
+                .put("alphaLock", l.alphaLock).put("opacity", l.opacity.toDouble())
+                .put("blend", Blends.nameOf(l.blend)).put("file", "layers/$i.png")
+            if (l.vec != null) o.put("vector", "vector/$i.json")
+            layers.put(o)
         }
         val m = JSONObject().put("format", "topz").put("version", VERSION).put("app", "Topz Studio")
             .put("width", doc.w).put("height", doc.h).put("dpi", doc.dpi).put("paper", doc.paper)
@@ -52,6 +56,12 @@ object TopzFile {
             z.putNextEntry(ZipEntry("layers/$i.png"))
             if (!l.bmp.compress(Bitmap.CompressFormat.PNG, 100, z)) throw IOException("PNG encoding failed")
             z.closeEntry()
+            val v = l.vec
+            if (v != null) {
+                z.putNextEntry(ZipEntry("vector/$i.json"))
+                z.write(v.toJson().toString().toByteArray(Charsets.UTF_8))
+                z.closeEntry()
+            }
         }
         z.finish()
         out.flush()
@@ -59,7 +69,7 @@ object TopzFile {
 
     private class Spec(
         val name: String, val visible: Boolean, val locked: Boolean, val alphaLock: Boolean,
-        val opacity: Float, val blend: String, val file: String
+        val opacity: Float, val blend: String, val file: String, val vector: String = ""
     )
 
     private fun readLimited(z: InputStream, limit: Long): ByteArray {
@@ -82,6 +92,7 @@ object TopzFile {
         var w = 0; var h = 0; var dpi = 300; var paper = 0xFFFFFFFF.toInt(); var active = 0
         var specs: List<Spec>? = null
         val decoded = HashMap<String, Bitmap>()
+        val vectors = HashMap<String, String>()
         try {
             while (true) {
                 val e = z.nextEntry ?: break
@@ -103,7 +114,7 @@ object TopzFile {
                         Spec(
                             o.optString("name", "Layer ${i + 1}"), o.optBoolean("visible", true), o.optBoolean("locked", false),
                             o.optBoolean("alphaLock", false), o.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f),
-                            o.optString("blend", "Normal"), o.optString("file")
+                            o.optString("blend", "Normal"), o.optString("file"), o.optString("vector", "")
                         )
                     }
                 } else if (LAYER_NAME.matches(name)) {
@@ -118,6 +129,10 @@ object TopzFile {
                         val c = bmp.copy(Bitmap.Config.ARGB_8888, true); bmp.recycle(); bmp = c
                     }
                     decoded[name] = bmp
+                } else if (VECTOR_NAME.matches(name)) {
+                    val sp = specs ?: throw TopzFormatException("manifest.json must be the first entry")
+                    if (sp.none { it.vector == name }) continue
+                    vectors[name] = String(readLimited(z, MAX_VECTOR), Charsets.UTF_8)
                 }
             }
             val sp = specs ?: throw TopzFormatException("manifest.json not found")
@@ -128,6 +143,14 @@ object TopzFile {
                 val l = PaintLayer(w, h, s.name, bmp)
                 l.visible = s.visible; l.locked = s.locked; l.alphaLock = s.alphaLock; l.opacity = s.opacity
                 l.blend = Blends.all.firstOrNull { it.first == s.blend }?.second ?: Blends.all[0].second
+                if (s.vector.isNotEmpty()) {
+                    // a damaged vector entry is not fatal: the layer simply opens as a painted layer
+                    try {
+                        val vec = Doc.fromJson(JSONObject(vectors[s.vector] ?: throw TopzFormatException("vector data missing")))
+                        VectorLayers.normalize(vec, w, h)
+                        l.vec = vec
+                    } catch (e: Exception) { l.vec = null }
+                }
                 doc.layers.add(l)
             }
             doc.active = active.coerceIn(0, doc.layers.size - 1)

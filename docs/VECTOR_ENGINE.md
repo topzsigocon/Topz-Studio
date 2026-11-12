@@ -38,3 +38,8 @@ multi-page documents · SVG export · PDF export · PNG export · SVG import · 
 8. **Colour** — CMYK exists only as a colour-picker input that converts to RGB; documents are RGB-only (no CMYK / grayscale modes). DPI is chosen at export time, not stored in the document.
 9. **Layer masks, artboards** — not present (multi-page documents exist). A dedicated measurement tool and smart guides were not found in the code.
 10. **Tests** — none yet; engine tests need Robolectric or an instrumented test target because the engine uses `android.graphics`.
+
+
+## Phase 3: vector layers
+
+A `PaintLayer` can carry a vector `Doc` (`PaintLayer.vec`). Its bitmap is a cache of the vector drawing rendered at canvas resolution (1 canvas px = 1/96 in), so compositing, blend modes, opacity and thumbnails are shared with painted layers. Editing hands the same `Doc` to `MainActivity` in *layer mode* through `VectorBridge`; when the workspace resumes it compares the JSON before/after, re-renders and pushes one undo step (`VecEditEntry`). `.topz` stores `vector/N.json` next to `layers/N.png` (older readers ignore it, damaged vector data falls back to the PNG). `UnifiedExport` flattens a painting into one `Doc` for SVG / PDF export. Known limits: vector editing is a separate screen; the page of a vector layer is locked to the canvas size; the bridge lives in memory only (after a process kill the last autosave is restored).

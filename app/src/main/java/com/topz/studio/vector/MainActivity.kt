@@ -234,6 +234,8 @@ class MainActivity : AppCompatActivity() {
     private var iconSizeApplier: (Int) -> Unit = {}
     private var panelsHidden = false
     private val hiddenBefore = mutableSetOf<String>()
+    /** True when this editor was opened from the painting workspace to edit one vector layer. */
+    private var layerMode = false
 
     private val createDoc = registerForActivityResult(CreateAny()) { uri ->
         if (uri != null) try { contentResolver.openOutputStream(uri)?.use { pendingWrite?.invoke(it) }; toast("Saved") } catch (e: Exception) { toast("Failed: ${e.message}") }
@@ -257,8 +259,12 @@ class MainActivity : AppCompatActivity() {
             try { java.io.File(filesDir, "crash.txt").writeText(android.util.Log.getStackTraceString(e)) } catch (x: Exception) { }
             prevHandler?.uncaughtException(t, e)
         }
+        layerMode = intent.getBooleanExtra("layerMode", false)
+        val layerDoc = VectorBridge.doc
+        if (layerMode && layerDoc == null) { finish(); return }
         root = FrameLayout(this); cv = VecCanvas(this)
-        root.addView(cv, FrameLayout.LayoutParams(-1, -1)); setContentView(root); restoreSettings(); if (crashedBefore) fullMode = false; restoreDoc()
+        root.addView(cv, FrameLayout.LayoutParams(-1, -1)); setContentView(root); restoreSettings(); if (crashedBefore) fullMode = false
+        if (layerMode && layerDoc != null) { cv.loadProject(listOf(layerDoc), 0); toast("Editing a vector layer. Press Back when you are done.") } else restoreDoc()
         cv.onChange = { refreshers.forEach { it() } }
         cv.onText = { o, isNew -> textDialog(o, isNew) }
         addPanel("Toolbox", toolbox(), true)
@@ -275,7 +281,7 @@ class MainActivity : AppCompatActivity() {
         root.doOnLayout { cv.fit(); layoutPanels(); refreshers.forEach { it() } }
     }
 
-    override fun onPause() { super.onPause(); saveUi(); saveDoc() }
+    override fun onPause() { super.onPause(); if (::cv.isInitialized) saveUi(); if (layerMode && ::cv.isInitialized) VectorBridge.doc = cv.doc else if (!layerMode) saveDoc() }
 
     private fun autosaveFile() = java.io.File(filesDir, "autosave.vdt")
 
@@ -302,6 +308,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun newDrawing() {
+        if (layerMode) { toast("Not available while editing a vector layer"); return }
         if (cv.pages.size == 1 && cv.doc.objs.isEmpty()) { cv.newDoc(Doc()); return }
         AlertDialog.Builder(this, R.style.AppDialog).setTitle("New drawing?").setMessage("The current drawing will be replaced. Save it first if you need it.")
             .setPositiveButton("New") { _, _ -> cv.newDoc(Doc()) }.setNegativeButton("Cancel", null).show()
@@ -1023,7 +1030,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- Menus ----------
-    private fun mainMenu() = menu("Topz Studio", listOf(
+    private fun mainMenu() = menu("Topz Studio", (if (layerMode) listOf<Pair<String, () -> Unit>>("✓  Done – back to painting" to { finish() }) else emptyList()) + listOf<Pair<String, () -> Unit>>(
         "File" to { fileMenu() }, "Edit" to { editMenu() }, "Arrange / Transform" to { arrangeMenu() },
         "Effects" to { effectsMenu() }, "View" to { viewMenu() }, "Pages…" to { pagesMenu() }, "Page & Grid" to { pageMenu() }, "Panels" to { panelMenu() }, "Settings…" to { settingsDialog() }, "Reset panel layout" to { layoutPanels(true) }, "Layout (classic / full canvas)…" to { layoutMenu() }))
 
@@ -1211,7 +1218,7 @@ class MainActivity : AppCompatActivity() {
             MNode("All controls (sliders, fields)", glyph = "☰", custom = { lentView("Properties") }, onClose = { panels["Properties"]?.returnContent() }))
     }
 
-    private fun rootNodes(): List<MNode> = listOf(
+    private fun rootNodes(): List<MNode> = (if (layerMode) listOf(MNode("Done – back to painting", glyph = "✓", action = { finish() })) else emptyList<MNode>()) + listOf(
         MNode("Tools", glyph = "✎", children = { toolNodes() }),
         MNode("Colour", glyph = "◐", custom = { colourView(false) }),
         MNode("Properties", glyph = "☰", children = { propNodes() }),
@@ -1390,6 +1397,7 @@ class MainActivity : AppCompatActivity() {
     })
 
     private fun pagesMenu() {
+        if (layerMode) { toast("A vector layer has one page: the size of the canvas"); return }
         val items = mutableListOf<Pair<String, () -> Unit>>()
         for ((i, p) in cv.pages.withIndex()) items.add(((if (i == cv.pageIdx) "● " else "○ ") + "Page ${i + 1}   ${fmt(p.w)} × ${fmt(p.h)} mm, ${p.objs.size} objects") to { cv.setPage(i) })
         items.add("＋ Add page (same size)" to { cv.addPage() })
@@ -1614,7 +1622,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- Storage (SAF) ----------
-    private fun loadProject(uri: Uri) = try {
+    private fun loadProject(uri: Uri) = if (layerMode) toast("Not available while editing a vector layer") else try {
         val txt = contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }
         val (pl, pc) = Project.fromJson(JSONObject(txt)); cv.loadProject(pl, pc); toast("Opened" + (if (pl.size > 1) " (${pl.size} pages)" else ""))
     } catch (e: Exception) { toast("Could not open: ${e.message}") }
