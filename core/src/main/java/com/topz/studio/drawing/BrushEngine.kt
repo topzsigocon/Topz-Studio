@@ -204,15 +204,70 @@ class StrokeRenderer(
 
     private fun lerp(a: Int, b: Int, k: Float): Int = (a + (b - a) * k).roundToInt().coerceIn(0, 255)
 
-    private fun applyColor() {
+    private fun applyColor(c: Int = cur) {
         if (soft != null) {
-            if (!hasFilter || filterColor != cur) {
-                paint.colorFilter = PorterDuffColorFilter(cur or 0xFF000000.toInt(), PorterDuff.Mode.SRC_IN)
-                filterColor = cur; hasFilter = true
+            if (!hasFilter || filterColor != c) {
+                paint.colorFilter = PorterDuffColorFilter(c or 0xFF000000.toInt(), PorterDuff.Mode.SRC_IN)
+                filterColor = c; hasFilter = true
             }
         } else {
-            paint.color = cur
+            paint.color = c
         }
+    }
+
+    /** One placed dab, kept so the end of the stroke can be redrawn smaller (end taper). */
+    private class Placed(val x: Float, val y: Float, val d: Float, val round: Float, val ang: Float, val a: Float, val color: Int, val travel: Float)
+    private val placed = ArrayList<Placed>()
+    private val recordDabs = brush.taperEnd > 0f && buf != null && !brush.pixel && !brush.smudge
+
+    private fun drawDab(x: Float, y: Float, d: Float, round: Float, ang: Float, a: Float, color: Int) {
+        val r = d / 2f
+        applyColor(color)
+        paint.alpha = (255f * a.coerceIn(0.004f, 1f)).roundToInt().coerceIn(1, 255)
+        val ext = r + 2f
+        rec.touch(x - ext, y - ext, x + ext, y + ext)
+        dst.save()
+        dst.translate(x, y)
+        dst.rotate(ang)
+        dst.scale(r, r * round)
+        dst.drawCircle(0f, 0f, 1f, paint)
+        dst.restore()
+        mark(x - ext, y - ext, x + ext, y + ext)
+    }
+
+    /** Redraw the last part of the stroke with shrinking dabs. Only for buffered strokes of normal brushes. */
+    private fun applyEndTaper() {
+        val b = buf ?: return
+        if (!recordDabs || placed.isEmpty()) return
+        val total = travel
+        val len = max(1f, brush.taperEnd * brush.size * 8f)
+        val from = total - len
+        var k0 = placed.size
+        for (i in placed.indices) if (placed[i].travel >= from) { k0 = i; break }
+        if (k0 >= placed.size) return
+        var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var bt = -Float.MAX_VALUE
+        for (i in k0 until placed.size) {
+            val q = placed[i]; val e = q.d / 2f + 2f
+            if (q.x - e < l) l = q.x - e
+            if (q.y - e < t) t = q.y - e
+            if (q.x + e > r) r = q.x + e
+            if (q.y + e > bt) bt = q.y + e
+        }
+        val area = Rect(max(0, floor(l).toInt()), max(0, floor(t).toInt()), min(layer.w, ceil(r).toInt()), min(layer.h, ceil(bt).toInt()))
+        if (area.isEmpty) return
+        dst.save()
+        dst.clipRect(area)
+        dst.drawRect(area, clearPaint)
+        for (i in placed.indices) {
+            val q = placed[i]; val e = q.d / 2f + 2f
+            if (q.x + e < area.left || q.x - e > area.right || q.y + e < area.top || q.y - e > area.bottom) continue
+            var d = q.d
+            if (i >= k0) d *= 0.1f + 0.9f * ((total - q.travel) / len).coerceIn(0f, 1f)
+            drawDab(q.x, q.y, d, q.round, q.ang, q.a, q.color)
+        }
+        dst.restore()
+        if (hasDirty) dirty.union(area) else { dirty.set(area); hasDirty = true }
+        pendingComposited = false
     }
 
     /** Wet mixing: the dab colour drifts towards the canvas colour under the brush and slowly recovers. */
@@ -266,19 +321,9 @@ class StrokeRenderer(
         }
         if (brush.smudge) { smudgeDab(x, y, d, round, ang, p); return }
         if (brush.pixel) { pixelDab(x, y, d, a); return }
-        val r = d / 2f
-        if (brush.mix > 0f && !brush.eraser) mixColor(x, y, r)
-        applyColor()
-        paint.alpha = (255f * a.coerceIn(0.004f, 1f)).roundToInt().coerceIn(1, 255)
-        val ext = r + 2f
-        rec.touch(x - ext, y - ext, x + ext, y + ext)
-        dst.save()
-        dst.translate(x, y)
-        dst.rotate(ang)
-        dst.scale(r, r * round)
-        dst.drawCircle(0f, 0f, 1f, paint)
-        dst.restore()
-        mark(x - ext, y - ext, x + ext, y + ext)
+        if (brush.mix > 0f && !brush.eraser) mixColor(x, y, d / 2f)
+        if (recordDabs) placed.add(Placed(x, y, d, round, ang, a, cur, travel))
+        drawDab(x, y, d, round, ang, a, cur)
     }
 
     private fun pixelDab(x: Float, y: Float, d: Float, a: Float) {
@@ -390,6 +435,7 @@ class StrokeRenderer(
     fun end(x: Float, y: Float, p: Float, tilt: Float = 0f, az: Float = 0f): HistoryEntry? {
         if (started) {
             quad(mx, my, px, py, x, y, p, tilt, az)
+            applyEndTaper()
             if (buf != null && hasDirty) { recomposite(Rect(dirty)); pendingComposited = true }
         }
         return finish()
@@ -401,6 +447,7 @@ class StrokeRenderer(
         if (b != null && hasAll) Canvas(b).drawRect(all, clearPaint)
         hasAll = false
         tmp?.recycle(); tmp = null
+        placed.clear()
         pick?.recycle(); next?.recycle(); curB?.recycle(); stamp?.recycle()
         pick = null; next = null; curB = null; stamp = null
         return rec.finish()

@@ -235,6 +235,20 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         return true
     }
 
+    /** Run [change] on the selection and record one undo step for it. */
+    fun selectionEdit(change: () -> Unit) {
+        val before = selection.capture()
+        try {
+            change()
+        } catch (e: OutOfMemoryError) {
+            selection.restore(before)
+            throw e
+        }
+        val after = selection.capture()
+        if (before.alpha == null && after.alpha == null) return
+        history.push(SelEntry(selection, before, after))
+    }
+
     /** Record a property change (name / visibility / lock / opacity / blend) made since [before]. */
     fun pushProp(l: PaintLayer, before: LayerState) {
         val after = l.state()
@@ -269,6 +283,12 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         private fun swap() { val cur = lower.bmp; lower.bmp = saved; saved = cur }
         override fun undo() { swap(); d.layers.add(upIdx, upper); d.active = upIdx }
         override fun redo() { swap(); d.layers.remove(upper); d.active = upIdx - 1 }
+    }
+
+    private class SelEntry(val s: Selection, val before: Selection.Snapshot, val after: Selection.Snapshot) : HistoryEntry {
+        override val bytes: Long get() = before.bytes + after.bytes
+        override fun undo() = s.restore(before)
+        override fun redo() = s.restore(after)
     }
 
     private class VecEditEntry(val l: PaintLayer, val before: String, val after: String) : HistoryEntry {

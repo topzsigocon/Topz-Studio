@@ -20,6 +20,10 @@ import com.topz.studio.drawing.Selection
 import com.topz.studio.drawing.StrokeRenderer
 import com.topz.studio.drawing.StrokeSurface
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.roundToInt
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -60,6 +64,16 @@ class PaintView(ctx: Context) : View(ctx) {
     private var hy = 0f
     private var lfx = 0f
     private var lfy = 0f
+
+    /** View rotation (degrees, clockwise, about the canvas centre) and horizontal mirror. Only the view changes, never the pixels. */
+    var viewRot = 0f
+        private set
+    var flipped = false
+        private set
+    var rotateGesture = true
+    private var rotPrev = Float.NaN
+    private var rotAccum = 0f
+    private var rotating = false
     private val bmpPaint = Paint()
     private val framePaint = Paint().apply { style = Paint.Style.STROKE; color = Theme.GOLD }
 
@@ -106,10 +120,59 @@ class PaintView(ctx: Context) : View(ctx) {
 
     fun fit() {
         if (width == 0 || height == 0) return
-        scale = min(width.toFloat() / doc.w, height.toFloat() / doc.h) * 0.94f
-        panX = (width - doc.w * scale) / 2f
-        panY = (height - doc.h * scale) / 2f
+        val a = Math.toRadians(viewRot.toDouble())
+        val c = abs(cos(a)).toFloat(); val s = abs(sin(a)).toFloat()
+        val bw = doc.w * c + doc.h * s; val bh = doc.w * s + doc.h * c
+        scale = min(width / bw, height / bh) * 0.94f
+        panX = width / 2f          // pan = where the canvas centre is on the screen
+        panY = height / 2f
         invalidate()
+    }
+
+    private fun normRot() {
+        while (viewRot > 180f) viewRot -= 360f
+        while (viewRot <= -180f) viewRot += 360f
+    }
+
+    private fun rotateAbout(deg: Float, fx: Float, fy: Float) {
+        viewRot += deg; normRot()
+        val r = Math.toRadians(deg.toDouble()); val co = cos(r).toFloat(); val si = sin(r).toFloat()
+        val vx = panX - fx; val vy = panY - fy
+        panX = fx + vx * co - vy * si
+        panY = fy + vx * si + vy * co
+        invalidate()
+    }
+
+    fun rotate90() { viewRot += 90f; normRot(); fit() }
+    /** Mirror the canvas left-right on screen (the picture itself is not changed). */
+    fun mirrorView() { flipped = !flipped; viewRot = -viewRot; normRot(); invalidate() }
+    fun resetView() { viewRot = 0f; flipped = false; fit() }
+
+    private fun snapRotation() {
+        val q = Math.round(viewRot / 90f) * 90f
+        if (abs(viewRot - q) < 4f) { viewRot = q; normRot(); invalidate() }
+    }
+
+    private fun angleOf(e: MotionEvent): Float =
+        Math.toDegrees(atan2((e.getY(1) - e.getY(0)).toDouble(), (e.getX(1) - e.getX(0)).toDouble())).toFloat()
+
+    private fun rotationGesture(e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN -> { rotPrev = if (e.pointerCount == 2) angleOf(e) else Float.NaN; rotAccum = 0f; rotating = false }
+            MotionEvent.ACTION_MOVE -> if (rotateGesture && e.pointerCount == 2 && !rotPrev.isNaN()) {
+                val a = angleOf(e)
+                var d = a - rotPrev
+                while (d > 180f) d -= 360f
+                while (d < -180f) d += 360f
+                rotPrev = a
+                if (!rotating) { rotAccum += d; if (abs(rotAccum) > 8f) { rotating = true; d = rotAccum } }
+                if (rotating) rotateAbout(d, (e.getX(0) + e.getX(1)) / 2f, (e.getY(0) + e.getY(1)) / 2f)
+            }
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (rotating) snapRotation()
+                rotPrev = Float.NaN; rotating = false; rotAccum = 0f
+            }
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); fit() }
@@ -125,9 +188,9 @@ class PaintView(ctx: Context) : View(ctx) {
     fun snapshot(): Bitmap = display.copy(Bitmap.Config.ARGB_8888, false)
 
     // ---- selection commands (used by the workspace buttons) ----
-    fun selectAll() { guardSelection { doc.selection.selectAll() } }
-    fun selectNone() { doc.selection.clear(); invalidate() }
-    fun invertSelection() { if (doc.selection.active) guardSelection { doc.selection.invert() } else onMessage("Nothing is selected") }
+    fun selectAll() { guardSelection { doc.selectionEdit { doc.selection.selectAll() } } }
+    fun selectNone() { if (doc.selection.active) guardSelection { doc.selectionEdit { doc.selection.clear() } } }
+    fun invertSelection() { if (doc.selection.active) guardSelection { doc.selectionEdit { doc.selection.invert() } } else onMessage("Nothing is selected") }
 
     fun clearSelected() {
         val l = doc.activeLayer()
@@ -144,7 +207,7 @@ class PaintView(ctx: Context) : View(ctx) {
     }
 
     private fun guardSelection(f: () -> Unit) {
-        try { f() } catch (e: OutOfMemoryError) { onMessage("Not enough memory for a selection on this canvas") }
+        try { f(); onDocChanged() } catch (e: OutOfMemoryError) { onMessage("Not enough memory for a selection on this canvas") }
         invalidate()
     }
 
@@ -154,7 +217,10 @@ class PaintView(ctx: Context) : View(ctx) {
         c.save()
         c.translate(panX, panY)
         c.scale(scale, scale)
-        bmpPaint.isFilterBitmap = scale < 2f
+        c.rotate(viewRot)
+        if (flipped) c.scale(-1f, 1f)
+        c.translate(-doc.w / 2f, -doc.h / 2f)
+        bmpPaint.isFilterBitmap = scale < 2f || viewRot % 90f != 0f
         c.drawBitmap(display, 0f, 0f, bmpPaint)
         framePaint.strokeWidth = 1f / scale
         c.drawRect(0f, 0f, doc.w.toFloat(), doc.h.toFloat(), framePaint)
@@ -182,8 +248,26 @@ class PaintView(ctx: Context) : View(ctx) {
         c.drawPath(p, antB)
     }
 
-    private fun dx(sx: Float) = (sx - panX) / scale
-    private fun dy(sy: Float) = (sy - panY) / scale
+    /** Screen point -> canvas coordinates (undoes pan, zoom, rotation and mirror). */
+    private fun dx(sx: Float, sy: Float): Float {
+        val a = -Math.toRadians(viewRot.toDouble())
+        val ux = (sx - panX) / scale; val uy = (sy - panY) / scale
+        val x = (ux * cos(a) - uy * sin(a)).toFloat()
+        return (if (flipped) -x else x) + doc.w / 2f
+    }
+    private fun dy(sx: Float, sy: Float): Float {
+        val a = -Math.toRadians(viewRot.toDouble())
+        val ux = (sx - panX) / scale; val uy = (sy - panY) / scale
+        return (ux * sin(a) + uy * cos(a)).toFloat() + doc.h / 2f
+    }
+    /** A direction angle on the screen (radians) -> the same direction in canvas coordinates. */
+    private fun docAngle(theta: Float): Float {
+        val a = -Math.toRadians(viewRot.toDouble())
+        val vx = cos(theta.toDouble()); val vy = sin(theta.toDouble())
+        var x = vx * cos(a) - vy * sin(a); val y = vx * sin(a) + vy * cos(a)
+        if (flipped) x = -x
+        return atan2(y, x).toFloat()
+    }
 
     private fun stylus(e: MotionEvent) = e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
     private fun pr(e: MotionEvent, v: Float): Float = if (stylus(e)) v.coerceIn(0.05f, 1f) else 1f
@@ -195,12 +279,13 @@ class PaintView(ctx: Context) : View(ctx) {
     private fun azOf(e: MotionEvent, i: Int): Float {
         if (!stylus(e)) return 0f
         val o = if (i < 0) e.getAxisValue(MotionEvent.AXIS_ORIENTATION) else e.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, i)
-        return o - Math.PI.toFloat() / 2f
+        return docAngle(o - Math.PI.toFloat() / 2f)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (stylus(e)) lastStylus = e.eventTime
         scaler.onTouchEvent(e)
+        rotationGesture(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { gesture = false; ignoring = false; down(e) }
             MotionEvent.ACTION_POINTER_DOWN -> { if (!gesture) cancelStroke(); gesture = true }
@@ -215,7 +300,7 @@ class PaintView(ctx: Context) : View(ctx) {
         if (e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && e.touchMajor > resources.displayMetrics.density * 48f * 1.6f) { ignoring = true; return }
         // palm rejection: ignore finger touches shortly after the stylus was used
         if (e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && (stylusOnly || e.eventTime - lastStylus < 2500)) { ignoring = true; return }
-        val x = dx(e.x); val y = dy(e.y)
+        val x = dx(e.x, e.y); val y = dy(e.x, e.y)
         when (tool) {
             Tool.PICKER -> pick(x, y)
             Tool.HAND -> { hx = e.x; hy = e.y }
@@ -277,7 +362,7 @@ class PaintView(ctx: Context) : View(ctx) {
         val l = doc.activeLayer()
         val reg = FloodFill.region(l, floor(x).toInt(), floor(y).toInt(), fillTolerance, null)
         if (reg == null) { onMessage("Nothing to select here"); return }
-        guardSelection { doc.selection.setRegion(reg, selMode) }
+        guardSelection { doc.selectionEdit { doc.selection.setRegion(reg, selMode) } }
     }
 
     private fun selectUp(x: Float, y: Float) {
@@ -301,7 +386,7 @@ class PaintView(ctx: Context) : View(ctx) {
             SelShape.WAND -> return
         }
         lasso = null
-        guardSelection { doc.selection.setPath(p, selMode) }
+        guardSelection { doc.selectionEdit { doc.selection.setPath(p, selMode) } }
     }
 
     private fun lassoTooSmall(p: Path): Boolean {
@@ -311,29 +396,29 @@ class PaintView(ctx: Context) : View(ctx) {
 
     private fun move(e: MotionEvent) {
         when (tool) {
-            Tool.PICKER -> pick(dx(e.x), dy(e.y))
+            Tool.PICKER -> pick(dx(e.x, e.y), dy(e.x, e.y))
             Tool.HAND -> { panX += e.x - hx; panY += e.y - hy; hx = e.x; hy = e.y; invalidate() }
             Tool.FILL -> {}
             Tool.SELECT -> {
                 if (!selDragging) return
-                selX1 = dx(e.x); selY1 = dy(e.y)
+                selX1 = dx(e.x, e.y); selY1 = dy(e.x, e.y)
                 lasso?.lineTo(selX1, selY1)
                 invalidate()
             }
             else -> {
                 val s = stroke ?: return
                 for (i in 0 until e.historySize)
-                    s.move(dx(e.getHistoricalX(i)), dy(e.getHistoricalY(i)), pr(e, e.getHistoricalPressure(i)), tiltOf(e, i), azOf(e, i))
-                s.move(dx(e.x), dy(e.y), pr(e, e.pressure), tiltOf(e, -1), azOf(e, -1))
+                    s.move(dx(e.getHistoricalX(i), e.getHistoricalY(i)), dy(e.getHistoricalX(i), e.getHistoricalY(i)), pr(e, e.getHistoricalPressure(i)), tiltOf(e, i), azOf(e, i))
+                s.move(dx(e.x, e.y), dy(e.x, e.y), pr(e, e.pressure), tiltOf(e, -1), azOf(e, -1))
                 flush(s)
             }
         }
     }
 
     private fun up(e: MotionEvent) {
-        if (tool == Tool.SELECT) { selectUp(dx(e.x), dy(e.y)); return }
+        if (tool == Tool.SELECT) { selectUp(dx(e.x, e.y), dy(e.x, e.y)); return }
         val s = stroke ?: return
-        val entry = s.end(dx(e.x), dy(e.y), pr(e, e.pressure), tiltOf(e, -1), azOf(e, -1))
+        val entry = s.end(dx(e.x, e.y), dy(e.x, e.y), pr(e, e.pressure), tiltOf(e, -1), azOf(e, -1))
         flush(s)
         stroke = null
         if (entry != null) { doc.history.push(entry); onDocChanged() }

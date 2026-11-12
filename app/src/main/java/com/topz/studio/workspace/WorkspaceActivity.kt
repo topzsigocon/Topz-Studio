@@ -337,7 +337,15 @@ class WorkspaceActivity : AppCompatActivity() {
             Tool.FILL -> col.addView(slider("Tolerance", 0, 128, pv.fillTolerance) { pv.fillTolerance = it }, lp(MATCH, WRAP))
             Tool.SELECT -> selectBar(col)
             Tool.PICKER -> hint("Touch the canvas to pick a colour")
-            Tool.HAND -> hint("Drag to move the canvas")
+            Tool.HAND -> {
+                val row = FlowLayout(this)
+                row.addView(chip("Rotate 90°") { pv.rotate90() }, mlp(0, dp(4), dp(6), dp(4)))
+                row.addView(chip("Mirror") { pv.mirrorView() }, mlp(0, dp(4), dp(6), dp(4)))
+                row.addView(chip("Reset view") { pv.resetView() }, mlp(0, dp(4), dp(6), dp(4)))
+                row.addView(chip("Twist to rotate: " + if (pv.rotateGesture) "on" else "off") { pv.rotateGesture = !pv.rotateGesture; refreshQuick() }, mlp(0, dp(4), dp(6), dp(4)))
+                col.addView(row, lp(MATCH, WRAP))
+                hint("Drag to move, pinch to zoom, twist two fingers to rotate. Only the view changes, not your picture.")
+            }
         }
         return col
     }
@@ -671,6 +679,7 @@ class WorkspaceActivity : AppCompatActivity() {
         pct("Smooth", { b.smoothing }, { b.smoothing = it }, 0, 92)
         pct("Streamline", { b.streamline }, { b.streamline = it }, 0, 90)
         pct("Taper start", { b.taperStart }, { b.taperStart = it })
+        pct("Taper end", { b.taperEnd }, { b.taperEnd = it })
 
         head("SHAPE")
         pct("Hardness", { b.hardness }, { b.hardness = it })

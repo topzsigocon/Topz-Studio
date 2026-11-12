@@ -38,6 +38,7 @@ data class Brush(
     var grainRandom: Boolean = false,    // new random grain offset for every stroke
     var pressureCurve: Float = 1f,       // <1 = soft (light pressure already strong), >1 = firm
     var taperStart: Float = 0f,          // 0..1 how long the stroke takes to grow to full size
+    var taperEnd: Float = 0f,            // 0..1 how long the stroke takes to shrink at its end
     var angleJitter: Float = 0f,         // 0..1 random tip rotation (1 = +-180 degrees)
     var opacityJitter: Float = 0f,       // 0..1 random strength per dab
     var smudge: Boolean = false,
@@ -56,7 +57,7 @@ object BrushLibrary {
         Brush("Graphite", "Pencil", size = 9f, opacity = 0.85f, flow = 0.6f, hardness = 0.6f, spacing = 0.05f, minSize = 0.4f,
             smoothing = 0.1f, tilt = 1f, pressureOpacity = true, grain = GrainKind.PAPER, grainStrength = 0.75f),
         Brush("Technical Pen", "Pen", size = 4f, hardness = 1f, spacing = 0.04f, pressureSize = false, smoothing = 0.5f),
-        Brush("Ink Pen", "Pen", size = 10f, hardness = 1f, spacing = 0.04f, minSize = 0.15f, smoothing = 0.45f, streamline = 0.5f, taperStart = 0.1f),
+        Brush("Ink Pen", "Pen", size = 10f, hardness = 1f, spacing = 0.04f, minSize = 0.15f, smoothing = 0.45f, streamline = 0.5f, taperStart = 0.1f, taperEnd = 0.15f),
         Brush("Calligraphy", "Pen", size = 22f, hardness = 1f, spacing = 0.03f, roundness = 0.22f, angle = 40f,
             minSize = 0.6f, smoothing = 0.4f, streamline = 0.4f),
         Brush("Soft Airbrush", "Airbrush", size = 90f, flow = 0.12f, hardness = 0f, spacing = 0.06f, pressureSize = false,
@@ -79,7 +80,7 @@ object BrushLibrary {
             grain = GrainKind.CRAYON, grainStrength = 0.8f, grainScale = 1.2f),
         Brush("Texture Brush", "Texture", size = 60f, hardness = 0.6f, spacing = 0.12f, scatter = 0.15f, sizeJitter = 0.2f,
             pressureSize = false, grain = GrainKind.CANVAS, grainStrength = 0.9f, grainScale = 2f),
-        Brush("Pixel Brush", "Pen", size = 8f, hardness = 1f, spacing = 1f, pressureSize = false, smoothing = 0f, pixel = true),
+        Brush("Pixel Brush", "Pen", size = 8f, hardness = 1f, spacing = 0.35f, pressureSize = false, smoothing = 0f, pixel = true),
         Brush("Smudge", "Smudge", size = 40f, opacity = 0.7f, hardness = 0.4f, spacing = 0.05f, minSize = 0.5f, smoothing = 0.2f, smudge = true),
         Brush("Soft Smudge", "Smudge", size = 80f, opacity = 0.5f, hardness = 0f, spacing = 0.05f, pressureSize = false, smoothing = 0.3f, smudge = true)
     ).map { it.copy(builtIn = true) }
@@ -121,7 +122,7 @@ object BrushLibrary {
         .put("grain", b.grain.name).put("grainStrength", b.grainStrength.toDouble()).put("grainScale", b.grainScale.toDouble())
         .put("mix", b.mix.toDouble()).put("smudge", b.smudge).put("pixel", b.pixel)
         .put("grainAngle", b.grainAngle.toDouble()).put("grainRandom", b.grainRandom).put("pressureCurve", b.pressureCurve.toDouble())
-        .put("taperStart", b.taperStart.toDouble()).put("angleJitter", b.angleJitter.toDouble()).put("opacityJitter", b.opacityJitter.toDouble())
+        .put("taperStart", b.taperStart.toDouble()).put("taperEnd", b.taperEnd.toDouble()).put("angleJitter", b.angleJitter.toDouble()).put("opacityJitter", b.opacityJitter.toDouble())
 
     private fun f(o: JSONObject, k: String, def: Float, lo: Float, hi: Float): Float =
         o.optDouble(k, def.toDouble()).toFloat().let { if (it.isNaN()) def else it }.coerceIn(lo, hi)
@@ -141,7 +142,7 @@ object BrushLibrary {
             grain = grain, grainStrength = f(o, "grainStrength", 0.6f, 0f, 1f), grainScale = f(o, "grainScale", 1f, 0.25f, 8f),
             mix = f(o, "mix", 0f, 0f, 1f), smudge = o.optBoolean("smudge", false), pixel = o.optBoolean("pixel", false),
             grainAngle = f(o, "grainAngle", 0f, -360f, 360f), grainRandom = o.optBoolean("grainRandom", false),
-            pressureCurve = f(o, "pressureCurve", 1f, 0.3f, 3f), taperStart = f(o, "taperStart", 0f, 0f, 1f),
+            pressureCurve = f(o, "pressureCurve", 1f, 0.3f, 3f), taperStart = f(o, "taperStart", 0f, 0f, 1f), taperEnd = f(o, "taperEnd", 0f, 0f, 1f),
             angleJitter = f(o, "angleJitter", 0f, 0f, 1f), opacityJitter = f(o, "opacityJitter", 0f, 0f, 1f)
         )
     }

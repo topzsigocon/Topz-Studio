@@ -22,6 +22,24 @@ class Selection(val w: Int, val h: Int) {
 
     val active: Boolean get() = mask != null
 
+    /** A copy of the selection for undo: the coverage as an 8-bit alpha bitmap plus the outline. */
+    class Snapshot(val alpha: Bitmap?, val outline: Path?) {
+        val bytes: Long get() = alpha?.byteCount?.toLong() ?: 0L
+    }
+
+    fun capture(): Snapshot = Snapshot(mask?.extractAlpha(), outline?.let { Path(it) })
+
+    fun restore(s: Snapshot) {
+        clear()
+        val a = s.alpha
+        if (a != null) {
+            val m = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            Canvas(m).drawBitmap(a, 0f, 0f, Paint().apply { color = Color.WHITE })
+            mask = m
+        }
+        outline = s.outline?.let { Path(it) }
+    }
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
     private fun ensure(): Bitmap {
