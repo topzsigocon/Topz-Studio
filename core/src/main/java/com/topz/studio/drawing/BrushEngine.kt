@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.RectF
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.Shader
@@ -125,12 +126,14 @@ class StrokeRenderer(
     private var filterColor = 0
     private var hasFilter = false
     private val hd = brush.hardness.coerceIn(0f, 0.98f)
+    private val tipBmp: Bitmap? = if (!brush.pixel && !brush.smudge) TipStore.get(brush.tipId) else null
+    private val tipRect = RectF(-1f, -1f, 1f, 1f)
     private val soft: RadialGradient? =
-        if (brush.hardness < 0.98f && !brush.pixel && !brush.smudge)
+        if (tipBmp == null && brush.hardness < 0.98f && !brush.pixel && !brush.smudge)
             RadialGradient(0f, 0f, 1f, intArrayOf(Color.WHITE, Color.WHITE, 0x00FFFFFF), floatArrayOf(0f, hd, 1f), Shader.TileMode.CLAMP)
         else null
 
-    private val grainBmp: Bitmap? = if (buf != null) Grain.bitmap(brush.grain, brush.grainStrength) else null
+    private val grainBmp: Bitmap? = if (buf != null) Grain.bitmap(brush.grain, brush.grainStrength, brush.grainId) else null
     private val grainShader: BitmapShader? = grainBmp?.let { BitmapShader(it, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT) }
     private val grainPaint = Paint().apply { blendMode = BlendMode.DST_IN }
     private val srcPaint = Paint().apply { blendMode = BlendMode.SRC }
@@ -175,6 +178,7 @@ class StrokeRenderer(
         } else { grainOx = 0f; grainOy = 0f }
         paint.shader = soft
         if (brush.pixel) paint.isAntiAlias = false
+        if (tipBmp != null) paint.isFilterBitmap = true
         paint.blendMode = when {
             buf != null -> BlendMode.SRC_OVER
             brush.eraser -> BlendMode.DST_OUT
@@ -205,7 +209,7 @@ class StrokeRenderer(
     private fun lerp(a: Int, b: Int, k: Float): Int = (a + (b - a) * k).roundToInt().coerceIn(0, 255)
 
     private fun applyColor(c: Int = cur) {
-        if (soft != null) {
+        if (soft != null || tipBmp != null) {
             if (!hasFilter || filterColor != c) {
                 paint.colorFilter = PorterDuffColorFilter(c or 0xFF000000.toInt(), PorterDuff.Mode.SRC_IN)
                 filterColor = c; hasFilter = true
@@ -230,7 +234,7 @@ class StrokeRenderer(
         dst.translate(x, y)
         dst.rotate(ang)
         dst.scale(r, r * round)
-        dst.drawCircle(0f, 0f, 1f, paint)
+        if (tipBmp != null) dst.drawBitmap(tipBmp, null, tipRect, paint) else dst.drawCircle(0f, 0f, 1f, paint)
         dst.restore()
         mark(x - ext, y - ext, x + ext, y + ext)
     }

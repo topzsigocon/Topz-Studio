@@ -31,11 +31,28 @@ object Grain {
 
     private fun clamp01(v: Float) = if (v < 0f) 0f else if (v > 1f) 1f else v
 
-    fun bitmap(kind: GrainKind, strength: Float): Bitmap? {
+    fun bitmap(kind: GrainKind, strength: Float, customId: String? = null): Bitmap? {
         if (kind == GrainKind.NONE || strength <= 0.01f) return null
         val q = (strength.coerceIn(0f, 1f) * 20f).roundToInt()
+        if (kind == GrainKind.CUSTOM) {
+            val src = TipStore.get(customId) ?: return null
+            return cache.getOrPut("C$customId$q") { fromImage(src, q / 20f) }
+        }
         val key = "${kind.name}$q"
         return cache.getOrPut(key) { make(kind, q / 20f) }
+    }
+
+    /** Custom grain: the image's alpha is the paint-through amount t; result alpha = 1 - s * (1 - t). */
+    private fun fromImage(src: Bitmap, s: Float): Bitmap {
+        val w = src.width; val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        for (i in px.indices) {
+            val t = (px[i] ushr 24) / 255f
+            val a = 1f - s * (1f - t)
+            px[i] = ((a * 255f).roundToInt().coerceIn(0, 255) shl 24) or 0x00FFFFFF
+        }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
 
     private fun make(kind: GrainKind, s: Float): Bitmap {
@@ -66,7 +83,7 @@ object Grain {
                     val n = 0.6f * vn(u, v, 8, 8, 10) + 0.3f * vn(u, v, 16, 16, 11) + 0.1f * vn(u, v, 32, 32, 12)
                     clamp01((n - 0.25f) / 0.5f)
                 }
-                GrainKind.NONE -> 1f
+                GrainKind.NONE, GrainKind.CUSTOM -> 1f
             }
             val a = 1f - s * (1f - t)
             px[y * N + x] = ((a * 255f).roundToInt().coerceIn(0, 255) shl 24) or 0x00FFFFFF

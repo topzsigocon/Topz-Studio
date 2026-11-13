@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
-enum class GrainKind { NONE, PAPER, CHARCOAL, CANVAS, CRAYON, WATER }
+enum class GrainKind { NONE, PAPER, CHARCOAL, CANVAS, CRAYON, WATER, CUSTOM }
 
 /**
  * Brush parameters. size is the diameter in canvas pixels; fractions are 0..1.
@@ -41,6 +41,8 @@ data class Brush(
     var taperEnd: Float = 0f,            // 0..1 how long the stroke takes to shrink at its end
     var angleJitter: Float = 0f,         // 0..1 random tip rotation (1 = +-180 degrees)
     var opacityJitter: Float = 0f,       // 0..1 random strength per dab
+    var tipId: String? = null,           // custom tip image (TipStore); null = round tip
+    var grainId: String? = null,         // custom grain image used when grain == CUSTOM
     var smudge: Boolean = false,
     var pixel: Boolean = false,
     var eraser: Boolean = false,
@@ -123,6 +125,7 @@ object BrushLibrary {
         .put("mix", b.mix.toDouble()).put("smudge", b.smudge).put("pixel", b.pixel)
         .put("grainAngle", b.grainAngle.toDouble()).put("grainRandom", b.grainRandom).put("pressureCurve", b.pressureCurve.toDouble())
         .put("taperStart", b.taperStart.toDouble()).put("taperEnd", b.taperEnd.toDouble()).put("angleJitter", b.angleJitter.toDouble()).put("opacityJitter", b.opacityJitter.toDouble())
+        .also { o -> if (b.tipId != null) o.put("tipId", b.tipId); if (b.grainId != null) o.put("grainId", b.grainId) }
 
     private fun f(o: JSONObject, k: String, def: Float, lo: Float, hi: Float): Float =
         o.optDouble(k, def.toDouble()).toFloat().let { if (it.isNaN()) def else it }.coerceIn(lo, hi)
@@ -143,14 +146,25 @@ object BrushLibrary {
             mix = f(o, "mix", 0f, 0f, 1f), smudge = o.optBoolean("smudge", false), pixel = o.optBoolean("pixel", false),
             grainAngle = f(o, "grainAngle", 0f, -360f, 360f), grainRandom = o.optBoolean("grainRandom", false),
             pressureCurve = f(o, "pressureCurve", 1f, 0.3f, 3f), taperStart = f(o, "taperStart", 0f, 0f, 1f), taperEnd = f(o, "taperEnd", 0f, 0f, 1f),
-            angleJitter = f(o, "angleJitter", 0f, 0f, 1f), opacityJitter = f(o, "opacityJitter", 0f, 0f, 1f)
-        )
+            angleJitter = f(o, "angleJitter", 0f, 0f, 1f), opacityJitter = f(o, "opacityJitter", 0f, 0f, 1f),
+            tipId = o.optString("tipId", "").takeIf { TipStore.validId(it) },
+            grainId = o.optString("grainId", "").takeIf { TipStore.validId(it) }
+        ).let { b -> if (b.grain == GrainKind.CUSTOM && b.grainId == null) b.copy(grain = GrainKind.NONE) else b }
     }
 
-    fun toJson(list: List<Brush>): String {
+    /** [embed] adds the tip / grain images (base64 PNG) so the file works on any device. */
+    fun toJson(list: List<Brush>, embed: Boolean = true): String {
         val arr = JSONArray()
         for (b in list) arr.put(toJson(b))
-        return JSONObject().put("format", "topzbrushes").put("version", 1).put("brushes", arr).toString(2)
+        val o = JSONObject().put("format", "topzbrushes").put("version", 1).put("brushes", arr)
+        if (embed) {
+            val ids = LinkedHashSet<String>()
+            for (b in list) { b.tipId?.let { ids.add(it) }; if (b.grain == GrainKind.CUSTOM) b.grainId?.let { ids.add(it) } }
+            val im = JSONObject()
+            for (id in ids) TipStore.bytes(id)?.let { im.put(id, android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP)) }
+            if (im.length() > 0) o.put("images", im)
+        }
+        return o.toString(if (embed) 0 else 2)
     }
 
     /** Parse a brush file. Throws IOException when it is not a valid brush file. */
@@ -160,6 +174,15 @@ object BrushLibrary {
             if (j.optString("format") != "topzbrushes") throw IOException("Not a Topz Studio brush file")
             val arr = j.optJSONArray("brushes") ?: throw IOException("The file has no brushes")
             if (arr.length() > 500) throw IOException("Too many brushes in one file")
+            val im = j.optJSONObject("images")
+            if (im != null) {
+                val keys = im.keys()
+                var n = 0
+                while (keys.hasNext() && n < 200) {
+                    val id = keys.next(); n++
+                    try { TipStore.putEmbedded(id, android.util.Base64.decode(im.getString(id), android.util.Base64.DEFAULT)) } catch (e: IllegalArgumentException) { }
+                }
+            }
             return (0 until arr.length()).map { fromJson(arr.getJSONObject(it)) }
         } catch (e: org.json.JSONException) {
             throw IOException("The brush file is damaged")
@@ -168,7 +191,7 @@ object BrushLibrary {
 
     fun saveUser(file: File) {
         val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(toJson(user), Charsets.UTF_8)
+        tmp.writeText(toJson(user, false), Charsets.UTF_8)
         if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
     }
 

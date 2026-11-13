@@ -36,6 +36,7 @@ import com.topz.studio.drawing.Brush
 import com.topz.studio.drawing.BrushLibrary
 import com.topz.studio.drawing.BrushPreview
 import com.topz.studio.drawing.GrainKind
+import com.topz.studio.drawing.TipStore
 import com.topz.studio.drawing.Selection
 import com.topz.studio.drawing.PaintDocument
 import com.topz.studio.drawing.PaintLayer
@@ -96,6 +97,8 @@ class WorkspaceActivity : AppCompatActivity() {
     private val svgImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importSvg(uri) }
     private var vecKind = "svg"
     private val vecExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportVector(uri) }
+    private var imagePick: ((Uri) -> Unit)? = null
+    private val brushImageLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) imagePick?.invoke(uri) }
     private val brushFile by lazy { File(filesDir, "brushes.json") }
 
     // ---- original flat icons (24x24 grid, see IconView) ----
@@ -128,6 +131,7 @@ class WorkspaceActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         autosaveFile = File(filesDir, "autosave.topz")
         Fonts.init(filesDir)
+        TipStore.dir = File(filesDir, "tips")
         try { BrushLibrary.loadUser(brushFile) } catch (e: Exception) { }
         pv = PaintView(this)
         pv.onColorPicked = { c -> setColor(c) }
@@ -830,6 +834,42 @@ class WorkspaceActivity : AppCompatActivity() {
         pct("Taper start", { b.taperStart }, { b.taperStart = it })
         pct("Taper end", { b.taperEnd }, { b.taperEnd = it })
 
+        head("TIP (shape from a picture)")
+        var tipSrc: Bitmap? = null; var tipMode = TipStore.Mode.DARK; var tipInv = false
+        fun applyTip() {
+            val src = tipSrc ?: return
+            try { b.tipId = TipStore.put(TipStore.convert(src, tipMode, tipInv, TipStore.MAX_TIP, true)) }
+            catch (e: Exception) { msg("Could not use this picture: ${e.message}") }
+            upd()
+        }
+        fun modeName(m: TipStore.Mode) = when (m) { TipStore.Mode.DARK -> "dark ink"; TipStore.Mode.LIGHT -> "light areas"; TipStore.Mode.ALPHA -> "transparency" }
+        fun nextMode(m: TipStore.Mode) = when (m) { TipStore.Mode.DARK -> TipStore.Mode.LIGHT; TipStore.Mode.LIGHT -> TipStore.Mode.ALPHA; TipStore.Mode.ALPHA -> TipStore.Mode.DARK }
+        lateinit var tipInfo: TextView
+        lateinit var tipModeChip: TextView
+        tipInfo = TextView(this).apply { setTextColor(Theme.METAL); textSize = 12f; text = if (b.tipId != null) "Custom tip active" else "Round tip" }
+        tipModeChip = chip("Use: ${modeName(tipMode)}") {
+            tipMode = nextMode(tipMode); tipModeChip.text = "Use: ${modeName(tipMode)}"; applyTip()
+        }
+        flow(
+            chip("Pick tip picture…") {
+                imagePick = { uri ->
+                    Thread {
+                        try {
+                            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Cannot open the file")
+                            if (bytes.size > 40 * 1024 * 1024) throw IOException("Picture is too large")
+                            val bmp = ImageIO.decode(bytes, 512) ?: throw IOException("Unsupported picture")
+                            runOnUiThread { tipSrc = bmp; applyTip(); tipInfo.text = "Custom tip active"; if (b.tipId != null) msg("Tip set") }
+                        } catch (e: Exception) { msg("Could not open the picture: ${e.message}") }
+                    }.start()
+                }
+                brushImageLauncher.launch(arrayOf("image/*"))
+            },
+            tipModeChip,
+            tg("Invert", { tipInv }, { tipInv = it; applyTip() }),
+            chip("Round tip") { b.tipId = null; tipSrc = null; tipInfo.text = "Round tip"; upd() }
+        )
+        col.addView(tipInfo)
+
         head("SHAPE")
         pct("Hardness", { b.hardness }, { b.hardness = it })
         pct("Roundness", { b.roundness }, { b.roundness = it }, 5)
@@ -844,9 +884,39 @@ class WorkspaceActivity : AppCompatActivity() {
         lateinit var gb: TextView
         gb = chip("Texture: ${b.grain.name.lowercase()}") {
             val all = GrainKind.values()
-            b.grain = all[(b.grain.ordinal + 1) % all.size]; gb.text = "Texture: ${b.grain.name.lowercase()}"; upd()
+            var n = (b.grain.ordinal + 1) % all.size
+            if (all[n] == GrainKind.CUSTOM && b.grainId == null) n = (n + 1) % all.size
+            b.grain = all[n]; gb.text = "Texture: ${b.grain.name.lowercase()}"; upd()
         }
+        var grSrc: Bitmap? = null; var grMode = TipStore.Mode.DARK; var grInv = false
+        fun applyGrain() {
+            val src = grSrc ?: return
+            try {
+                b.grainId = TipStore.put(TipStore.convertGrain(src, grMode, grInv))
+                b.grain = GrainKind.CUSTOM; gb.text = "Texture: custom"
+            } catch (e: Exception) { msg("Could not use this picture: ${e.message}") }
+            upd()
+        }
+        lateinit var grModeChip: TextView
+        grModeChip = chip("Use: ${modeName(grMode)}") { grMode = nextMode(grMode); grModeChip.text = "Use: ${modeName(grMode)}"; applyGrain() }
         flow(gb, tg("Random offset", { b.grainRandom }, { b.grainRandom = it }))
+        flow(
+            chip("Pick grain picture…") {
+                imagePick = { uri ->
+                    Thread {
+                        try {
+                            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Cannot open the file")
+                            if (bytes.size > 40 * 1024 * 1024) throw IOException("Picture is too large")
+                            val bmp = ImageIO.decode(bytes, 512) ?: throw IOException("Unsupported picture")
+                            runOnUiThread { grSrc = bmp; applyGrain(); if (b.grainStrength < 0.3f) b.grainStrength = 0.7f; upd() }
+                        } catch (e: Exception) { msg("Could not open the picture: ${e.message}") }
+                    }.start()
+                }
+                brushImageLauncher.launch(arrayOf("image/*"))
+            },
+            grModeChip,
+            tg("Invert", { grInv }, { grInv = it; applyGrain() })
+        )
         pct("Depth", { b.grainStrength }, { b.grainStrength = it })
         num("Scale %", 25, 800, (b.grainScale * 100).roundToInt()) { b.grainScale = it / 100f }
         num("Grain angle", -180, 180, b.grainAngle.roundToInt()) { b.grainAngle = it.toFloat() }
