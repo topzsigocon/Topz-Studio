@@ -51,7 +51,7 @@ data class Brush(
 
 /** Built-in presets plus the user's own brushes (persisted as JSON, importable / exportable). */
 object BrushLibrary {
-    val categories = listOf("Pencil", "Pen", "Airbrush", "Marker", "Paint", "Texture", "Smudge", "Custom")
+    val categories = listOf("Pencil", "Pen", "Ink", "Calligraphy", "Airbrush", "Marker", "Paint", "Watercolor", "Texture", "Smudge", "Custom")
 
     val builtIn: List<Brush> = listOf(
         Brush("Pencil", "Pencil", size = 5f, opacity = 0.95f, flow = 0.9f, hardness = 0.85f, spacing = 0.05f, minSize = 0.35f,
@@ -85,7 +85,72 @@ object BrushLibrary {
         Brush("Pixel Brush", "Pen", size = 8f, hardness = 1f, spacing = 0.35f, pressureSize = false, smoothing = 0f, pixel = true),
         Brush("Smudge", "Smudge", size = 40f, opacity = 0.7f, hardness = 0.4f, spacing = 0.05f, minSize = 0.5f, smoothing = 0.2f, smudge = true),
         Brush("Soft Smudge", "Smudge", size = 80f, opacity = 0.5f, hardness = 0f, spacing = 0.05f, pressureSize = false, smoothing = 0.3f, smudge = true)
-    ).map { it.copy(builtIn = true) }
+    ).plus(extraPresets()).map { it.copy(builtIn = true) }
+
+    /**
+     * Original presets modelled on the kinds of brushes found in sketching / painting apps (pencil grades, pens, inks,
+     * nibs, airbrushes, markers, paint, wet media, dry media, blenders). They are Topz Studio's own settings, not copies
+     * of any other app's brush files; every value can be tuned in the brush editor.
+     */
+    private fun extraPresets(): List<Brush> = listOf(
+        // pencils
+        Brush("HB Pencil", "Pencil", size = 4f, opacity = 0.9f, flow = 0.85f, hardness = 0.9f, spacing = 0.05f, minSize = 0.4f, smoothing = 0.1f, tilt = 0.5f, pressureOpacity = true, grain = GrainKind.PAPER, grainStrength = 0.45f),
+        Brush("2B Pencil", "Pencil", size = 6f, opacity = 0.9f, flow = 0.8f, hardness = 0.8f, spacing = 0.05f, minSize = 0.4f, smoothing = 0.1f, tilt = 0.7f, pressureOpacity = true, grain = GrainKind.PAPER, grainStrength = 0.55f),
+        Brush("6B Soft Pencil", "Pencil", size = 12f, opacity = 0.8f, flow = 0.55f, hardness = 0.5f, spacing = 0.05f, minSize = 0.4f, smoothing = 0.1f, tilt = 1f, pressureOpacity = true, grain = GrainKind.PAPER, grainStrength = 0.7f),
+        Brush("Mechanical Pencil", "Pencil", size = 2.5f, flow = 0.9f, hardness = 1f, spacing = 0.05f, pressureSize = false, pressureOpacity = true, smoothing = 0.15f, grain = GrainKind.PAPER, grainStrength = 0.25f),
+        Brush("Colored Pencil", "Pencil", size = 7f, opacity = 0.85f, flow = 0.6f, hardness = 0.7f, spacing = 0.05f, minSize = 0.5f, tilt = 0.6f, pressureOpacity = true, grain = GrainKind.PAPER, grainStrength = 0.65f, grainScale = 1.2f),
+        Brush("Sketch Pencil", "Pencil", size = 20f, opacity = 0.7f, flow = 0.5f, hardness = 0.55f, spacing = 0.05f, roundness = 0.45f, angle = -30f, minSize = 0.5f, tilt = 1f, pressureOpacity = true, grain = GrainKind.PAPER, grainStrength = 0.7f),
+        // pens
+        Brush("Fine Liner", "Pen", size = 2.5f, hardness = 1f, spacing = 0.04f, pressureSize = false, smoothing = 0.5f),
+        Brush("Felt Tip Pen", "Pen", size = 8f, hardness = 0.92f, spacing = 0.05f, pressureSize = false, smoothing = 0.4f),
+        Brush("Mapping Pen", "Pen", size = 3f, hardness = 1f, spacing = 0.04f, minSize = 0.5f, smoothing = 0.55f, streamline = 0.3f),
+        Brush("Monoline", "Pen", size = 6f, hardness = 1f, spacing = 0.03f, pressureSize = false, smoothing = 0.6f),
+        // inks
+        Brush("G-Pen", "Ink", size = 12f, hardness = 1f, spacing = 0.04f, minSize = 0.1f, pressureCurve = 1.4f, smoothing = 0.45f, streamline = 0.5f, taperStart = 0.1f, taperEnd = 0.25f),
+        Brush("Studio Pen", "Ink", size = 9f, hardness = 1f, spacing = 0.04f, minSize = 0.2f, smoothing = 0.4f, streamline = 0.4f, taperStart = 0.06f, taperEnd = 0.1f),
+        Brush("Dip Pen", "Ink", size = 8f, hardness = 1f, spacing = 0.04f, minSize = 0.05f, pressureCurve = 1.8f, smoothing = 0.4f, streamline = 0.5f, taperStart = 0.05f, taperEnd = 0.12f),
+        Brush("Brush Pen", "Ink", size = 20f, hardness = 0.95f, spacing = 0.04f, minSize = 0.08f, pressureCurve = 1.2f, smoothing = 0.5f, streamline = 0.6f, taperStart = 0.15f, taperEnd = 0.3f),
+        Brush("Dry Ink", "Ink", size = 12f, hardness = 1f, spacing = 0.04f, minSize = 0.25f, smoothing = 0.35f, grain = GrainKind.CRAYON, grainStrength = 0.6f, grainScale = 0.8f),
+        Brush("Ink Wash", "Ink", size = 40f, opacity = 0.6f, flow = 0.3f, hardness = 0.7f, spacing = 0.06f, minSize = 0.5f, pressureOpacity = true, smoothing = 0.3f, grain = GrainKind.WATER, grainStrength = 0.35f, grainScale = 2f, mix = 0.05f),
+        // calligraphy
+        Brush("Chisel Nib", "Calligraphy", size = 18f, hardness = 1f, spacing = 0.03f, roundness = 0.2f, angle = 45f, minSize = 0.6f, smoothing = 0.4f, streamline = 0.4f),
+        Brush("Broad Nib", "Calligraphy", size = 26f, hardness = 1f, spacing = 0.03f, roundness = 0.12f, angle = 30f, minSize = 0.7f, smoothing = 0.4f, streamline = 0.4f),
+        Brush("Italic Pen", "Calligraphy", size = 12f, hardness = 1f, spacing = 0.03f, roundness = 0.3f, angle = 20f, minSize = 0.7f, smoothing = 0.4f, streamline = 0.4f),
+        Brush("Flat Lettering", "Calligraphy", size = 30f, hardness = 0.95f, spacing = 0.04f, roundness = 0.15f, angle = 0f, pressureSize = false, smoothing = 0.45f),
+        // airbrushes
+        Brush("Medium Airbrush", "Airbrush", size = 70f, flow = 0.2f, hardness = 0.35f, spacing = 0.06f, pressureSize = false, pressureOpacity = true, smoothing = 0.25f),
+        Brush("Soft Round", "Airbrush", size = 50f, flow = 0.35f, hardness = 0.2f, spacing = 0.06f, pressureSize = false, smoothing = 0.25f),
+        Brush("Soft Glow", "Airbrush", size = 140f, opacity = 0.6f, flow = 0.08f, hardness = 0f, spacing = 0.06f, pressureSize = false, pressureOpacity = true, smoothing = 0.3f),
+        Brush("Spray Paint", "Airbrush", size = 90f, flow = 0.35f, hardness = 0.1f, spacing = 0.06f, pressureSize = false, smoothing = 0.25f, grain = GrainKind.CHARCOAL, grainStrength = 0.8f, grainScale = 0.5f),
+        Brush("Splatter", "Airbrush", size = 10f, hardness = 1f, spacing = 0.9f, scatter = 2f, sizeJitter = 0.7f, pressureSize = false, smoothing = 0.1f),
+        Brush("Stipple", "Airbrush", size = 24f, hardness = 1f, spacing = 1f, scatter = 0.8f, sizeJitter = 0.6f, opacityJitter = 0.4f, pressureSize = false, smoothing = 0.1f),
+        // markers
+        Brush("Bold Marker", "Marker", size = 34f, opacity = 0.85f, hardness = 0.95f, spacing = 0.08f, roundness = 0.9f, pressureSize = false, smoothing = 0.25f),
+        Brush("Chisel Marker", "Marker", size = 26f, opacity = 0.85f, hardness = 0.95f, spacing = 0.06f, roundness = 0.35f, angle = 35f, pressureSize = false, smoothing = 0.25f),
+        Brush("Highlighter", "Marker", size = 30f, opacity = 0.45f, hardness = 1f, spacing = 0.05f, roundness = 0.4f, pressureSize = false, smoothing = 0.3f),
+        Brush("Alcohol Marker", "Marker", size = 22f, opacity = 0.75f, flow = 0.6f, hardness = 0.9f, spacing = 0.06f, pressureSize = false, smoothing = 0.25f, mix = 0.08f),
+        // paint
+        Brush("Flat Brush", "Paint", size = 36f, hardness = 0.85f, spacing = 0.06f, roundness = 0.3f, minSize = 0.6f, smoothing = 0.3f, grain = GrainKind.CANVAS, grainStrength = 0.2f, grainScale = 1.5f, mix = 0.15f),
+        Brush("Round Brush", "Paint", size = 30f, hardness = 0.7f, spacing = 0.06f, minSize = 0.3f, smoothing = 0.3f, grain = GrainKind.CANVAS, grainStrength = 0.15f, grainScale = 1.5f, mix = 0.2f),
+        Brush("Palette Knife", "Paint", size = 40f, hardness = 1f, spacing = 0.04f, roundness = 0.12f, angleFollow = true, pressureSize = false, smoothing = 0.3f, mix = 0.5f),
+        Brush("Impasto", "Paint", size = 44f, hardness = 0.8f, spacing = 0.06f, roundness = 0.7f, angleFollow = true, minSize = 0.6f, smoothing = 0.3f, grain = GrainKind.CANVAS, grainStrength = 0.5f, grainScale = 1.8f, mix = 0.3f),
+        Brush("Dry Brush", "Paint", size = 40f, flow = 0.8f, hardness = 0.7f, spacing = 0.04f, roundness = 0.5f, angleFollow = true, minSize = 0.6f, smoothing = 0.3f, grain = GrainKind.CRAYON, grainStrength = 0.85f),
+        Brush("Bristle Brush", "Paint", size = 32f, hardness = 0.8f, spacing = 0.05f, roundness = 0.8f, angleFollow = true, minSize = 0.6f, smoothing = 0.3f, grain = GrainKind.CRAYON, grainStrength = 0.7f, grainScale = 0.6f, mix = 0.2f),
+        // wet media
+        Brush("Wet Wash", "Watercolor", size = 90f, opacity = 0.35f, flow = 0.2f, hardness = 0f, spacing = 0.06f, pressureSize = false, pressureOpacity = true, smoothing = 0.3f, grain = GrainKind.WATER, grainStrength = 0.4f, grainScale = 3f, mix = 0.1f),
+        Brush("Dry Watercolor", "Watercolor", size = 40f, opacity = 0.5f, flow = 0.35f, hardness = 0.4f, spacing = 0.06f, minSize = 0.6f, pressureOpacity = true, smoothing = 0.3f, grain = GrainKind.PAPER, grainStrength = 0.7f, grainScale = 1.5f),
+        Brush("Watercolor Pen", "Watercolor", size = 14f, opacity = 0.7f, flow = 0.5f, hardness = 0.8f, spacing = 0.05f, minSize = 0.5f, pressureOpacity = true, smoothing = 0.3f, grain = GrainKind.WATER, grainStrength = 0.3f, grainScale = 2f),
+        // dry media
+        Brush("Chalk", "Texture", size = 26f, opacity = 0.9f, flow = 0.8f, hardness = 0.6f, spacing = 0.06f, minSize = 0.5f, tilt = 0.6f, pressureOpacity = true, grain = GrainKind.CHARCOAL, grainStrength = 0.75f, grainScale = 0.9f),
+        Brush("Soft Pastel", "Texture", size = 36f, flow = 0.6f, hardness = 0.4f, spacing = 0.06f, minSize = 0.5f, tilt = 0.8f, pressureOpacity = true, grain = GrainKind.PAPER, grainStrength = 0.75f, grainScale = 1.3f),
+        Brush("Oil Pastel", "Texture", size = 22f, hardness = 0.7f, spacing = 0.06f, minSize = 0.5f, pressureOpacity = true, grain = GrainKind.CRAYON, grainStrength = 0.6f, mix = 0.15f),
+        Brush("Soft Charcoal", "Texture", size = 40f, opacity = 0.8f, flow = 0.45f, hardness = 0.3f, spacing = 0.06f, minSize = 0.4f, tilt = 1f, pressureOpacity = true, grain = GrainKind.CHARCOAL, grainStrength = 0.7f),
+        Brush("Canvas Texture", "Texture", size = 80f, opacity = 0.6f, hardness = 0.5f, spacing = 0.1f, pressureSize = false, grain = GrainKind.CANVAS, grainStrength = 1f, grainScale = 1.5f),
+        Brush("Paper Grain", "Texture", size = 50f, flow = 0.5f, hardness = 0.5f, spacing = 0.08f, pressureSize = false, grain = GrainKind.PAPER, grainStrength = 0.9f, grainScale = 2f),
+        // blenders
+        Brush("Finger", "Smudge", size = 30f, opacity = 0.8f, hardness = 0.6f, spacing = 0.05f, minSize = 0.5f, smoothing = 0.2f, smudge = true),
+        Brush("Blender", "Smudge", size = 70f, opacity = 0.6f, hardness = 0.15f, spacing = 0.05f, pressureSize = false, smoothing = 0.3f, smudge = true)
+    )
 
     val user = ArrayList<Brush>()
 

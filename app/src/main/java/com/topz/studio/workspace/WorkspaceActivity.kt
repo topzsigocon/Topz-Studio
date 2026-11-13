@@ -762,6 +762,7 @@ class WorkspaceActivity : AppCompatActivity() {
                     text = b.name + if (!b.builtIn) " ★" else ""
                     setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(10), 0, 0, 0)
                 }, lp(0, WRAP, 1f))
+                row.addView(chip("Tune") { useBrush(b); dlg?.dismiss(); brushEditor() }, mlp(dp(6), 0, 0, 0))
                 row.setOnClickListener { useBrush(b); dlg?.dismiss() }
                 if (!b.builtIn) row.setOnLongClickListener { customBrushMenu(b) { dlg?.dismiss(); brushLibraryDialog() }; true }
                 else row.setOnLongClickListener {
@@ -807,88 +808,86 @@ class WorkspaceActivity : AppCompatActivity() {
         }.show()
     }
 
+    /**
+     * Brush editor: the preview and the "tuner" are pinned at the top, every setting below is its own button.
+     * Tap a button to tune that setting (slider, -, +, Reset); the preview redraws while you slide.
+     */
     private fun brushEditor() {
         val b = pv.brush
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
+        class Setting(val label: String, val lo: Int, val hi: Int, val get: () -> Int, val set: (Int) -> Unit, val unit: String = "") {
+            val start = get()
+        }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(4)) }
         val prev = ImageView(this).apply { setBackgroundColor(0xFFF5F5F5.toInt()) }
-        fun upd() { try { prev.setImageBitmap(BrushPreview.render(b, 360, 80, pv.color or 0xFF000000.toInt())) } catch (e: Exception) { } }
-        col.addView(TextView(this).apply { text = "Editing: ${b.name}"; setTextColor(Theme.METAL); textSize = 13f })
-        col.addView(prev, lp(MATCH, dp(64)).also { it.setMargins(0, dp(6), 0, dp(4)) })
-        fun head(t: String) = col.addView(TextView(this).apply {
-            text = t; setTextColor(Theme.GOLD); textSize = 12f; setTypeface(typeface, Typeface.BOLD); setPadding(0, dp(14), 0, dp(2))
-        })
-        fun num(label: String, lo: Int, hi: Int, v: Int, set: (Int) -> Unit) =
-            col.addView(slider(label, lo, hi, v.coerceIn(lo, hi)) { set(it); upd() }, lp(MATCH, WRAP))
+        fun upd() { try { prev.setImageBitmap(BrushPreview.render(b, 360, 90, pv.color or 0xFF000000.toInt())) } catch (e: Exception) { } }
+        root.addView(TextView(this).apply { text = "Editing: ${b.name}"; setTextColor(Theme.METAL); textSize = 13f })
+        root.addView(prev, lp(MATCH, dp(72)).also { it.setMargins(0, dp(6), 0, dp(4)) })
+        val tuner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(Theme.DARK_GRAY, 8); setPadding(dp(8), dp(6), dp(8), dp(6)) }
+        root.addView(tuner, lp(MATCH, WRAP).also { it.setMargins(0, 0, 0, dp(4)) })
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ScrollView(this).apply { addView(col) }, lp(MATCH, (resources.displayMetrics.heightPixels * 0.34f).toInt()))
+
+        val chips = ArrayList<Pair<Setting, TextView>>()
+        var selected: Setting? = null
+        fun styleChips() {
+            for ((st, c) in chips) {
+                val on = st === selected
+                c.text = "${st.label}  ${st.get()}${st.unit}"
+                c.setTextColor(if (on) Theme.BLACK else Theme.WHITE)
+                c.background = rounded(if (on) Theme.GOLD else Theme.MED_GRAY, 8)
+            }
+        }
+        fun select(st: Setting?) {
+            selected = st
+            tuner.removeAllViews()
+            if (st == null) {
+                tuner.addView(TextView(this).apply { text = "Tap a setting below to tune it. The preview updates while you slide."; setTextColor(Theme.METAL); textSize = 12f })
+            } else {
+                tuner.addView(slider(st.label, st.lo, st.hi, st.get().coerceIn(st.lo, st.hi)) { v -> st.set(v); upd(); styleChips() }, lp(MATCH, WRAP))
+                val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                fun step(d: Int) { st.set((st.get() + d).coerceIn(st.lo, st.hi)); upd(); select(st) }
+                bar.addView(chip("  -  ") { step(-1) }, mlp(0, dp(4), dp(8), 0))
+                bar.addView(chip("  +  ") { step(1) }, mlp(0, dp(4), dp(8), 0))
+                bar.addView(chip("Reset") { st.set(st.start); upd(); select(st) }, mlp(0, dp(4), dp(8), 0))
+                tuner.addView(bar, lp(WRAP, WRAP))
+            }
+            styleChips()
+        }
+        fun num(label: String, lo: Int, hi: Int, get: () -> Int, set: (Int) -> Unit, unit: String = "") = Setting(label, lo, hi, get, set, unit)
         fun pct(label: String, get: () -> Float, set: (Float) -> Unit, lo: Int = 0, hi: Int = 100) =
-            num(label, lo, hi, (get() * 100).roundToInt()) { set(it / 100f) }
-        fun flow(vararg v: View) { val f = FlowLayout(this); for (x in v) f.addView(x, mlp(0, dp(8), dp(6), 0)); col.addView(f, lp(MATCH, WRAP)) }
-        fun tg(label: String, get: () -> Boolean, set: (Boolean) -> Unit) = toggle(label, get, { set(it); upd() })
+            Setting(label, lo, hi, { (get() * 100).roundToInt() }, { v -> set(v / 100f) }, "%")
+        fun tg(label: String, get: () -> Boolean, set: (Boolean) -> Unit) = toggle(label, get, { v -> set(v); upd() })
+        fun group(title: String, vararg items: Any) {
+            col.addView(TextView(this).apply {
+                text = title; setTextColor(Theme.GOLD); textSize = 12f; setTypeface(typeface, Typeface.BOLD); setPadding(0, dp(10), 0, dp(2))
+            })
+            val f = FlowLayout(this)
+            for (x in items) {
+                val v: View = when (x) {
+                    is Setting -> chip("") { select(x) }.also { chips.add(x to it) }
+                    is View -> x
+                    else -> continue
+                }
+                f.addView(v, mlp(0, dp(6), dp(6), 0))
+            }
+            col.addView(f, lp(MATCH, WRAP))
+        }
 
-        head("STROKE")
-        num("Size", 1, 500, b.size.roundToInt()) { b.size = it.toFloat() }
-        pct("Opacity", { b.opacity }, { b.opacity = it }, 1)
-        pct("Flow", { b.flow }, { b.flow = it }, 1)
-        pct("Spacing", { b.spacing }, { b.spacing = it }, 1, 300)
-        pct("Smooth", { b.smoothing }, { b.smoothing = it }, 0, 92)
-        pct("Streamline", { b.streamline }, { b.streamline = it }, 0, 90)
-        pct("Taper start", { b.taperStart }, { b.taperStart = it })
-        pct("Taper end", { b.taperEnd }, { b.taperEnd = it })
-
-        head("TIP (shape from a picture)")
+        // custom tip / grain pictures
         var tipSrc: Bitmap? = null; var tipMode = TipStore.Mode.DARK; var tipInv = false
+        var grSrc: Bitmap? = null; var grMode = TipStore.Mode.DARK; var grInv = false
+        fun modeName(m: TipStore.Mode) = when (m) { TipStore.Mode.DARK -> "dark ink"; TipStore.Mode.LIGHT -> "light areas"; TipStore.Mode.ALPHA -> "transparency" }
+        fun nextMode(m: TipStore.Mode) = when (m) { TipStore.Mode.DARK -> TipStore.Mode.LIGHT; TipStore.Mode.LIGHT -> TipStore.Mode.ALPHA; TipStore.Mode.ALPHA -> TipStore.Mode.DARK }
+        lateinit var tipInfo: TextView
+        lateinit var tipModeChip: TextView
+        lateinit var gb: TextView
+        lateinit var grModeChip: TextView
         fun applyTip() {
             val src = tipSrc ?: return
             try { b.tipId = TipStore.put(TipStore.convert(src, tipMode, tipInv, TipStore.MAX_TIP, true)) }
             catch (e: Exception) { msg("Could not use this picture: ${e.message}") }
             upd()
         }
-        fun modeName(m: TipStore.Mode) = when (m) { TipStore.Mode.DARK -> "dark ink"; TipStore.Mode.LIGHT -> "light areas"; TipStore.Mode.ALPHA -> "transparency" }
-        fun nextMode(m: TipStore.Mode) = when (m) { TipStore.Mode.DARK -> TipStore.Mode.LIGHT; TipStore.Mode.LIGHT -> TipStore.Mode.ALPHA; TipStore.Mode.ALPHA -> TipStore.Mode.DARK }
-        lateinit var tipInfo: TextView
-        lateinit var tipModeChip: TextView
-        tipInfo = TextView(this).apply { setTextColor(Theme.METAL); textSize = 12f; text = if (b.tipId != null) "Custom tip active" else "Round tip" }
-        tipModeChip = chip("Use: ${modeName(tipMode)}") {
-            tipMode = nextMode(tipMode); tipModeChip.text = "Use: ${modeName(tipMode)}"; applyTip()
-        }
-        flow(
-            chip("Pick tip picture…") {
-                imagePick = { uri ->
-                    Thread {
-                        try {
-                            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Cannot open the file")
-                            if (bytes.size > 40 * 1024 * 1024) throw IOException("Picture is too large")
-                            val bmp = ImageIO.decode(bytes, 512) ?: throw IOException("Unsupported picture")
-                            runOnUiThread { tipSrc = bmp; applyTip(); tipInfo.text = "Custom tip active"; if (b.tipId != null) msg("Tip set") }
-                        } catch (e: Exception) { msg("Could not open the picture: ${e.message}") }
-                    }.start()
-                }
-                brushImageLauncher.launch(arrayOf("image/*"))
-            },
-            tipModeChip,
-            tg("Invert", { tipInv }, { tipInv = it; applyTip() }),
-            chip("Round tip") { b.tipId = null; tipSrc = null; tipInfo.text = "Round tip"; upd() }
-        )
-        col.addView(tipInfo)
-
-        head("SHAPE")
-        pct("Hardness", { b.hardness }, { b.hardness = it })
-        pct("Roundness", { b.roundness }, { b.roundness = it }, 5)
-        num("Angle", -180, 180, b.angle.roundToInt()) { b.angle = it.toFloat() }
-        pct("Scatter", { b.scatter }, { b.scatter = it }, 0, 200)
-        pct("Size jitter", { b.sizeJitter }, { b.sizeJitter = it })
-        pct("Angle jitter", { b.angleJitter }, { b.angleJitter = it })
-        pct("Opacity jitter", { b.opacityJitter }, { b.opacityJitter = it })
-        flow(tg("Follow stroke", { b.angleFollow }, { b.angleFollow = it }), tg("Pixel", { b.pixel }, { b.pixel = it }))
-
-        head("GRAIN")
-        lateinit var gb: TextView
-        gb = chip("Texture: ${b.grain.name.lowercase()}") {
-            val all = GrainKind.values()
-            var n = (b.grain.ordinal + 1) % all.size
-            if (all[n] == GrainKind.CUSTOM && b.grainId == null) n = (n + 1) % all.size
-            b.grain = all[n]; gb.text = "Texture: ${b.grain.name.lowercase()}"; upd()
-        }
-        var grSrc: Bitmap? = null; var grMode = TipStore.Mode.DARK; var grInv = false
         fun applyGrain() {
             val src = grSrc ?: return
             try {
@@ -897,41 +896,75 @@ class WorkspaceActivity : AppCompatActivity() {
             } catch (e: Exception) { msg("Could not use this picture: ${e.message}") }
             upd()
         }
-        lateinit var grModeChip: TextView
+        fun pickPicture(done: (Bitmap) -> Unit) {
+            imagePick = { uri ->
+                Thread {
+                    try {
+                        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Cannot open the file")
+                        if (bytes.size > 40 * 1024 * 1024) throw IOException("Picture is too large")
+                        val bmp = ImageIO.decode(bytes, 512) ?: throw IOException("Unsupported picture")
+                        runOnUiThread { done(bmp) }
+                    } catch (e: Exception) { msg("Could not open the picture: ${e.message}") }
+                }.start()
+            }
+            brushImageLauncher.launch(arrayOf("image/*"))
+        }
+        tipInfo = TextView(this).apply { setTextColor(Theme.METAL); textSize = 12f; text = if (b.tipId != null) "Custom tip active" else "Round tip" }
+        tipModeChip = chip("Use: ${modeName(tipMode)}") { tipMode = nextMode(tipMode); tipModeChip.text = "Use: ${modeName(tipMode)}"; applyTip() }
+        gb = chip("Texture: ${b.grain.name.lowercase()}") {
+            val all = GrainKind.values()
+            var n = (b.grain.ordinal + 1) % all.size
+            if (all[n] == GrainKind.CUSTOM && b.grainId == null) n = (n + 1) % all.size
+            b.grain = all[n]; gb.text = "Texture: ${b.grain.name.lowercase()}"; upd()
+        }
         grModeChip = chip("Use: ${modeName(grMode)}") { grMode = nextMode(grMode); grModeChip.text = "Use: ${modeName(grMode)}"; applyGrain() }
-        flow(gb, tg("Random offset", { b.grainRandom }, { b.grainRandom = it }))
-        flow(
-            chip("Pick grain picture…") {
-                imagePick = { uri ->
-                    Thread {
-                        try {
-                            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Cannot open the file")
-                            if (bytes.size > 40 * 1024 * 1024) throw IOException("Picture is too large")
-                            val bmp = ImageIO.decode(bytes, 512) ?: throw IOException("Unsupported picture")
-                            runOnUiThread { grSrc = bmp; applyGrain(); if (b.grainStrength < 0.3f) b.grainStrength = 0.7f; upd() }
-                        } catch (e: Exception) { msg("Could not open the picture: ${e.message}") }
-                    }.start()
-                }
-                brushImageLauncher.launch(arrayOf("image/*"))
-            },
+
+        group("STROKE",
+            num("Size", 1, 500, { b.size.roundToInt() }, { v -> b.size = v.toFloat() }, " px"),
+            pct("Opacity", { b.opacity }, { v -> b.opacity = v }, 1),
+            pct("Flow", { b.flow }, { v -> b.flow = v }, 1),
+            pct("Spacing", { b.spacing }, { v -> b.spacing = v }, 1, 300),
+            pct("Smooth", { b.smoothing }, { v -> b.smoothing = v }, 0, 92),
+            pct("Streamline", { b.streamline }, { v -> b.streamline = v }, 0, 90),
+            pct("Taper start", { b.taperStart }, { v -> b.taperStart = v }),
+            pct("Taper end", { b.taperEnd }, { v -> b.taperEnd = v }))
+        group("TIP (shape from a picture)",
+            chip("Pick tip picture…") { pickPicture { bmp -> tipSrc = bmp; applyTip(); tipInfo.text = "Custom tip active" } },
+            tipModeChip,
+            tg("Invert", { tipInv }, { v -> tipInv = v; applyTip() }),
+            chip("Round tip") { b.tipId = null; tipSrc = null; tipInfo.text = "Round tip"; upd() })
+        col.addView(tipInfo)
+        group("SHAPE",
+            pct("Hardness", { b.hardness }, { v -> b.hardness = v }),
+            pct("Roundness", { b.roundness }, { v -> b.roundness = v }, 5),
+            num("Angle", -180, 180, { b.angle.roundToInt() }, { v -> b.angle = v.toFloat() }, "°"),
+            pct("Scatter", { b.scatter }, { v -> b.scatter = v }, 0, 200),
+            pct("Size jitter", { b.sizeJitter }, { v -> b.sizeJitter = v }),
+            pct("Angle jitter", { b.angleJitter }, { v -> b.angleJitter = v }),
+            pct("Opacity jitter", { b.opacityJitter }, { v -> b.opacityJitter = v }),
+            tg("Follow stroke", { b.angleFollow }, { v -> b.angleFollow = v }),
+            tg("Pixel", { b.pixel }, { v -> b.pixel = v }))
+        group("GRAIN",
+            gb,
+            tg("Random offset", { b.grainRandom }, { v -> b.grainRandom = v }),
+            pct("Depth", { b.grainStrength }, { v -> b.grainStrength = v }),
+            num("Scale", 25, 800, { (b.grainScale * 100).roundToInt() }, { v -> b.grainScale = v / 100f }, "%"),
+            num("Grain angle", -180, 180, { b.grainAngle.roundToInt() }, { v -> b.grainAngle = v.toFloat() }, "°"),
+            chip("Pick grain picture…") { pickPicture { bmp -> grSrc = bmp; applyGrain(); if (b.grainStrength < 0.3f) b.grainStrength = 0.7f; upd(); styleChips() } },
             grModeChip,
-            tg("Invert", { grInv }, { grInv = it; applyGrain() })
-        )
-        pct("Depth", { b.grainStrength }, { b.grainStrength = it })
-        num("Scale %", 25, 800, (b.grainScale * 100).roundToInt()) { b.grainScale = it / 100f }
-        num("Grain angle", -180, 180, b.grainAngle.roundToInt()) { b.grainAngle = it.toFloat() }
+            tg("Invert", { grInv }, { v -> grInv = v; applyGrain() }))
+        group("DYNAMICS (pressure / stylus)",
+            tg("Pressure size", { b.pressureSize }, { v -> b.pressureSize = v }),
+            tg("Pressure opacity", { b.pressureOpacity }, { v -> b.pressureOpacity = v }),
+            pct("Min size", { b.minSize }, { v -> b.minSize = v }),
+            num("Pressure curve", 30, 300, { (b.pressureCurve * 100).roundToInt() }, { v -> b.pressureCurve = v / 100f }, "%"),
+            pct("Tilt", { b.tilt }, { v -> b.tilt = v }))
+        group("WET",
+            pct("Colour mix", { b.mix }, { v -> b.mix = v }))
 
-        head("DYNAMICS (pressure / stylus)")
-        flow(tg("Pressure size", { b.pressureSize }, { b.pressureSize = it }), tg("Pressure opacity", { b.pressureOpacity }, { b.pressureOpacity = it }))
-        pct("Min size", { b.minSize }, { b.minSize = it })
-        num("Pressure curve", 30, 300, (b.pressureCurve * 100).roundToInt()) { b.pressureCurve = it / 100f }
-        pct("Tilt", { b.tilt }, { b.tilt = it })
-
-        head("WET")
-        pct("Colour mix", { b.mix }, { b.mix = it })
-
+        select(null)
         upd()
-        dialog().setTitle("Brush settings").setView(ScrollView(this).apply { addView(col) })
+        dialog().setTitle("Brush settings").setView(root)
             .setPositiveButton("OK", null)
             .setNeutralButton("Save as…") { _, _ ->
                 nameDialog("Save brush as", b.name) { n ->
