@@ -93,42 +93,73 @@ object Adjust {
         }
     }
 
-    /** Horizontal box blur of radius [r] (edges repeat). */
+    /** Run [body] over [0, n) split into a few chunks on parallel threads. */
+    internal fun parallel(n: Int, body: (Int, Int) -> Unit) {
+        val t = min(4, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
+        if (t == 1 || n < 64) { body(0, n); return }
+        val chunk = (n + t - 1) / t
+        val threads = ArrayList<Thread>()
+        var err: Throwable? = null
+        for (i in 0 until t) {
+            val a = i * chunk; val b = min(n, a + chunk)
+            if (a >= b) break
+            val th = Thread { try { body(a, b) } catch (e: Throwable) { err = e } }
+            th.start(); threads.add(th)
+        }
+        for (th in threads) th.join()
+        err?.let { throw it }
+    }
+
+    /** Horizontal box blur of radius [r] (edges repeat), rows in parallel. */
     internal fun blurH(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int) {
         val div = 2 * r + 1
-        for (y in 0 until h) {
-            val row = y * w
-            var sa = 0; var sr = 0; var sg = 0; var sb = 0
-            for (i in -r..r) {
-                val p = src[row + min(max(i, 0), w - 1)]
-                sa += p ushr 24; sr += (p shr 16) and 255; sg += (p shr 8) and 255; sb += p and 255
-            }
-            for (x in 0 until w) {
-                dst[row + x] = ((sa / div) shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
-                val add = src[row + min(x + r + 1, w - 1)]; val rem = src[row + max(x - r, 0)]
-                sa += (add ushr 24) - (rem ushr 24)
-                sr += ((add shr 16) and 255) - ((rem shr 16) and 255)
-                sg += ((add shr 8) and 255) - ((rem shr 8) and 255)
-                sb += (add and 255) - (rem and 255)
+        val inv = 65536 / div + 1
+        parallel(h) { y0, y1 ->
+            for (y in y0 until y1) {
+                val row = y * w
+                var sa = 0; var sr = 0; var sg = 0; var sb = 0
+                for (i in -r..r) {
+                    val p = src[row + min(max(i, 0), w - 1)]
+                    sa += p ushr 24; sr += (p shr 16) and 255; sg += (p shr 8) and 255; sb += p and 255
+                }
+                for (x in 0 until w) {
+                    dst[row + x] = (((sa * inv) ushr 16) shl 24) or (((sr * inv) ushr 16) shl 16) or (((sg * inv) ushr 16) shl 8) or ((sb * inv) ushr 16)
+                    val add = src[row + min(x + r + 1, w - 1)]; val rem = src[row + max(x - r, 0)]
+                    sa += (add ushr 24) - (rem ushr 24)
+                    sr += ((add shr 16) and 255) - ((rem shr 16) and 255)
+                    sg += ((add shr 8) and 255) - ((rem shr 8) and 255)
+                    sb += (add and 255) - (rem and 255)
+                }
             }
         }
     }
 
+    /** Vertical box blur: sweeps whole rows (cache friendly), column slabs in parallel. */
     internal fun blurV(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int) {
         val div = 2 * r + 1
-        for (x in 0 until w) {
-            var sa = 0; var sr = 0; var sg = 0; var sb = 0
+        val inv = 65536 / div + 1
+        parallel(w) { x0, x1 ->
+            val n = x1 - x0
+            val sa = IntArray(n); val sr = IntArray(n); val sg = IntArray(n); val sb = IntArray(n)
             for (i in -r..r) {
-                val p = src[min(max(i, 0), h - 1) * w + x]
-                sa += p ushr 24; sr += (p shr 16) and 255; sg += (p shr 8) and 255; sb += p and 255
+                val row = min(max(i, 0), h - 1) * w + x0
+                for (k in 0 until n) {
+                    val p = src[row + k]
+                    sa[k] += p ushr 24; sr[k] += (p shr 16) and 255; sg[k] += (p shr 8) and 255; sb[k] += p and 255
+                }
             }
             for (y in 0 until h) {
-                dst[y * w + x] = ((sa / div) shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
-                val add = src[min(y + r + 1, h - 1) * w + x]; val rem = src[max(y - r, 0) * w + x]
-                sa += (add ushr 24) - (rem ushr 24)
-                sr += ((add shr 16) and 255) - ((rem shr 16) and 255)
-                sg += ((add shr 8) and 255) - ((rem shr 8) and 255)
-                sb += (add and 255) - (rem and 255)
+                val o = y * w + x0
+                val addRow = min(y + r + 1, h - 1) * w + x0
+                val remRow = max(y - r, 0) * w + x0
+                for (k in 0 until n) {
+                    dst[o + k] = (((sa[k] * inv) ushr 16) shl 24) or (((sr[k] * inv) ushr 16) shl 16) or (((sg[k] * inv) ushr 16) shl 8) or ((sb[k] * inv) ushr 16)
+                    val add = src[addRow + k]; val rem = src[remRow + k]
+                    sa[k] += (add ushr 24) - (rem ushr 24)
+                    sr[k] += ((add shr 16) and 255) - ((rem shr 16) and 255)
+                    sg[k] += ((add shr 8) and 255) - ((rem shr 8) and 255)
+                    sb[k] += (add and 255) - (rem and 255)
+                }
             }
         }
     }
@@ -141,9 +172,16 @@ object Adjust {
     }
 }
 
+/** Pixels computed by [AdjustSession.compute]: the full layer, or a smaller preview of it. */
+class AdjustResult(val px: IntArray, val w: Int, val h: Int)
+
 /**
- * An adjustment being previewed on a layer. [apply] can be called again and again with new settings (it always
- * starts from the original pixels); then either [commit] (returns the undo entry) or [cancel].
+ * An adjustment being previewed on a layer.
+ *
+ * [compute] does the heavy work from cached copies of the original pixels and may run on a background thread;
+ * [show] puts a result onto the layer and must run on the UI thread. Blur-type previews are computed on a
+ * smaller copy of the layer so that sliders stay responsive; the final result ([compute] with preview = false)
+ * is always full resolution. Finish with [commit] (the undo entry) or [cancel].
  */
 class AdjustSession(private val doc: PaintDocument, private val layer: PaintLayer) {
     private val w = layer.w
@@ -152,53 +190,83 @@ class AdjustSession(private val doc: PaintDocument, private val layer: PaintLaye
     private val full = Rect(0, 0, w, h)
     private val restorePaint = Paint().apply { blendMode = BlendMode.SRC }
     private val sel = doc.selection.takeIf { it.active }?.mask
+    private val orig = IntArray(w * h)
+    private val cov: ByteArray?
     private var applied = false
+    private var pvTmp: Bitmap? = null
 
-    init { rec.touch(0f, 0f, w.toFloat(), h.toFloat()) }
+    /** Preview reduction for blur-type filters (1 = full size). */
+    private val div = if (w.toLong() * h <= 1_500_000L) 1 else min(6, Math.ceil(Math.sqrt(w.toDouble() * h / 800_000.0)).toInt())
+    private val sw = max(1, w / div)
+    private val sh = max(1, h / div)
+    @Volatile private var smallPx: IntArray? = null
 
-    fun apply(op: AdjustOp) {
-        rec.restore(Canvas(layer.bmp), full, restorePaint)
-        applied = true
-        when (op) {
-            is AdjustOp.Pixel -> pixel(op.m)
-            is AdjustOp.Blur -> blur(op)
-        }
-    }
-
-    private fun pixel(m: PixelMap) {
-        val rows = max(1, 262144 / w)
-        val px = IntArray(w * rows)
-        val sp = if (sel != null) IntArray(w * rows) else null
-        var y = 0
-        while (y < h) {
-            val n = min(rows, h - y)
-            layer.bmp.getPixels(px, 0, w, 0, y, w, n)
-            if (sp != null) sel?.getPixels(sp, 0, w, 0, y, w, n)
-            for (i in 0 until w * n) {
-                val o = px[i]
-                if ((o ushr 24) == 0) continue
-                val r = m.map(o)
-                px[i] = if (sp == null) r else Adjust.mix(o, r, sp[i] ushr 24)
+    init {
+        rec.touch(0f, 0f, w.toFloat(), h.toFloat())
+        layer.bmp.getPixels(orig, 0, w, 0, 0, w, h)
+        if (sel != null) {
+            val c = ByteArray(w * h)
+            val row = IntArray(w)
+            for (y in 0 until h) {
+                sel.getPixels(row, 0, w, 0, y, w, 1)
+                for (x in 0 until w) c[y * w + x] = (row[x] ushr 24).toByte()
             }
-            layer.bmp.setPixels(px, 0, w, 0, y, w, n)
-            y += n
+            cov = c
+        } else cov = null
+    }
+
+    private fun covAt(i: Int): Int = (cov!![i].toInt() and 255)
+
+    /** Average of div x div blocks (in premultiplied space) as a smaller non-premultiplied copy. */
+    private fun small(): IntArray {
+        smallPx?.let { return it }
+        val out = IntArray(sw * sh)
+        val n = div * div
+        for (y in 0 until sh) for (x in 0 until sw) {
+            var a = 0; var r = 0; var g = 0; var b = 0
+            for (yy in 0 until div) {
+                val row = (y * div + yy).coerceAtMost(h - 1) * w
+                for (xx in 0 until div) {
+                    val p = orig[row + (x * div + xx).coerceAtMost(w - 1)]
+                    val pa = p ushr 24
+                    a += pa; r += ((p shr 16) and 255) * pa; g += ((p shr 8) and 255) * pa; b += (p and 255) * pa
+                }
+            }
+            out[y * sw + x] = if (a == 0) 0 else ((a / n) shl 24) or ((r / a) shl 16) or ((g / a) shl 8) or (b / a)
+        }
+        smallPx = out
+        return out
+    }
+
+    /** Compute the result of [op]. Safe to call off the UI thread (it never touches the layer). */
+    fun compute(op: AdjustOp, preview: Boolean): AdjustResult = when (op) {
+        is AdjustOp.Pixel -> {
+            val out = orig.copyOf()
+            for (i in out.indices) {
+                val o = out[i]
+                if ((o ushr 24) == 0) continue
+                val r = op.m.map(o)
+                out[i] = if (cov == null) r else Adjust.mix(o, r, covAt(i))
+            }
+            AdjustResult(out, w, h)
+        }
+        is AdjustOp.Blur -> {
+            if (w.toLong() * h > Adjust.BLUR_MAX_PIXELS) throw IllegalStateException("Canvas too large for this filter")
+            if (preview && div > 1 && !op.sharpen) blur(small().copyOf(), sw, sh, max(1, op.radius / div), op, null)
+            else blur(orig.copyOf(), w, h, op.radius, op, cov)
         }
     }
 
-    private fun blur(op: AdjustOp.Blur) {
-        if (w.toLong() * h > Adjust.BLUR_MAX_PIXELS) throw IllegalStateException("Canvas too large for this filter")
-        val n = w * h
-        val px = IntArray(n)
-        layer.bmp.getPixels(px, 0, w, 0, 0, w, h)
+    private fun blur(px: IntArray, bw: Int, bh: Int, radius: Int, op: AdjustOp.Blur, coverage: ByteArray?): AdjustResult {
         Adjust.premul(px)
-        val orig = if (op.sharpen || sel != null) px.copyOf() else null
-        val tmp = IntArray(n)
-        val r = max(1, (op.radius.coerceIn(1, 100) * 0.6f).toInt())
-        repeat(3) { Adjust.blurH(px, tmp, w, h, r); Adjust.blurV(tmp, px, w, h, r) }
-        if (op.sharpen && orig != null) {
+        val keep = if (op.sharpen || coverage != null) px.copyOf() else null
+        val tmp = IntArray(px.size)
+        val r = max(1, (radius.coerceIn(1, 100) * 0.6f).toInt())
+        repeat(3) { Adjust.blurH(px, tmp, bw, bh, r); Adjust.blurV(tmp, px, bw, bh, r) }
+        if (op.sharpen && keep != null) {
             val k = op.amount
-            for (i in 0 until n) {
-                val o = orig[i]; val b = px[i]
+            for (i in px.indices) {
+                val o = keep[i]; val b = px[i]
                 val a = o ushr 24
                 val or0 = (o shr 16) and 255; val og = (o shr 8) and 255; val ob = o and 255
                 val nr = (or0 + k * (or0 - ((b shr 16) and 255))).roundToInt().coerceIn(0, a)
@@ -207,25 +275,48 @@ class AdjustSession(private val doc: PaintDocument, private val layer: PaintLaye
                 px[i] = (a shl 24) or (nr shl 16) or (ng shl 8) or nb
             }
         }
-        if (sel != null && orig != null) {
-            val rows = max(1, 262144 / w)
-            val sp = IntArray(w * rows)
-            var y = 0
-            while (y < h) {
-                val rn = min(rows, h - y)
-                sel.getPixels(sp, 0, w, 0, y, w, rn)
-                for (i in 0 until w * rn) { val idx = y * w + i; px[idx] = Adjust.mix(orig[idx], px[idx], sp[i] ushr 24) }
-                y += rn
-            }
+        if (coverage != null && keep != null) {
+            for (i in px.indices) px[i] = Adjust.mix(keep[i], px[i], coverage[i].toInt() and 255)
         }
         Adjust.unpremul(px)
-        layer.bmp.setPixels(px, 0, w, 0, 0, w, h)
+        return AdjustResult(px, bw, bh)
     }
 
-    /** Keep the result: the undo entry, or null when nothing was applied. */
-    fun commit(): HistoryEntry? = if (applied) rec.finish() else null
+    /** Put a result on the layer (UI thread). */
+    fun show(r: AdjustResult) {
+        applied = true
+        if (r.w == w && r.h == h) {
+            layer.bmp.setPixels(r.px, 0, w, 0, 0, w, h)
+            return
+        }
+        // reduced preview: restore the original, then draw the smaller picture over it (inside the selection)
+        rec.restore(Canvas(layer.bmp), full, restorePaint)
+        val sb = Bitmap.createBitmap(r.px, r.w, r.h, Bitmap.Config.ARGB_8888)
+        val dstRect = Rect(0, 0, w, h)
+        val c = Canvas(layer.bmp)
+        val up = Paint(Paint.FILTER_BITMAP_FLAG)
+        if (sel == null) {
+            up.blendMode = BlendMode.SRC
+            c.drawBitmap(sb, null, dstRect, up)
+        } else {
+            var t = pvTmp
+            if (t == null) { t = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); pvTmp = t }
+            val tc = Canvas(t)
+            tc.drawColor(0, BlendMode.CLEAR)
+            tc.drawBitmap(sb, null, dstRect, up)
+            tc.drawBitmap(sel, 0f, 0f, Paint().apply { blendMode = BlendMode.DST_IN })
+            c.drawBitmap(sel, 0f, 0f, Paint().apply { blendMode = BlendMode.DST_OUT })
+            c.drawBitmap(t, 0f, 0f, null)
+        }
+        sb.recycle()
+    }
 
-    fun cancel() { rec.restore(Canvas(layer.bmp), full, restorePaint) }
+    private fun free() { pvTmp?.recycle(); pvTmp = null }
+
+    /** Keep the result: the undo entry, or null when nothing was applied. */
+    fun commit(): HistoryEntry? { free(); return if (applied) rec.finish() else null }
+
+    fun cancel() { free(); rec.restore(Canvas(layer.bmp), full, restorePaint) }
 }
 
 /**

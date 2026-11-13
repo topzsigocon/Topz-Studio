@@ -261,6 +261,7 @@ class WorkspaceActivity : AppCompatActivity() {
             text = "Topz Studio"; setTextColor(Theme.METAL); textSize = 16f
             setTypeface(typeface, Typeface.BOLD); setPadding(dp(6), 0, 0, 0)
         }, lp(0, WRAP, 1f))
+        bar.addView(iconBtn(Ic.LAYERS) { toggleLayers() }, lp(dp(44), dp(44)))
         undoBtn = iconBtn(Ic.UNDO) { pv.undo() }.also { bar.addView(it, lp(dp(44), dp(44))) }
         redoBtn = iconBtn(Ic.REDO) { pv.redo() }.also { bar.addView(it, lp(dp(44), dp(44))) }
         bar.addView(iconBtn(Ic.VECTOR) { startActivity(Intent(this, MainActivity::class.java)) }, lp(dp(44), dp(44)))
@@ -302,7 +303,12 @@ class WorkspaceActivity : AppCompatActivity() {
         tool(Ic.PICKER, "Pick", Tool.PICKER)
         tool(Ic.HAND, "Move", Tool.HAND)
         tool(Ic.TRANSFORM, "Transform", Tool.TRANSFORM)
-        val sc = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tools) }
+        val sc = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; setFadingEdgeLength(dp(28)); overScrollMode = View.OVER_SCROLL_NEVER
+            addView(tools)
+        }
+        // a short nudge on start so it is clear that the tool row scrolls (Select, Pick, Move, Transform are off to the right)
+        sc.postDelayed({ sc.smoothScrollBy(dp(140), 0); sc.postDelayed({ sc.smoothScrollBy(-dp(140), 0) }, 900) }, 800)
         bar.addView(sc, lp(0, MATCH, 1f))
         val cw = FrameLayout(this)
         val dot = View(this).apply {
@@ -312,11 +318,6 @@ class WorkspaceActivity : AppCompatActivity() {
         cw.setOnClickListener { colorDialog() }
         colorBtn = dot
         bar.addView(cw, lp(dp(56), MATCH))
-        val lay = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        lay.addView(IconView(this, Ic.LAYERS), lp(dp(24), dp(24)))
-        lay.addView(label("Layers"), lp(WRAP, WRAP))
-        lay.setOnClickListener { toggleLayers() }
-        bar.addView(lay, lp(dp(56), MATCH))
         return bar
     }
 
@@ -606,7 +607,11 @@ class WorkspaceActivity : AppCompatActivity() {
         }.show()
     }
 
-    /** Live-preview an adjustment on the active layer; Apply keeps it (one undo step), Cancel restores the layer. */
+    /**
+     * Live-preview an adjustment on the active layer. While a slider is being dragged the dialog fades almost
+     * completely so the picture can be seen. The work runs on a background thread; Apply keeps the result as
+     * one undo step, Cancel restores the layer.
+     */
     private fun runAdjust(title: String, params: List<AdjParam>, make: (IntArray) -> AdjustOp) {
         val l = pv.doc.activeLayer()
         val why = when {
@@ -618,32 +623,72 @@ class WorkspaceActivity : AppCompatActivity() {
         if (why != null) { msg(why); return }
         if ((title == "Blur" || title == "Sharpen") && l.alphaLock) { msg("Turn alpha lock off to use this filter"); return }
         val session = try { AdjustSession(pv.doc, l) } catch (e: OutOfMemoryError) { msg("Not enough memory"); return }
+        val exec = java.util.concurrent.Executors.newSingleThreadExecutor()
         val values = IntArray(params.size) { params[it].init }
-        var queued = false
+        var gen = 0
         var done = false
-        fun applyNow(): Boolean = try { session.apply(make(values)); pv.refresh(null); true }
-            catch (e: OutOfMemoryError) { msg("Not enough memory"); false }
-            catch (e: IllegalStateException) { msg(e.message ?: "Could not apply"); false }
-        val run = Runnable { queued = false; if (!done) applyNow() }
-        fun preview() { if (!queued) { queued = true; pv.post(run) } }
-        fun cancelIt() { if (!done) { done = true; session.cancel(); pv.refresh(null) } }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
-        params.forEachIndexed { i, p -> col.addView(slider(p.label, p.min, p.max, p.init) { values[i] = it; preview() }, lp(MATCH, WRAP)) }
-        if (pv.doc.selection.active) col.addView(TextView(this).apply { text = "Only the selected area is changed."; setTextColor(Theme.METAL); textSize = 12f })
-        dialog().setTitle(title).setView(col)
-            .setPositiveButton("Apply") { _, _ ->
-                if (!done) {
-                    done = true
-                    if (applyNow()) {
-                        val e = session.commit()
-                        if (e != null) { pv.doc.history.push(e); updateUndoState(); markChanged() }
-                    } else { session.cancel(); pv.refresh(null) }
+        var dlg: AlertDialog? = null
+
+        fun request() {
+            val g = ++gen
+            val op = make(values)
+            exec.execute {
+                if (g != gen || done) return@execute
+                try {
+                    val r = session.compute(op, true)
+                    runOnUiThread { if (g == gen && !done) { session.show(r); pv.refresh(null) } }
+                } catch (e: OutOfMemoryError) {
+                    runOnUiThread { msg("Not enough memory for the preview") }
+                } catch (e: IllegalStateException) {
+                    runOnUiThread { msg(e.message ?: "Could not preview") }
                 }
             }
+        }
+        fun cancelIt() {
+            if (done) return
+            done = true; gen++
+            exec.shutdownNow()
+            session.cancel(); pv.refresh(null)
+        }
+        fun applyIt() {
+            if (done) return
+            done = true; gen++
+            val op = make(values)
+            pv.busy = true
+            msg("Applying…")
+            exec.execute {
+                try {
+                    val r = session.compute(op, false)
+                    runOnUiThread {
+                        session.show(r)
+                        val e = session.commit()
+                        if (e != null) { pv.doc.history.push(e); updateUndoState(); markChanged() }
+                        pv.refresh(null); pv.busy = false
+                    }
+                } catch (e: Throwable) {
+                    runOnUiThread { session.cancel(); pv.refresh(null); pv.busy = false; msg(if (e is OutOfMemoryError) "Not enough memory" else (e.message ?: "Could not apply")) }
+                } finally {
+                    exec.shutdown()
+                }
+            }
+        }
+
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
+        params.forEachIndexed { i, p ->
+            col.addView(slider(p.label, p.min, p.max, p.init,
+                onStart = { dlg?.window?.decorView?.animate()?.alpha(0.12f)?.setDuration(80)?.start() },
+                onStop = { dlg?.window?.decorView?.animate()?.alpha(1f)?.setDuration(120)?.start() }) { values[i] = it; request() }, lp(MATCH, WRAP))
+        }
+        if (pv.doc.selection.active) col.addView(TextView(this).apply { text = "Only the selected area is changed."; setTextColor(Theme.METAL); textSize = 12f })
+        dlg = dialog().setTitle(title).setView(col)
+            .setPositiveButton("Apply") { _, _ -> applyIt() }
             .setNegativeButton("Cancel") { _, _ -> cancelIt() }
             .setOnCancelListener { cancelIt() }
-            .show()
-        preview()
+            .create()
+        dlg.window?.setDimAmount(0f)
+        dlg.window?.setGravity(Gravity.BOTTOM)
+        dlg.show()
+        request()
     }
 
     private fun selectBar(col: LinearLayout) {

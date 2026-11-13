@@ -72,6 +72,8 @@ class PaintView(ctx: Context) : View(ctx) {
     var flipped = false
         private set
     var rotateGesture = true
+    /** While true all touches are ignored (a long operation is changing the layer). */
+    @Volatile var busy = false
     private var rotPrev = Float.NaN
     private var rotAccum = 0f
     private var rotating = false
@@ -328,6 +330,7 @@ class PaintView(ctx: Context) : View(ctx) {
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (busy) return true
         if (stylus(e)) lastStylus = e.eventTime
         scaler.onTouchEvent(e)
         rotationGesture(e)
