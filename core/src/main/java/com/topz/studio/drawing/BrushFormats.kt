@@ -8,7 +8,70 @@ import java.util.zip.ZipInputStream
 class RawTip(val w: Int, val h: Int, val alpha: ByteArray)
 
 /** One brush found in a Procreate file: PNG bytes of its shape / grain pictures and, if readable, its name. */
-class ProcreateBrush(val name: String?, val shapePng: ByteArray?, val grainPng: ByteArray?)
+class ProcreateBrush(val name: String?, val shapePng: ByteArray?, val grainPng: ByteArray?, val settings: Map<String, Any?>? = null)
+
+/** Brush settings derived from a Procreate brush (see [ProcreateMap]); values already in Topz Studio units. */
+class MappedBrush(
+    val size: Float, val opacity: Float, val spacing: Float, val scatter: Float, val angle: Float, val angleJitter: Float,
+    val roundness: Float, val hardness: Float, val pressureSize: Boolean, val pressureOpacity: Boolean, val minSize: Float,
+    val sizeJitter: Float, val opacityJitter: Float, val tilt: Float, val smoothing: Float, val taperStart: Float,
+    val taperEnd: Float, val mix: Float, val angleFollow: Boolean,
+    /** one of NONE PAPER CHARCOAL CANVAS CRAYON WATER, or null when the brush has no grain */
+    val grain: String?, val grainStrength: Float, val grainScale: Float
+)
+
+/**
+ * Maps the settings stored in a Procreate Brush.archive (plain numbers such as plotSpacing, dynamicsPressureSize,
+ * grainDepth) onto Topz Studio brush settings. The shape and grain pictures that Procreate ships with the app are not
+ * part of the file, so the tip stays round (a flat brush gets a flat tip) and a built-in grain is replaced by the
+ * closest procedural texture chosen from its file name. The result is an approximation to tune by hand.
+ */
+object ProcreateMap {
+    fun map(s: Map<String, Any?>, name: String): MappedBrush {
+        fun f(k: String): Float? = (s[k] as? Number)?.toFloat()
+        fun b(k: String): Boolean = s[k] as? Boolean ?: false
+        fun fs(k: String): String? = (s[k] as? String)?.takeIf { it != "\$null" && it.isNotBlank() }
+        val n = name.lowercase()
+        val maxOp = (f("maxOpacity") ?: 1f).coerceIn(0.05f, 1f)
+        val paintOp = (f("paintOpacity") ?: 1f).coerceIn(0.05f, 1f)
+        val pressSize = (f("dynamicsPressureSize") ?: 0f).coerceIn(0f, 1f)
+        val pressOp = (f("dynamicsPressureOpacity") ?: 0f).coerceIn(0f, 1f)
+        var rot = (f("shapeRotation") ?: 0f) * 360f
+        while (rot > 180f) rot -= 360f
+        while (rot < -180f) rot += 360f
+        val flat = n.contains("flat") || n.contains("chisel")
+        val wet = n.contains("wet") || n.contains("wash") || n.contains("water") || n.contains("damp") || (f("dynamicsMix") ?: 0f) > 0.05f
+        val tl = { k: String -> val v = f(k) ?: 0f; if (v in 0.01f..0.5f) (v * 0.5f).coerceAtMost(0.4f) else 0f }
+        // grain from the file name of Procreate's bundled texture
+        val gp = fs("bundledGrainPath")?.lowercase()
+        val kind: String? = when {
+            gp == null || gp.contains("blank") -> null
+            gp.contains("canvas") || gp.contains("linen") || gp.contains("cloth") -> "CANVAS"
+            gp.contains("paper") -> "PAPER"
+            gp.contains("charcoal") || gp.contains("chalk") || gp.contains("pastel") -> "CHARCOAL"
+            gp.contains("cloud") || gp.contains("water") || gp.contains("agate") || gp.contains("aggate") || gp.contains("marble") -> "WATER"
+            gp.contains("bark") || gp.contains("brick") || gp.contains("grunge") || gp.contains("dry") || gp.contains("stone") || gp.contains("rough") || gp.contains("sponge") -> "CRAYON"
+            else -> "PAPER"
+        }
+        return MappedBrush(
+            size = (8f + (f("paintSize") ?: 0.15f).coerceIn(0f, 1f) * 80f),
+            opacity = (paintOp * maxOp).coerceIn(0.05f, 1f),
+            spacing = (f("plotSpacing") ?: 0.1f).coerceIn(0.02f, 3f),
+            scatter = ((f("plotJitter") ?: 0f) * 0.6f).coerceIn(0f, 2f),
+            angle = rot, angleJitter = if (b("shapeRandomise")) 1f else 0f,
+            roundness = (f("shapeRoundness") ?: 1f).coerceIn(0.05f, 1f).let { if (flat) minOf(it, 0.3f) else it },
+            hardness = if (wet) 0.75f else 1f,
+            pressureSize = pressSize > 0.05f, pressureOpacity = pressOp > 0.05f,
+            minSize = (1f - pressSize).coerceIn(0.05f, 1f),
+            sizeJitter = (f("dynamicsJitterSize") ?: 0f).coerceIn(0f, 1f), opacityJitter = (f("dynamicsJitterOpacity") ?: 0f).coerceIn(0f, 1f),
+            tilt = (f("dynamicsTiltSize") ?: 0f).coerceIn(0f, 1f),
+            smoothing = (f("plotSmoothing") ?: 0f).coerceIn(0f, 0.9f),
+            taperStart = tl("taperStartLength"), taperEnd = tl("taperEndLength"),
+            mix = ((f("dynamicsMix") ?: 0f) * 0.6f).coerceIn(0f, 1f), angleFollow = b("oriented"),
+            grain = kind, grainStrength = ((f("grainDepth") ?: 1f) * 0.75f).coerceIn(0f, 1f), grainScale = (f("textureScale") ?: 1f).coerceIn(0.25f, 8f)
+        )
+    }
+}
 
 /**
  * Reader for Photoshop `.abr` brush files: sampled (picture) tips of versions 1, 2 and 6+. Computed (round) tips
@@ -217,7 +280,7 @@ object ProcreateReader {
     private fun isImage(leaf: String): Boolean { val l = leaf.lowercase(); return l.endsWith(".png") || l.endsWith(".jpg") || l.endsWith(".jpeg") }
     private fun skip(name: String): Boolean {
         val l = name.lowercase()
-        return l.contains("__macosx") || l.contains("quicklook/") || l.endsWith(".ds_store") || name.substringAfterLast('/').startsWith("._")
+        return l.contains("__macosx") || l.contains("quicklook/") || l.contains("/reset/") || l.contains("/signature/") || l.endsWith(".ds_store") || name.substringAfterLast('/').startsWith("._")
     }
     private fun dirOf(name: String) = name.substringBeforeLast('/', "")
 
@@ -228,9 +291,10 @@ object ProcreateReader {
         val shape = images.firstOrNull { leaf(it) == "Shape.png" } ?: images.firstOrNull { leaf(it).lowercase().contains("shape") }
         val grain = images.firstOrNull { leaf(it) == "Grain.png" } ?: images.firstOrNull { leaf(it).lowercase().contains("grain") }
         val arch = names.firstOrNull { leaf(it) == "Brush.archive" } ?: names.firstOrNull { leaf(it).lowercase().endsWith(".archive") }
-        val name = arch?.let { read(it) }?.let { archiveName(it) }
+        val info = arch?.let { read(it) }?.let { archiveInfo(it) }
+        val name = (info?.get("name") as? String)?.takeIf { it.isNotBlank() && it != "\$null" }?.trim()?.take(40)
         if (shape == null && grain == null && arch == null) return null
-        return ProcreateBrush(name, shape?.let { read(it) }, grain?.let { read(it) })
+        return ProcreateBrush(name, shape?.let { read(it) }, grain?.let { read(it) }, info)
     }
 
     /**
@@ -305,18 +369,20 @@ object ProcreateReader {
         return count
     }
 
-    /** The brush name stored in an NSKeyedArchiver property list, or null. */
-    fun archiveName(b: ByteArray): String? = try {
+    /** The plain values (numbers, flags, text) of the brush object stored in an NSKeyedArchiver property list. */
+    fun archiveInfo(b: ByteArray): Map<String, Any?>? = try {
         val root = Bplist.parse(b) as? Map<*, *>
         val objs = root?.get("\$objects") as? List<*>
-        var found: String? = null
-        if (objs != null) for (o in objs) {
-            if (o is Map<*, *>) {
-                val u = o["name"] as? Bplist.Uid
-                val s = u?.let { objs.getOrNull(it.v) } as? String
-                if (s != null && s.isNotBlank() && s != "\$null") { found = s.trim().take(40); break }
+        val top = (root?.get("\$top") as? Map<*, *>)?.get("root") as? Bplist.Uid
+        val rd = if (objs != null && top != null) objs.getOrNull(top.v) as? Map<*, *> else null
+        if (rd == null) null else {
+            val out = HashMap<String, Any?>()
+            for ((k, v) in rd) {
+                if (k !is String) continue
+                val x = if (v is Bplist.Uid) objs?.getOrNull(v.v) else v
+                if (x is Number || x is Boolean || x is String) out[k] = x
             }
+            out
         }
-        found
     } catch (e: Exception) { null }
 }

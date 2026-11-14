@@ -60,6 +60,19 @@ object BrushImporter {
     /** Result of an import: the brushes plus a note for the user (what was skipped / what the file contained). */
     class Result(val brushes: List<Brush>, val note: String)
 
+    private fun applyMapped(br: Brush, m: MappedBrush, useGrainKind: Boolean) {
+        br.size = m.size; br.opacity = m.opacity; br.spacing = m.spacing; br.scatter = m.scatter
+        br.angle = m.angle; br.angleJitter = m.angleJitter; br.roundness = m.roundness
+        if (br.tipId == null) br.hardness = m.hardness
+        br.pressureSize = m.pressureSize; br.pressureOpacity = m.pressureOpacity; br.minSize = m.minSize
+        br.sizeJitter = m.sizeJitter; br.opacityJitter = m.opacityJitter; br.tilt = m.tilt; br.smoothing = m.smoothing
+        br.taperStart = m.taperStart; br.taperEnd = m.taperEnd; br.mix = m.mix; br.angleFollow = m.angleFollow
+        if (useGrainKind && m.grain != null) {
+            br.grain = try { GrainKind.valueOf(m.grain) } catch (e: IllegalArgumentException) { GrainKind.NONE }
+            br.grainStrength = m.grainStrength; br.grainScale = m.grainScale
+        }
+    }
+
     fun fromProcreate(file: java.io.File, baseName: String): Result {
         val out = ArrayList<Brush>()
         val diag = ArrayList<String>()
@@ -81,8 +94,10 @@ object BrushImporter {
                     bmp.recycle()
                 } else badPic++
             }
+            // the settings stored in the file (spacing, pressure, jitter, grain depth...) carry over
+            pb.settings?.let { st -> applyMapped(br, ProcreateMap.map(st, name), br.grainId == null) }
             // a brush with no pictures of its own uses Procreate's built-in shape: it still comes in as a round brush
-            if (br.tipId == null && br.grainId == null) noPic++
+            if (br.tipId == null && br.grainId == null && br.grain == GrainKind.NONE) noPic++
             out.add(br)
         }
         if (found == 0) {
@@ -90,7 +105,7 @@ object BrushImporter {
             throw IOException("No brushes found. The file holds ${diag.size}${if (diag.size >= 40) "+" else ""} file(s)" + if (sample.isNotEmpty()) ": $sample" else " (it is empty)")
         }
         val notes = ArrayList<String>()
-        if (noPic > 0) notes.add("$noPic used built-in Procreate shapes (no picture in the file), so they came in as plain round brushes")
+        if (noPic > 0) notes.add("$noPic used built-in Procreate shapes (not stored in the file): their settings were copied but the tip is a plain round shape")
         if (badPic > 0) notes.add("$badPic picture(s) could not be read")
         return Result(out, notes.joinToString("; "))
     }
