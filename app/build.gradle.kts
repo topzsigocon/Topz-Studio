@@ -12,7 +12,7 @@ android {
         targetSdk = 34
         // Minutes since 2026-01-01: always increases, so every new build installs over the old one.
         versionCode = ((System.currentTimeMillis() / 1000L - 1_767_225_600L) / 60L).toInt().coerceAtLeast(2)
-        versionName = "0.9.1"
+        versionName = "0.10.0"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     // Permanent signing key (keystore/topz-studio.jks). Every build - debug and release - is signed with

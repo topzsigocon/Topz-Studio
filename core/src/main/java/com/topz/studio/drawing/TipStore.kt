@@ -93,6 +93,7 @@ object TipStore {
     }
 
     /** Save a converted image and return its id. */
+    @Synchronized
     fun put(b: Bitmap): String {
         val bytes = pngBytes(b)
         val id = idOf(bytes)
@@ -104,6 +105,7 @@ object TipStore {
         return id
     }
 
+    @Synchronized
     fun get(id: String?): Bitmap? {
         if (!validId(id)) return null
         cache[id!!]?.let { return it }
@@ -116,6 +118,7 @@ object TipStore {
     }
 
     /** PNG bytes of a stored image (for embedding in brush files), or null when it is missing. */
+    @Synchronized
     fun bytes(id: String?): ByteArray? {
         if (!validId(id)) return null
         val f = dir?.let { File(it, "$id.png") }
@@ -124,6 +127,7 @@ object TipStore {
     }
 
     /** Store an image that came out of a brush file. Returns false when it is not a usable image. */
+    @Synchronized
     fun putEmbedded(id: String, bytes: ByteArray): Boolean {
         if (!validId(id) || bytes.size > MAX_BYTES) return false
         if (get(id) != null) return true

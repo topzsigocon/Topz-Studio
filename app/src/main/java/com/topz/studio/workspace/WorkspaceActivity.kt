@@ -27,6 +27,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.topz.studio.document.ImageIO
+import com.topz.studio.document.PsdFile
 import com.topz.studio.document.TopzFile
 import com.topz.studio.drawing.Adjust
 import com.topz.studio.drawing.AdjustOp
@@ -35,6 +36,7 @@ import com.topz.studio.drawing.Blends
 import com.topz.studio.drawing.Brush
 import com.topz.studio.drawing.BrushLibrary
 import com.topz.studio.drawing.BrushPreview
+import com.topz.studio.drawing.BrushImporter
 import com.topz.studio.drawing.GrainKind
 import com.topz.studio.drawing.TipStore
 import com.topz.studio.drawing.Selection
@@ -94,6 +96,7 @@ class WorkspaceActivity : AppCompatActivity() {
     private val exportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportTo(uri) }
     private val brushImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importBrushes(uri) }
     private val brushExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportBrushes(uri) }
+    private val psdExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportPsd(uri) }
     private val svgImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importSvg(uri) }
     private var vecKind = "svg"
     private val vecExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportVector(uri) }
@@ -513,6 +516,24 @@ class WorkspaceActivity : AppCompatActivity() {
                 msg("Not enough memory to import this SVG")
             } catch (e: Exception) {
                 msg("SVG import failed: ${e.message}")
+            }
+        }.start()
+    }
+
+    private fun exportPsd(uri: Uri) {
+        val snap = try { pv.doc.snapshot() } catch (e: OutOfMemoryError) { msg("Not enough memory to export"); return }
+        val comp = try { pv.snapshot() } catch (e: OutOfMemoryError) { snap.release(); msg("Not enough memory to export"); return }
+        Thread {
+            try {
+                val os = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open the file")
+                BufferedOutputStream(os, 65536).use { PsdFile.write(snap, comp, it) }
+                msg("Exported PSD with ${snap.layers.size} layer(s)")
+            } catch (e: OutOfMemoryError) {
+                msg("Not enough memory to export")
+            } catch (e: Exception) {
+                msg("Export failed: ${e.message}")
+            } finally {
+                snap.release(); comp.recycle()
             }
         }.start()
     }
@@ -979,13 +1000,20 @@ class WorkspaceActivity : AppCompatActivity() {
         Thread {
             try {
                 val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Cannot open the file")
-                if (bytes.size > 5 * 1024 * 1024) throw IOException("File is too large")
-                val list = BrushLibrary.fromJson(String(bytes, Charsets.UTF_8))
+                if (bytes.size > 80 * 1024 * 1024) throw IOException("File is too large")
+                val base = (uri.lastPathSegment ?: "Imported").substringAfterLast('/').substringAfterLast(':').substringBeforeLast('.').ifBlank { "Imported" }
+                val list = when (BrushImporter.sniff(bytes)) {
+                    BrushImporter.Kind.TOPZ -> { if (bytes.size > 40 * 1024 * 1024) throw IOException("File is too large"); BrushLibrary.fromJson(String(bytes, Charsets.UTF_8)) }
+                    BrushImporter.Kind.PROCREATE -> BrushImporter.fromProcreate(bytes, base)
+                    BrushImporter.Kind.ABR -> BrushImporter.fromAbr(bytes, base)
+                }
                 runOnUiThread {
                     for (b in list) BrushLibrary.addUser(b.copy(category = "Custom"))
                     saveBrushes()
-                    msg("Imported ${list.size} brush(es) into Custom")
+                    msg(if (list.isEmpty()) "No brushes found in this file" else "Imported ${list.size} brush(es) into Custom")
                 }
+            } catch (e: OutOfMemoryError) {
+                msg("Not enough memory to import this brush file")
             } catch (e: Exception) {
                 msg("Import failed: ${e.message}")
             }
@@ -1038,8 +1066,8 @@ class WorkspaceActivity : AppCompatActivity() {
     private fun fileMenu() {
         pv.endTransform(true)
         val items = arrayOf(
-            "New canvas…", "Open project (.topz)…", "Save", "Save as…", "Export image (PNG / JPEG / WebP)…",
-            "Export SVG (vector layers stay vector)…", "Export PDF…",
+            "New canvas…", "Open project (.topz or .psd)…", "Save", "Save as…", "Export image (PNG / JPEG / WebP)…",
+            "Export SVG (vector layers stay vector)…", "Export PDF…", "Export PSD (Photoshop, with layers)…",
             "Import image as layer…", "Import SVG as vector layer…", "Adjustments (colour, blur, sharpen)…", "Fit canvas to screen", "Stylus only: ${if (pv.stylusOnly) "on" else "off"}"
         )
         dialog().setTitle("Topz Studio").setItems(items) { _, i ->
@@ -1051,10 +1079,11 @@ class WorkspaceActivity : AppCompatActivity() {
                 4 -> exportDialog()
                 5 -> { vecKind = "svg"; vecExportLauncher.launch("topz-drawing.svg" to "image/svg+xml") }
                 6 -> { vecKind = "pdf"; vecExportLauncher.launch("topz-drawing.pdf" to "application/pdf") }
-                7 -> importLauncher.launch(arrayOf("image/*"))
-                8 -> svgImportLauncher.launch(arrayOf("*/*"))
-                9 -> adjustMenu()
-                10 -> pv.fit()
+                7 -> psdExportLauncher.launch("topz-drawing.psd" to "image/vnd.adobe.photoshop")
+                8 -> importLauncher.launch(arrayOf("image/*"))
+                9 -> svgImportLauncher.launch(arrayOf("*/*"))
+                10 -> adjustMenu()
+                11 -> pv.fit()
                 else -> pv.stylusOnly = !pv.stylusOnly
             }
         }.show()
@@ -1126,10 +1155,17 @@ class WorkspaceActivity : AppCompatActivity() {
     private fun openFrom(uri: Uri) {
         Thread {
             try {
-                val d = contentResolver.openInputStream(uri)?.use { TopzFile.read(BufferedInputStream(it, 65536)) }
-                    ?: throw IOException("Cannot open the file")
+                var psd = false
+                val d = contentResolver.openInputStream(uri)?.use { ins ->
+                    val bi = BufferedInputStream(ins, 65536)
+                    bi.mark(8)
+                    val head = ByteArray(4); var n = 0
+                    while (n < 4) { val r = bi.read(head, n, 4 - n); if (r < 0) break; n += r }
+                    bi.reset()
+                    if (PsdFile.isPsd(head)) { psd = true; PsdFile.read(bi) } else TopzFile.read(bi)
+                } ?: throw IOException("Cannot open the file")
                 runOnUiThread {
-                    pv.setDocument(d); currentUri = uri
+                    pv.setDocument(d); currentUri = if (psd) null else uri
                     refreshLayers(); updateUndoState(); markChanged()
                     msg("Opened")
                 }
