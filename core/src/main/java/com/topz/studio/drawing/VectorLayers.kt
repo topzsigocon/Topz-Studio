@@ -1,6 +1,9 @@
 package com.topz.studio.drawing
 
+import android.graphics.Bitmap
+import android.graphics.BlendMode
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.RectF
@@ -91,7 +94,12 @@ object UnifiedExport {
             } else {
                 d.layers.add(Layer(l.name, l.visible, false, l.opacity))
                 val img = VObj(Kind.IMAGE)
-                img.bmp = l.bmp
+                val mk = l.mask
+                img.bmp = if (mk == null) l.bmp else {
+                    val baked = l.bmp.copy(Bitmap.Config.ARGB_8888, true)
+                    Canvas(baked).drawBitmap(mk, 0f, 0f, Paint().apply { blendMode = BlendMode.DST_IN })
+                    baked
+                }
                 img.rect = RectF(0f, 0f, d.w, d.h)
                 img.layer = d.layers.lastIndex
                 img.fill = null; img.stroke = null

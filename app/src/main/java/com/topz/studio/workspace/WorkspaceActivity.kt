@@ -38,6 +38,7 @@ import com.topz.studio.drawing.BrushLibrary
 import com.topz.studio.drawing.BrushPreview
 import com.topz.studio.drawing.BrushImporter
 import com.topz.studio.drawing.GrainKind
+import com.topz.studio.drawing.MaskInit
 import com.topz.studio.drawing.TipStore
 import com.topz.studio.drawing.Selection
 import com.topz.studio.drawing.PaintDocument
@@ -178,6 +179,7 @@ class WorkspaceActivity : AppCompatActivity() {
     private fun rounded(color: Int, r: Int = 10) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
 
     private fun msg(m: String) = runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_SHORT).show() }
+    private fun longMsg(m: String) = runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_LONG).show() }
 
     private fun iconBtn(path: String, click: () -> Unit): FrameLayout = FrameLayout(this).apply {
         addView(IconView(context, path), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
@@ -340,6 +342,8 @@ class WorkspaceActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(2), dp(12), dp(2))
         }
         fun hint(text: String) { col.addView(TextView(this).apply { this.text = text; setTextColor(Theme.WHITE); textSize = 12f; setPadding(0, dp(10), 0, dp(10)) }) }
+        if (pv.maskEditing() && (pv.tool == Tool.BRUSH || pv.tool == Tool.ERASER || pv.tool == Tool.SMUDGE || pv.tool == Tool.FILL))
+            col.addView(TextView(this).apply { text = "Editing the layer MASK: brush shows, eraser hides"; setTextColor(Theme.GOLD); textSize = 12f; setPadding(0, dp(4), 0, 0) })
         when (pv.tool) {
             Tool.BRUSH, Tool.ERASER, Tool.SMUDGE -> {
                 val b = pv.brush
@@ -414,7 +418,7 @@ class WorkspaceActivity : AppCompatActivity() {
         act("+ Vector", { pv.doc.addVectorLayer() }, "Layer limit reached for this canvas size")
         act("Duplicate", { pv.doc.duplicateLayer() }, "Layer limit reached for this canvas size")
         act("Delete", { pv.doc.deleteLayer() }, "A document needs at least one layer")
-        act("Merge down", { pv.doc.mergeDown() }, "Cannot merge here (nothing below, layer hidden, or the layer below is a vector layer: rasterize it first)")
+        act("Merge down", { pv.doc.mergeDown() }, "Cannot merge here (nothing below, layer hidden, or the layer below is a vector layer or has a mask: rasterize it or apply its mask first)")
         act("Up", { pv.doc.moveLayer(1) }, "Already on top")
         act("Down", { pv.doc.moveLayer(-1) }, "Already at the bottom")
         p.addView(actions, lp(MATCH, WRAP))
@@ -439,10 +443,24 @@ class WorkspaceActivity : AppCompatActivity() {
                 val tw = 120; val thh = max(1, 120 * l.h / l.w)
                 setImageBitmap(Bitmap.createScaledBitmap(l.bmp, tw, thh, true))
             }
+            th.setOnClickListener { d.active = i; pv.editMask = false; refreshLayers(); refreshQuick() }
             row.addView(th, lp(dp(40), dp(40)))
+            val mk = l.mask
+            if (mk != null) {
+                val editing = i == d.active && pv.maskEditing()
+                val mt = ImageView(this).apply {
+                    setBackgroundColor(Theme.BLACK); setPadding(dp(2), dp(2), dp(2), dp(2))
+                    setImageBitmap(Bitmap.createScaledBitmap(mk, 120, max(1, 120 * l.h / l.w), true))
+                    setOnClickListener { d.active = i; pv.editMask = true; refreshLayers(); refreshQuick() }
+                }
+                row.addView(FrameLayout(this).apply {
+                    setPadding(dp(2), dp(2), dp(2), dp(2)); background = rounded(if (editing) Theme.GOLD else Theme.MED_GRAY, 4)
+                    addView(mt, FrameLayout.LayoutParams(dp(32), dp(32)))
+                }, lp(dp(38), dp(38)).also { it.setMargins(dp(4), 0, 0, 0) })
+            }
             row.addView(TextView(this).apply {
                 text = (if (l.clip) "↳ " else "") + (if (l.vec != null) "◆ " else "") + l.name; setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(8), 0, dp(4), 0)
-                setOnClickListener { d.active = i; refreshLayers() }
+                setOnClickListener { d.active = i; pv.editMask = false; refreshLayers(); refreshQuick() }
                 setOnLongClickListener { renameDialog(l); true }
             }, lp(0, WRAP, 1f))
             row.addView(iconBtn(Ic.EYE) { editLayer(l) { visible = !visible } }.apply { alpha = if (l.visible) 1f else 0.3f }, lp(dp(34), dp(34)))
@@ -467,6 +485,14 @@ class WorkspaceActivity : AppCompatActivity() {
             if (d.active == 0) msg("The bottom layer has nothing below it to clip to") else editLayer(l) { clip = !clip }
         }, mlp(0, dp(4), dp(6), 0))
         row.addView(chip("Alpha lock: ${if (l.alphaLock) "on" else "off"}") { editLayer(l) { alphaLock = !alphaLock } }, mlp(0, dp(4), dp(6), 0))
+        if (l.mask == null) {
+            row.addView(chip("Add mask…") { maskAddDialog(l) }, mlp(0, dp(4), dp(6), 0))
+        } else {
+            val on = pv.maskEditing()
+            row.addView(chip(if (on) "Painting: MASK" else "Painting: layer") { pv.editMask = !pv.editMask; refreshLayers(); refreshQuick() }
+                .apply { if (on) { setTextColor(Theme.DEEP_NAVY); background = rounded(Theme.GOLD, 8) } }, mlp(0, dp(4), dp(6), 0))
+            row.addView(chip("Mask…") { maskMenu(l) }, mlp(0, dp(4), dp(6), 0))
+        }
         if (l.vec != null) {
             row.addView(chip("Edit vector") { editVector() }.apply { setTextColor(Theme.DEEP_NAVY); background = rounded(Theme.GOLD, 8) }, mlp(0, dp(4), dp(6), 0))
             row.addView(chip("Rasterize") {
@@ -477,6 +503,35 @@ class WorkspaceActivity : AppCompatActivity() {
             }, mlp(0, dp(4), dp(6), 0))
         }
         layerProps.addView(row, lp(MATCH, WRAP))
+    }
+
+    // ---- layer masks ----
+    private fun maskAddDialog(l: PaintLayer) {
+        val sel = pv.doc.selection.active
+        val items = arrayOf("Reveal all (white: everything shows)", "Hide all (black: paint to reveal)", if (sel) "From selection (selected area shows)" else "From selection (nothing is selected)")
+        dialog().setTitle("Add a layer mask").setItems(items) { _, i ->
+            val init = when (i) { 0 -> MaskInit.REVEAL; 1 -> MaskInit.HIDE; else -> MaskInit.SELECTION }
+            if (i == 2 && !sel) { msg("Select an area first"); return@setItems }
+            try {
+                if (pv.doc.addMask(l, init)) { pv.editMask = true; afterLayerEdit(); refreshQuick(); msg("Mask added: paint white to show, use the eraser to hide") }
+            } catch (e: OutOfMemoryError) { msg("Not enough memory to add a mask") }
+        }.show()
+    }
+
+    private fun maskMenu(l: PaintLayer) {
+        val items = arrayOf("Invert mask", "Reveal all", "Hide all", "Apply mask to the layer", "Delete mask")
+        dialog().setTitle("Layer mask").setItems(items) { _, i ->
+            try {
+                val ok = when (i) {
+                    0 -> pv.doc.invertMask(l)
+                    1 -> pv.doc.fillMask(l, true)
+                    2 -> pv.doc.fillMask(l, false)
+                    3 -> { if (l.vec != null) { msg("Rasterize the vector layer first"); return@setItems }; pv.doc.applyMask(l) }
+                    else -> pv.doc.deleteMask(l)
+                }
+                if (ok) { if (pv.doc.activeLayer().mask == null) pv.editMask = false; afterLayerEdit(); refreshQuick() }
+            } catch (e: OutOfMemoryError) { msg("Not enough memory") }
+        }.show()
     }
 
     // ---- vector layers ----
@@ -613,7 +668,7 @@ class WorkspaceActivity : AppCompatActivity() {
 
     private fun adjustMenu() {
         pv.endTransform(true)
-        val names = arrayOf("Brightness / Contrast", "Hue / Saturation / Lightness", "Levels", "Invert", "Blur", "Sharpen")
+        val names = arrayOf("Brightness / Contrast", "Hue / Saturation / Lightness", "Levels", "Curves", "Invert", "Blur", "Sharpen")
         dialog().setTitle(if (pv.doc.selection.active) "Adjust (selected area only)" else "Adjust the active layer").setItems(names) { _, i ->
             when (i) {
                 0 -> runAdjust("Brightness / Contrast", listOf(AdjParam("Brightness", -100, 100, 0), AdjParam("Contrast", -100, 100, 0))) { v ->
@@ -625,8 +680,9 @@ class WorkspaceActivity : AppCompatActivity() {
                 2 -> runAdjust("Levels", listOf(AdjParam("Black", 0, 254, 0), AdjParam("White", 1, 255, 255), AdjParam("Gamma %", 10, 300, 100))) { v ->
                     AdjustOp.Pixel(Adjust.levels(v[0], v[1], v[2]))
                 }
-                3 -> runAdjust("Invert colours", emptyList()) { AdjustOp.Pixel(Adjust.invert()) }
-                4 -> runAdjust("Blur", listOf(AdjParam("Radius", 1, 100, 8))) { v -> AdjustOp.Blur(v[0], false, 0f) }
+                3 -> curvesAdjust()
+                4 -> runAdjust("Invert colours", emptyList()) { AdjustOp.Pixel(Adjust.invert()) }
+                5 -> runAdjust("Blur", listOf(AdjParam("Radius", 1, 100, 8))) { v -> AdjustOp.Blur(v[0], false, 0f) }
                 else -> runAdjust("Sharpen", listOf(AdjParam("Radius", 1, 50, 4), AdjParam("Amount %", 10, 300, 100))) { v -> AdjustOp.Blur(v[0], true, v[1] / 100f) }
             }
         }.show()
@@ -637,9 +693,33 @@ class WorkspaceActivity : AppCompatActivity() {
      * completely so the picture can be seen. The work runs on a background thread; Apply keeps the result as
      * one undo step, Cancel restores the layer.
      */
-    private fun runAdjust(title: String, params: List<AdjParam>, make: (IntArray) -> AdjustOp) {
+    private fun curvesAdjust() {
+        val cv = CurveView(this)
+        runAdjust("Curves", emptyList(), extra = { fade, changed ->
+            cv.onTouch = { down -> fade(down) }
+            cv.onChange = { changed() }
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val chans = arrayOf("RGB", "Red", "Green", "Blue")
+            val chips = ArrayList<TextView>()
+            fun mark() { chips.forEachIndexed { i, c -> c.setTextColor(if (i == cv.channel) Theme.BLACK else Theme.WHITE); c.background = rounded(if (i == cv.channel) Theme.GOLD else Theme.MED_GRAY, 8) } }
+            val row = FlowLayout(this)
+            chans.forEachIndexed { i, n -> row.addView(chip(n) { cv.channel = i; mark() }.also { chips.add(it) }, mlp(0, dp(4), dp(6), 0)) }
+            row.addView(chip("Reset") { cv.reset() }, mlp(0, dp(4), dp(6), 0))
+            mark()
+            box.addView(row, lp(MATCH, WRAP))
+            box.addView(cv, lp(MATCH, WRAP).also { it.setMargins(0, dp(6), 0, 0) })
+            box.addView(TextView(this).apply { text = "Touch to add a point, drag to bend. Drag a point out of the box to remove it."; setTextColor(Theme.METAL); textSize = 11f })
+            box
+        }) { _ ->
+            val ls = cv.luts()
+            AdjustOp.Pixel(Adjust.curves(ls[0], ls[1], ls[2], ls[3]))
+        }
+    }
+
+    private fun runAdjust(title: String, params: List<AdjParam>, extra: ((fade: (Boolean) -> Unit, changed: () -> Unit) -> View)? = null, make: (IntArray) -> AdjustOp) {
         val l = pv.doc.activeLayer()
         val why = when {
+            pv.maskEditing() -> "You are editing the mask: tap the layer thumbnail first to adjust the layer"
             l.vec != null -> "Rasterize the vector layer first"
             !l.visible -> "The active layer is hidden"
             l.locked -> "The active layer is locked"
@@ -703,6 +783,9 @@ class WorkspaceActivity : AppCompatActivity() {
             col.addView(slider(p.label, p.min, p.max, p.init,
                 onStart = { dlg?.window?.decorView?.animate()?.alpha(0.12f)?.setDuration(80)?.start() },
                 onStop = { dlg?.window?.decorView?.animate()?.alpha(1f)?.setDuration(120)?.start() }) { values[i] = it; request() }, lp(MATCH, WRAP))
+        }
+        extra?.let { ex ->
+            col.addView(ex({ down -> dlg?.window?.decorView?.animate()?.alpha(if (down) 0.12f else 1f)?.setDuration(if (down) 80 else 120)?.start() }, { request() }), lp(MATCH, WRAP))
         }
         if (pv.doc.selection.active) col.addView(TextView(this).apply { text = "Only the selected area is changed."; setTextColor(Theme.METAL); textSize = 12f })
         dlg = dialog().setTitle(title).setView(col)
@@ -998,24 +1081,48 @@ class WorkspaceActivity : AppCompatActivity() {
 
     private fun importBrushes(uri: Uri) {
         Thread {
+            var tmp: File? = null
             try {
-                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Cannot open the file")
-                if (bytes.size > 80 * 1024 * 1024) throw IOException("File is too large")
                 val base = (uri.lastPathSegment ?: "Imported").substringAfterLast('/').substringAfterLast(':').substringBeforeLast('.').ifBlank { "Imported" }
-                val list = when (BrushImporter.sniff(bytes)) {
-                    BrushImporter.Kind.TOPZ -> { if (bytes.size > 40 * 1024 * 1024) throw IOException("File is too large"); BrushLibrary.fromJson(String(bytes, Charsets.UTF_8)) }
-                    BrushImporter.Kind.PROCREATE -> BrushImporter.fromProcreate(bytes, base)
-                    BrushImporter.Kind.ABR -> BrushImporter.fromAbr(bytes, base)
-                }
+                var note = ""
+                val list: List<Brush> = contentResolver.openInputStream(uri)?.use { ins ->
+                    val bi = BufferedInputStream(ins, 65536)
+                    bi.mark(16)
+                    val head = ByteArray(16); var n = 0
+                    while (n < 16) { val r = bi.read(head, n, 16 - n); if (r < 0) break; n += r }
+                    bi.reset()
+                    if (n >= 2 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) {
+                        // Procreate: copy to a temporary file so a big brush set never has to fit in memory
+                        val f = File(cacheDir, "brush-import.zip"); tmp = f
+                        var total = 0L
+                        f.outputStream().use { o ->
+                            val buf = ByteArray(65536)
+                            while (true) { val r = bi.read(buf); if (r < 0) break; total += r; if (total > 1_500_000_000L) throw IOException("File is too large"); o.write(buf, 0, r) }
+                        }
+                        val res = BrushImporter.fromProcreate(f, base)
+                        note = res.note
+                        res.brushes
+                    } else {
+                        val bytes = bi.readBytes()
+                        if (bytes.size > 80 * 1024 * 1024) throw IOException("File is too large")
+                        when (BrushImporter.sniff(bytes)) {
+                            BrushImporter.Kind.TOPZ -> BrushLibrary.fromJson(String(bytes, Charsets.UTF_8))
+                            BrushImporter.Kind.ABR -> BrushImporter.fromAbr(bytes, base)
+                            BrushImporter.Kind.PROCREATE -> emptyList()
+                        }
+                    }
+                } ?: throw IOException("Cannot open the file")
                 runOnUiThread {
                     for (b in list) BrushLibrary.addUser(b.copy(category = "Custom"))
                     saveBrushes()
-                    msg(if (list.isEmpty()) "No brushes found in this file" else "Imported ${list.size} brush(es) into Custom")
+                    longMsg(if (list.isEmpty()) "No brushes found in this file" else "Imported ${list.size} brush(es) into Custom" + if (note.isNotEmpty()) ". Note: $note" else "")
                 }
             } catch (e: OutOfMemoryError) {
-                msg("Not enough memory to import this brush file")
+                longMsg("Not enough memory to import this brush file")
             } catch (e: Exception) {
-                msg("Import failed: ${e.message}")
+                longMsg("Import failed: ${e.message}")
+            } finally {
+                tmp?.delete()
             }
         }.start()
     }

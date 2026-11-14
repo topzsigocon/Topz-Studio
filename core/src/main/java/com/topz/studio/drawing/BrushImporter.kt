@@ -57,29 +57,42 @@ object BrushImporter {
         minSize = 0.3f, smoothing = 0.2f, pressureOpacity = true, tipId = tip
     )
 
-    fun fromProcreate(bytes: ByteArray, baseName: String): List<Brush> {
-        val list = ProcreateReader.read(bytes)
-        if (list.isEmpty()) throw IOException("No brushes found in this file")
+    /** Result of an import: the brushes plus a note for the user (what was skipped / what the file contained). */
+    class Result(val brushes: List<Brush>, val note: String)
+
+    fun fromProcreate(file: java.io.File, baseName: String): Result {
         val out = ArrayList<Brush>()
-        for ((i, pb) in list.withIndex()) {
-            val name = pb.name ?: "$baseName ${i + 1}"
+        val diag = ArrayList<String>()
+        var noPic = 0; var index = 0; var badPic = 0
+        val found = ProcreateReader.scan(file, diag) { pb ->
+            index++
+            val name = pb.name ?: "$baseName $index"
             var tipId: String? = null
             pb.shapePng?.let { png ->
-                val bmp = decode(png, TipStore.MAX_TIP)
-                if (bmp != null) { tipId = TipStore.put(TipStore.convert(bmp, autoMode(bmp), false, TipStore.MAX_TIP, true)); bmp.recycle() }
+                val bmp = try { decode(png, TipStore.MAX_TIP) } catch (e: OutOfMemoryError) { null }
+                if (bmp != null) { tipId = TipStore.put(TipStore.convert(bmp, autoMode(bmp), false, TipStore.MAX_TIP, true)); bmp.recycle() } else badPic++
             }
             val br = base(40f, 0.1f, name, tipId)
             pb.grainPng?.let { png ->
-                val bmp = decode(png, TipStore.MAX_GRAIN)
+                val bmp = try { decode(png, TipStore.MAX_GRAIN) } catch (e: OutOfMemoryError) { null }
                 if (bmp != null) {
                     br.grainId = TipStore.put(TipStore.convertGrain(bmp, autoMode(bmp), false))
                     br.grain = GrainKind.CUSTOM; br.grainStrength = 0.6f
                     bmp.recycle()
-                }
+                } else badPic++
             }
-            if (br.tipId != null || br.grainId != null) out.add(br)
+            // a brush with no pictures of its own uses Procreate's built-in shape: it still comes in as a round brush
+            if (br.tipId == null && br.grainId == null) noPic++
+            out.add(br)
         }
-        return out
+        if (found == 0) {
+            val sample = diag.take(8).joinToString(", ") { it.takeLast(40) }
+            throw IOException("No brushes found. The file holds ${diag.size}${if (diag.size >= 40) "+" else ""} file(s)" + if (sample.isNotEmpty()) ": $sample" else " (it is empty)")
+        }
+        val notes = ArrayList<String>()
+        if (noPic > 0) notes.add("$noPic used built-in Procreate shapes (no picture in the file), so they came in as plain round brushes")
+        if (badPic > 0) notes.add("$badPic picture(s) could not be read")
+        return Result(out, notes.joinToString("; "))
     }
 
     fun fromAbr(bytes: ByteArray, baseName: String): List<Brush> {

@@ -23,7 +23,11 @@ object PsdFile {
         val layers = doc.layers.map { l ->
             PsdLayerOut(
                 l.name, l.visible, (l.opacity.coerceIn(0f, 1f) * 255f).roundToInt(), PsdFormat.keyOf(Blends.nameOf(l.blend)), l.clip, l.alphaLock
-            ) { val a = IntArray(w * h); l.bmp.getPixels(a, 0, w, 0, 0, w, h); a }
+            ) { val a = IntArray(w * h); l.bmp.getPixels(a, 0, w, 0, 0, w, h)
+                // the layer mask is baked into the alpha channel (PSD layer masks are not written)
+                l.mask?.let { mk -> val m = IntArray(w * h); mk.getPixels(m, 0, w, 0, 0, w, h)
+                    for (i in a.indices) { val al = (a[i] ushr 24) * (m[i] ushr 24) / 255; a[i] = (al shl 24) or (a[i] and 0xFFFFFF) } }
+                a }
         }
         val comp = IntArray(w * h)
         composite.getPixels(comp, 0, w, 0, 0, w, h)

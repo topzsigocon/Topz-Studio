@@ -204,49 +204,105 @@ object Bplist {
     }
 }
 
-/** Reader for Procreate `.brush` and `.brushset` files (zip archives holding Shape.png, Grain.png and Brush.archive per brush). */
+/**
+ * Reader for Procreate `.brush` and `.brushset` files (zip archives holding, per brush, a Shape picture, a Grain
+ * picture and a Brush.archive property list). The zip is read from a file one brush at a time, so large brush sets do
+ * not need to fit in memory. File names are matched loosely (any picture whose name contains "shape" or "grain"), and a
+ * brush that has no pictures of its own (it uses Procreate's built-in shapes) is still reported, with its name.
+ */
 object ProcreateReader {
-    private const val MAX_ENTRY = 24 * 1024 * 1024
-    private const val MAX_BRUSHES = 300
+    private const val MAX_ENTRY = 40L * 1024 * 1024
+    private const val MAX_BRUSHES = 400
 
-    fun read(bytes: ByteArray): List<ProcreateBrush> {
-        val files = LinkedHashMap<String, ByteArray>()
-        var total = 0L
+    private fun isImage(leaf: String): Boolean { val l = leaf.lowercase(); return l.endsWith(".png") || l.endsWith(".jpg") || l.endsWith(".jpeg") }
+    private fun skip(name: String): Boolean {
+        val l = name.lowercase()
+        return l.contains("__macosx") || l.contains("quicklook/") || l.endsWith(".ds_store") || name.substringAfterLast('/').startsWith("._")
+    }
+    private fun dirOf(name: String) = name.substringBeforeLast('/', "")
+
+    /** Names of the pictures / archive inside one brush folder -> a brush (or null when the folder holds nothing useful). */
+    private fun build(names: List<String>, read: (String) -> ByteArray?): ProcreateBrush? {
+        val leaf = { n: String -> n.substringAfterLast('/') }
+        val images = names.filter { isImage(leaf(it)) }
+        val shape = images.firstOrNull { leaf(it) == "Shape.png" } ?: images.firstOrNull { leaf(it).lowercase().contains("shape") }
+        val grain = images.firstOrNull { leaf(it) == "Grain.png" } ?: images.firstOrNull { leaf(it).lowercase().contains("grain") }
+        val arch = names.firstOrNull { leaf(it) == "Brush.archive" } ?: names.firstOrNull { leaf(it).lowercase().endsWith(".archive") }
+        val name = arch?.let { read(it) }?.let { archiveName(it) }
+        if (shape == null && grain == null && arch == null) return null
+        return ProcreateBrush(name, shape?.let { read(it) }, grain?.let { read(it) })
+    }
+
+    /**
+     * Read every brush in [file], calling [handler] for each. [diag] receives some of the file names (for error
+     * messages). Returns the number of brushes found.
+     */
+    fun scan(file: java.io.File, diag: MutableList<String>, handler: (ProcreateBrush) -> Unit): Int {
+        var count = 0
         try {
-            ZipInputStream(ByteArrayInputStream(bytes)).use { z ->
+            java.util.zip.ZipFile(file).use { z ->
+                val groups = LinkedHashMap<String, MutableList<java.util.zip.ZipEntry>>()
+                val en = z.entries()
+                var n = 0
+                while (en.hasMoreElements() && n++ < 100000) {
+                    val e = en.nextElement()
+                    if (e.isDirectory) continue
+                    if (diag.size < 40) diag.add(e.name)
+                    if (skip(e.name)) continue
+                    val leaf = e.name.substringAfterLast('/')
+                    if (isImage(leaf) || leaf == "Brush.archive" || leaf.lowercase().endsWith(".archive")) groups.getOrPut(dirOf(e.name)) { ArrayList() }.add(e)
+                }
+                for ((_, es) in groups) {
+                    if (count >= MAX_BRUSHES) break
+                    val byName = es.associateBy { it.name }
+                    val b = build(es.map { it.name }) { nm ->
+                        val e = byName[nm]
+                        if (e == null || e.size > MAX_ENTRY) null else z.getInputStream(e).use { it.readBytes() }
+                    }
+                    if (b != null) { handler(b); count++ }
+                }
+            }
+            if (count > 0) return count
+        } catch (e: java.util.zip.ZipException) {
+        } catch (e: IOException) { }
+        // fallback: walk the archive from the start (works for zips whose directory cannot be read)
+        count = 0
+        try {
+            ZipInputStream(java.io.BufferedInputStream(java.io.FileInputStream(file), 65536)).use { z ->
+                var curDir: String? = null
+                var cur = LinkedHashMap<String, ByteArray>()
+                fun flush() {
+                    if (cur.isEmpty() || count >= MAX_BRUSHES) { cur = LinkedHashMap(); return }
+                    val b = build(cur.keys.toList()) { cur[it] }
+                    if (b != null) { handler(b); count++ }
+                    cur = LinkedHashMap()
+                }
                 var e = z.nextEntry
                 var n = 0
-                while (e != null && n++ < 20000) {
+                while (e != null && n++ < 100000) {
                     val name = e.name
-                    val leaf = name.substringAfterLast('/')
-                    if (!e.isDirectory && !name.contains("__MACOSX") && (leaf == "Shape.png" || leaf == "Grain.png" || leaf == "Brush.archive")) {
-                        val buf = java.io.ByteArrayOutputStream()
-                        val tmp = ByteArray(16384)
-                        while (true) {
-                            val r = z.read(tmp); if (r < 0) break
-                            buf.write(tmp, 0, r)
-                            if (buf.size() > MAX_ENTRY) throw IOException("A file inside the brush set is too large")
+                    if (!e.isDirectory && !skip(name)) {
+                        val leaf = name.substringAfterLast('/')
+                        if (isImage(leaf) || leaf == "Brush.archive" || leaf.lowercase().endsWith(".archive")) {
+                            val d = dirOf(name)
+                            if (d != curDir) { flush(); curDir = d }
+                            val buf = java.io.ByteArrayOutputStream()
+                            val tmp = ByteArray(16384)
+                            var tooBig = false
+                            while (true) {
+                                val r = z.read(tmp); if (r < 0) break
+                                if (!tooBig) { buf.write(tmp, 0, r); if (buf.size() > MAX_ENTRY) { tooBig = true; buf.reset() } }
+                            }
+                            if (!tooBig) cur[name] = buf.toByteArray()
                         }
-                        total += buf.size()
-                        if (total > 200L * 1024 * 1024) throw IOException("Brush set is too large")
-                        files[name] = buf.toByteArray()
                     }
                     e = z.nextEntry
                 }
+                flush()
             }
-        } catch (e: java.util.zip.ZipException) { throw IOException("Not a valid Procreate brush file") }
-        val dirs = LinkedHashSet<String>()
-        for (k in files.keys) dirs.add(k.substringBeforeLast('/', ""))
-        val out = ArrayList<ProcreateBrush>()
-        for (d in dirs) {
-            if (out.size >= MAX_BRUSHES) break
-            val pre = if (d.isEmpty()) "" else "$d/"
-            val shape = files[pre + "Shape.png"]; val grain = files[pre + "Grain.png"]
-            if (shape == null && grain == null) continue
-            val name = files[pre + "Brush.archive"]?.let { archiveName(it) }
-            out.add(ProcreateBrush(name, shape, grain))
-        }
-        return out
+        } catch (e: java.util.zip.ZipException) { throw IOException("This is not a valid Procreate brush file")
+        } catch (e: IOException) { if (count == 0) throw e }
+        return count
     }
 
     /** The brush name stored in an NSKeyedArchiver property list, or null. */

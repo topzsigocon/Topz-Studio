@@ -48,6 +48,14 @@ object Adjust {
         })
     }
 
+    /** Curves: a lookup table per colour channel, then the master (RGB) table on top. */
+    fun curves(master: IntArray, r: IntArray, g: IntArray, b: IntArray): PixelMap {
+        val lr = IntArray(256) { master[r[it]] }; val lg = IntArray(256) { master[g[it]] }; val lb = IntArray(256) { master[b[it]] }
+        return PixelMap { c ->
+            (c and 0xFF000000.toInt()) or (lr[(c shr 16) and 255] shl 16) or (lg[(c shr 8) and 255] shl 8) or lb[c and 255]
+        }
+    }
+
     fun invert(): PixelMap = lutMap(IntArray(256) { 255 - it })
 
     /** Hue rotation in degrees, saturation -100..100, lightness -100..100. */

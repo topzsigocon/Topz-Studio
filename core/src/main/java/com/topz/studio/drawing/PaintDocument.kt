@@ -44,6 +44,8 @@ class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = nul
     var clip = false
     /** Vector content (null for a painted layer). The bitmap is then only a cache of its rendering. */
     var vec: Doc? = null
+    /** Layer mask: a canvas-sized bitmap, white with alpha = visibility (255 shows the layer, 0 hides it). */
+    var mask: Bitmap? = null
 
     val byteSize: Long get() = w.toLong() * h * 4
 
@@ -58,9 +60,13 @@ class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = nul
         val c = PaintLayer(w, h, "$name copy", bmp.copy(Bitmap.Config.ARGB_8888, true))
         c.restore(state().copy(name = "$name copy"))
         c.vec = vec?.let { VectorLayers.copyDoc(it) }
+        c.mask = mask?.copy(Bitmap.Config.ARGB_8888, true)
         return c
     }
 }
+
+/** What a new layer mask starts as. */
+enum class MaskInit { REVEAL, HIDE, SELECTION }
 
 /**
  * A raster document: a stack of layers over a paper colour, plus its history.
@@ -78,6 +84,7 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
     private val lp = Paint()
     private val clipMask = Paint().apply { blendMode = BlendMode.DST_IN }
     private val clipSrc = Paint().apply { blendMode = BlendMode.SRC }
+    private val maskP = Paint().apply { blendMode = BlendMode.DST_IN }
     private var clipTmp: Bitmap? = null
 
     companion object { const val BUFFER_MAX_PIXELS = 16_000_000L }
@@ -92,7 +99,17 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         return max(3, (Runtime.getRuntime().maxMemory() * 6 / 10 / per).toInt())
     }
 
-    /** Composite paper + visible layers (with opacity and blend mode) into [c], optionally only inside [dirty]. */
+    private fun tmpFor(r: Rect): Bitmap {
+        var t = clipTmp
+        if (t == null || t.width < r.width() || t.height < r.height()) {
+            t?.recycle()
+            t = Bitmap.createBitmap(max(r.width(), 64), max(r.height(), 64), Bitmap.Config.ARGB_8888)
+            clipTmp = t
+        }
+        return t
+    }
+
+    /** Composite paper + visible layers (with opacity, mask and blend mode) into [c], optionally only inside [dirty]. */
     fun composite(c: Canvas, dirty: Rect?) {
         val r = dirty ?: Rect(0, 0, w, h)
         c.save()
@@ -105,21 +122,28 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
                 if (!l.visible) continue
                 lp.alpha = (255 * l.opacity).roundToInt().coerceIn(0, 255)
                 lp.blendMode = l.blend
-                c.drawBitmap(l.bmp, r, r, lp)
+                val m = l.mask
+                if (m == null) {
+                    c.drawBitmap(l.bmp, r, r, lp)
+                } else {
+                    val t = tmpFor(r)
+                    val to = Rect(0, 0, r.width(), r.height())
+                    val tc = Canvas(t)
+                    tc.drawBitmap(l.bmp, r, to, clipSrc)
+                    tc.drawBitmap(m, r, to, maskP)
+                    c.drawBitmap(t, to, r, lp)
+                }
             } else {
                 val b = base ?: continue
                 if (!l.visible || !b.visible) continue
-                var t = clipTmp
-                if (t == null || t.width < r.width() || t.height < r.height()) {
-                    t?.recycle()
-                    t = Bitmap.createBitmap(max(r.width(), 64), max(r.height(), 64), Bitmap.Config.ARGB_8888)
-                    clipTmp = t
-                }
+                val t = tmpFor(r)
                 val to = Rect(0, 0, r.width(), r.height())
                 val tc = Canvas(t)
                 tc.drawBitmap(l.bmp, r, to, clipSrc)
+                l.mask?.let { tc.drawBitmap(it, r, to, maskP) }
                 clipMask.alpha = (255 * b.opacity).roundToInt().coerceIn(0, 255)
                 tc.drawBitmap(b.bmp, r, to, clipMask)
+                b.mask?.let { tc.drawBitmap(it, r, to, maskP) }
                 lp.alpha = (255 * l.opacity).roundToInt().coerceIn(0, 255)
                 lp.blendMode = l.blend
                 c.drawBitmap(t, to, r, lp)
@@ -143,7 +167,7 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
     }
 
     fun release() {
-        for (l in layers) l.bmp.recycle()
+        for (l in layers) { l.bmp.recycle(); l.mask?.recycle() }
         layers.clear(); history.clear(); selection.clear()
         strokeBuf?.recycle(); strokeBuf = null
         clipTmp?.recycle(); clipTmp = null
@@ -178,6 +202,7 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
             val c = PaintLayer(w, h, l.name, l.bmp.copy(Bitmap.Config.ARGB_8888, true))
             c.restore(l.state())
             c.vec = l.vec?.let { VectorLayers.copyDoc(it) }
+            c.mask = l.mask?.copy(Bitmap.Config.ARGB_8888, true)
             d.layers.add(c)
         }
         return d
@@ -252,13 +277,82 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         val upIdx = active
         val upper = layers[upIdx]; val lower = layers[upIdx - 1]
         if (!upper.visible) return false
+        if (lower.mask != null) return false                   // the mask of the lower layer would hide part of the merge
         val backup = lower.bmp.copy(Bitmap.Config.ARGB_8888, true)
         val p = Paint()
         p.alpha = (255 * upper.opacity).roundToInt().coerceIn(0, 255)
         p.blendMode = upper.blend
-        Canvas(lower.bmp).drawBitmap(upper.bmp, 0f, 0f, p)
+        val um = upper.mask
+        if (um == null) {
+            Canvas(lower.bmp).drawBitmap(upper.bmp, 0f, 0f, p)
+        } else {
+            val tmp = upper.bmp.copy(Bitmap.Config.ARGB_8888, true)
+            Canvas(tmp).drawBitmap(um, 0f, 0f, maskP)
+            Canvas(lower.bmp).drawBitmap(tmp, 0f, 0f, p)
+            tmp.recycle()
+        }
         layers.removeAt(upIdx); active = upIdx - 1
         history.push(MergeEntry(this, upper, lower, backup, upIdx))
+        return true
+    }
+
+    // ---- layer masks ----
+
+    /** A stand-in layer whose pixels ARE the mask of [l]: the brush engine paints on it like on any layer. */
+    fun maskProxy(l: PaintLayer): PaintLayer? = l.mask?.let { PaintLayer(w, h, "mask", it) }
+
+    fun addMask(l: PaintLayer, init: MaskInit): Boolean {
+        if (l.mask != null) return false
+        val m = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        when (init) {
+            MaskInit.REVEAL -> m.eraseColor(Color.WHITE)
+            MaskInit.HIDE -> {}
+            MaskInit.SELECTION -> {
+                val sm = selection.mask
+                if (sm != null) Canvas(m).drawBitmap(sm, 0f, 0f, null) else m.eraseColor(Color.WHITE)
+            }
+        }
+        l.mask = m
+        history.push(MaskEntry(l, null, m, null, null))
+        return true
+    }
+
+    fun deleteMask(l: PaintLayer): Boolean {
+        val m = l.mask ?: return false
+        l.mask = null
+        history.push(MaskEntry(l, m, null, null, null))
+        return true
+    }
+
+    fun invertMask(l: PaintLayer): Boolean {
+        val m = l.mask ?: return false
+        val n = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        n.eraseColor(Color.WHITE)
+        Canvas(n).drawBitmap(m, 0f, 0f, Paint().apply { blendMode = BlendMode.DST_OUT })
+        l.mask = n
+        history.push(MaskEntry(l, m, n, null, null))
+        return true
+    }
+
+    /** Bake the mask into the layer's pixels and remove it. Not for vector layers. */
+    fun applyMask(l: PaintLayer): Boolean {
+        val m = l.mask ?: return false
+        if (l.vec != null) return false
+        val before = l.bmp
+        val after = before.copy(Bitmap.Config.ARGB_8888, true)
+        Canvas(after).drawBitmap(m, 0f, 0f, maskP)
+        l.bmp = after; l.mask = null
+        history.push(MaskEntry(l, m, null, before, after))
+        return true
+    }
+
+    /** Fill the whole mask: reveal everything or hide everything (undoable). */
+    fun fillMask(l: PaintLayer, reveal: Boolean): Boolean {
+        val m = l.mask ?: return false
+        val n = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        if (reveal) n.eraseColor(Color.WHITE)
+        l.mask = n
+        history.push(MaskEntry(l, m, n, null, null))
         return true
     }
 
@@ -295,6 +389,16 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
     }
 
     // ---- history entries --------------------------------------------------
+
+    /** Mask changes swap bitmap references, so entries from before and after stay valid in stack order. */
+    private class MaskEntry(
+        val l: PaintLayer, val maskBefore: Bitmap?, val maskAfter: Bitmap?, val bmpBefore: Bitmap?, val bmpAfter: Bitmap?
+    ) : HistoryEntry {
+        override val bytes: Long get() = (maskBefore?.byteCount?.toLong() ?: 0L) + (maskAfter?.byteCount?.toLong() ?: 0L) +
+            (bmpBefore?.byteCount?.toLong() ?: 0L) + (bmpAfter?.byteCount?.toLong() ?: 0L)
+        override fun undo() { l.mask = maskBefore; if (bmpBefore != null) l.bmp = bmpBefore }
+        override fun redo() { l.mask = maskAfter; if (bmpAfter != null) l.bmp = bmpAfter }
+    }
 
     private class AddEntry(val d: PaintDocument, val l: PaintLayer, val idx: Int) : HistoryEntry {
         override val bytes = 0L

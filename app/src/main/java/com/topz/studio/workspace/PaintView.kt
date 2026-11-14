@@ -44,6 +44,9 @@ class PaintView(ctx: Context) : View(ctx) {
     private lateinit var dc: Canvas
 
     var tool = Tool.BRUSH
+    /** True while painting on the active layer's mask instead of its pixels (only effective when it has a mask). */
+    var editMask = false
+    fun maskEditing(): Boolean = editMask && doc.activeLayer().mask != null
     var brush: Brush = BrushLibrary.presets[0].copy()
     var color: Int = Theme.INK
     var fillTolerance = 32
@@ -199,6 +202,7 @@ class PaintView(ctx: Context) : View(ctx) {
             !l.visible -> "The active layer is hidden"
             l.locked -> "The active layer is locked"
             l.alphaLock -> "Turn alpha lock off to transform this layer"
+            l.mask != null -> "Apply or delete the layer mask before transforming this layer"
             else -> null
         }
         if (why != null) { onMessage(why); return false }
@@ -362,6 +366,7 @@ class PaintView(ctx: Context) : View(ctx) {
     private fun checkLayer(): String? {
         val l = doc.activeLayer()
         return when {
+            maskEditing() -> if (l.locked) "The active layer is locked" else null
             l.vec != null -> "This is a vector layer: use Edit vector, or Rasterize it to paint on it"
             !l.visible -> "The active layer is hidden"
             l.locked -> "The active layer is locked"
@@ -370,7 +375,9 @@ class PaintView(ctx: Context) : View(ctx) {
     }
 
     private fun beginStroke(x: Float, y: Float, p: Float, t: Float, az: Float) {
-        val l = doc.activeLayer()
+        val real = doc.activeLayer()
+        val editingMask = maskEditing()
+        val l = if (editingMask) (doc.maskProxy(real) ?: real) else real
         val b = when (tool) {
             Tool.ERASER -> brush.copy(eraser = true, smudge = false)
             Tool.SMUDGE -> brush.copy(smudge = true, eraser = false)
@@ -378,23 +385,24 @@ class PaintView(ctx: Context) : View(ctx) {
         }
         val buffer = if (b.smudge) null else doc.buffer()
         val msg = checkLayer() ?: when {
-            b.eraser && l.alphaLock -> "Alpha lock is on: the eraser is disabled"
+            b.eraser && l.alphaLock && !editingMask -> "Alpha lock is on: the eraser is disabled"
             doc.selection.active && !b.smudge && buffer == null -> "Selections need a canvas of 16 megapixels or less"
             else -> null
         }
         if (msg != null) { onMessage(msg); ignoring = true; return }
-        val s = StrokeRenderer(l, b, color, StrokeSurface(buffer, doc.selection))
+        val s = StrokeRenderer(l, b, if (editingMask) 0xFFFFFFFF.toInt() else color, StrokeSurface(buffer, doc.selection))
         stroke = s
         s.begin(x, y, p, t, az)
         flush(s)
     }
 
     private fun fillAt(x: Float, y: Float) {
-        val l = doc.activeLayer()
+        val editingMask = maskEditing()
+        val l = if (editingMask) (doc.maskProxy(doc.activeLayer()) ?: doc.activeLayer()) else doc.activeLayer()
         val msg = checkLayer() ?: if (doc.w.toLong() * doc.h > FloodFill.MAX_PIXELS) "This canvas is too large for the fill tool" else null
         ignoring = true
         if (msg != null) { onMessage(msg); return }
-        val entry = FloodFill.fill(l, floor(x).toInt(), floor(y).toInt(), color, fillTolerance, doc.selection.toBooleanArray())
+        val entry = FloodFill.fill(l, floor(x).toInt(), floor(y).toInt(), if (editingMask) 0xFFFFFFFF.toInt() else color, fillTolerance, doc.selection.toBooleanArray())
         if (entry != null) { doc.history.push(entry); refresh(null); onDocChanged() }
     }
 
