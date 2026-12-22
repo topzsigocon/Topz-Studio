@@ -2,7 +2,7 @@
 Owner decision (Dec 8): nothing that is missing or limited is removed from the plan. Each item below stays on the list, to be studied again at the right time and built when a good way is found. Status words: OPEN = not built; LIMITED = built with a known limit; UNVERIFIED = built but never run on a device.
 
 ## A. Never run on a device (UNVERIFIED) — highest priority
-Nothing since 0.11.0 has been compiled or run on Android (no SDK in the authoring environment, phone broken). Affects 0.12.0 – 0.19.0: brush groups, add node / bend / hole nodes, Day/Night theme, Filipino language, Settings screen, gestures + stabiliser, QuickShape, symmetry + grids, rulers, reference layer + fill expand, and the StrokeRenderer symmetry change.
+Nothing since 0.11.0 has been compiled or run on Android (no SDK in the authoring environment, phone broken). Affects 0.12.0 – 0.20.0 (0.20.0 adds the Curvature pen, Width tool and Shape Builder): brush groups, add node / bend / hole nodes, Day/Night theme, Filipino language, Settings screen, gestures + stabiliser, QuickShape, symmetry + grids, rulers, reference layer + fill expand, and the StrokeRenderer symmetry change.
 Way forward: build once on GitHub Actions (android.yml) or a working phone; fix compile errors first, then test each feature with the checklists in TEST_REPORT.md ("NOT tested" lines). Touch timing values (tap 300 ms, hold 500 ms, QuickShape 650 ms, ruler lock 36 dp) need tuning by feel.
 
 ## B. Drawing aids
@@ -36,3 +36,8 @@ Way forward: build once on GitHub Actions (android.yml) or a working phone; fix 
 
 ## How to use this list
 Before starting a batch, check whether it unblocks an item here. When an item is built, move it to CHANGELOG.md and delete it here; when a way is found to do an OPEN item, write the idea under it first and agree it with the owner.
+
+## Z. Vector shaping (0.20.0)
+- Width tool: miter joins, widths on holes, widths that follow node edits exactly, dashes / arrows with a width profile (LIMITED). Idea: store width points per segment (segment index + t) instead of whole-path fractions; add a profile library (save / apply).
+- Curvature pen: live rubber-band preview toward the finger, true curvature-continuous spline (LIMITED). Idea: solve a small tridiagonal system for C2 continuity, add a hover-less preview using the last move point.
+- Shape Builder: works on filled shapes only, no stroke splitting, edge-grazing drags can miss a region (LIMITED). Idea: build a real planar arrangement of all selected outlines (same idea as Live Paint) and let the user tap faces and edges.

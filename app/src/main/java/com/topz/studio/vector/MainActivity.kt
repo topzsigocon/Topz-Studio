@@ -786,7 +786,7 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = GridLayout.LayoutParams().apply { width = dp(46); height = dp(46); setMargins(dp(2), dp(2), dp(2), dp(2)) }
                 background = GradientDrawable().apply { setColor(Theme.OVERLAY); cornerRadius = dp(8).toFloat() }
                 addView(IconView(context, t.icon), FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER))
-                setOnClickListener { cv.tool = t; toast(when (t) { Tool.MESH -> "Mesh: drag points; select a point, then drag its handles to curve edges; tap a colour to paint"; Tool.LASSO -> "Lasso: tap a region to fill it, or drag a loop (long-press the tool for modes)"; else -> t.label }) }
+                setOnClickListener { cv.tool = t; toast(when (t) { Tool.MESH -> "Mesh: drag points; select a point, then drag its handles to curve edges; tap a colour to paint"; Tool.LASSO -> "Lasso: tap a region to fill it, or drag a loop (long-press the tool for modes)"; Tool.CURVATURE -> "Curvature pen: tap points, the curve follows. Tap a point to switch smooth/corner, tap the first point to close, double-tap to finish"; Tool.WIDTH -> "Width: tap the selected path to add a width point, drag it sideways to widen, tap a point to remove it"; Tool.BUILDER -> "Shape Builder: select 2 or more overlapping shapes, then drag across the parts to merge them (long-press the tool for Erase)"; else -> t.label }) }
                 setOnLongClickListener { toolOptions(t); true }
             }
             icons[t] = cell; grid.addView(cell)
@@ -823,7 +823,13 @@ class MainActivity : AppCompatActivity() {
                 "Reset point positions" to { cv.meshReset() },
                 "Straighten edges (reset handles)" to { cv.meshStraighten() },
                 "Remove mesh" to { cv.meshClear() }))
-            Tool.PEN, Tool.BEZIER, Tool.POLYLINE, Tool.BSPLINE -> cv.finishPen()
+            Tool.PEN, Tool.BEZIER, Tool.POLYLINE, Tool.BSPLINE, Tool.CURVATURE -> cv.finishPen()
+            Tool.WIDTH -> menu("Width profile", listOf(
+                "Taper both ends" to { cv.widthPreset(0) }, "Taper the end" to { cv.widthPreset(1) }, "Taper the start" to { cv.widthPreset(2) },
+                "Bulge in the middle" to { cv.widthPreset(3) }, "Back to uniform width" to { cv.widthPreset(4) }))
+            Tool.BUILDER -> menu("Shape Builder", listOf(
+                (if (!cv.builderErase) "Merge regions (current)" else "Merge regions") to { cv.builderErase = false },
+                (if (cv.builderErase) "Erase regions (current)" else "Erase regions") to { cv.builderErase = true }))
             else -> {}
         }
     }
@@ -1160,7 +1166,7 @@ class MainActivity : AppCompatActivity() {
     private val fadeHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun hasOptions(t: Tool) = t == Tool.POLYGON || t == Tool.STAR || t == Tool.BASIC || t == Tool.NODE || t == Tool.PEN || t == Tool.BEZIER ||
-        t == Tool.POLYLINE || t == Tool.BSPLINE || t == Tool.LASSO || t == Tool.TRANS || t == Tool.MESH
+        t == Tool.POLYLINE || t == Tool.BSPLINE || t == Tool.LASSO || t == Tool.TRANS || t == Tool.MESH || t == Tool.CURVATURE || t == Tool.WIDTH || t == Tool.BUILDER
 
     private fun toolNodes(): List<MNode> = Tool.values().map { t ->
         MNode(t.label, icon = t.icon, selected = cv.tool == t, action = { cv.tool = t }, more = if (hasOptions(t)) ({ toolOptions(t) }) else null)

@@ -203,6 +203,22 @@ object Render {
         c.drawBitmap(bmp, null, b, Paint(Paint.FILTER_BITMAP_FLAG)); bmp.recycle()
     }
 
+    /** The outline of a variable-width stroke (Width tool) as loops of x,y pairs, or null when the object has a plain stroke. */
+    fun widthLoops(o: VObj): List<FloatArray>? {
+        val pos = o.wpos; val w = o.wval
+        if (o.kind != Kind.PATH || o.stroke == null || pos == null || w == null || pos.isEmpty() || pos.size != w.size || o.nodes.size < 2) return null
+        val line = com.topz.studio.vecedit.WidthProfile.flatten(o.nodes.map { floatArrayOf(it.x, it.y, it.ix, it.iy, it.ox, it.oy) }, o.closed, 0.3f) ?: return null
+        val loops = com.topz.studio.vecedit.WidthProfile.outline(line, pos, w, o.strokeW, o.cap, o.join)
+        return if (loops.isEmpty()) null else loops
+    }
+
+    fun widthPath(o: VObj): Path? {
+        val loops = widthLoops(o) ?: return null
+        val p = Path(); p.fillType = Path.FillType.WINDING
+        for (l in loops) { if (l.size < 6) continue; p.moveTo(l[0], l[1]); var i = 2; while (i < l.size) { p.lineTo(l[i], l[i + 1]); i += 2 }; p.close() }
+        return p
+    }
+
     fun drawObj(c: Canvas, o: VObj, la: Float) { if (o.tMode != 0) drawMasked(c, o, la) else drawBase(c, o, la) }
 
     private fun drawBase(c: Canvas, o: VObj, la: Float) {
@@ -218,7 +234,9 @@ object Render {
                     c.drawPath(p, sp); c.restore()
                 }
                 if (o.mesh != null && o.closed) drawMesh(c, o, la, p) else fillPaint(o, la)?.let { c.drawPath(p, it) }
-                strokePaint(o, la)?.let { c.drawPath(p, it) }
+                val wp = widthPath(o)
+                if (wp != null) c.drawPath(wp, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = o.stroke ?: Color.BLACK; alpha = a255(o, la) })
+                else strokePaint(o, la)?.let { c.drawPath(p, it) }
                 arrowPts(o)?.let { a ->
                     val ap = Path().apply { moveTo(a[0], a[1]); lineTo(a[2], a[3]); lineTo(a[4], a[5]); close() }
                     c.drawPath(ap, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = o.stroke ?: Color.BLACK; alpha = a255(o, la) })
@@ -312,7 +330,13 @@ object Export {
                     fillRef = "url(#g$id)"
                 } else if (f1 != null) fillRef = hex(f1)
                 val fo = if (f1 != null && op < 0.999f && o.stroke == null) " opacity=\"${f(op)}\"" else ""
-                sb.append("<path d=\"$d\" fill=\"$fillRef\"${if (o.holes.isNotEmpty()) " fill-rule=\"evenodd\"" else ""}${strokeAttrs(o, op)}$fo/>\n")
+                val wl = Render.widthLoops(o)
+                if (wl != null) {
+                    sb.append("<path d=\"$d\" fill=\"$fillRef\"${if (o.holes.isNotEmpty()) " fill-rule=\"evenodd\"" else ""} stroke=\"none\"$fo/>\n")
+                    val wd = StringBuilder()
+                    for (l in wl) { if (l.size < 6) continue; wd.append("M${f(l[0])} ${f(l[1])}"); var i = 2; while (i < l.size) { wd.append("L${f(l[i])} ${f(l[i + 1])}"); i += 2 }; wd.append("Z") }
+                    sb.append("<path d=\"$wd\" fill=\"${hex(o.stroke ?: 0)}\" stroke=\"none\"${if (op < 0.999f) " opacity=\"${f(op)}\"" else ""}/>\n")
+                } else sb.append("<path d=\"$d\" fill=\"$fillRef\"${if (o.holes.isNotEmpty()) " fill-rule=\"evenodd\"" else ""}${strokeAttrs(o, op)}$fo/>\n")
                 Render.arrowPts(o)?.let { a -> sb.append("<path d=\"M${f(a[0])} ${f(a[1])}L${f(a[2])} ${f(a[3])}L${f(a[4])} ${f(a[5])}Z\" fill=\"${hex(o.stroke ?: 0)}\"/>\n") }
             }
             Kind.TEXT -> {

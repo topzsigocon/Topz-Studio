@@ -1,6 +1,10 @@
 package com.topz.studio.vector
 
 import com.topz.studio.workspace.Theme
+import com.topz.studio.vecedit.CAnchor
+import com.topz.studio.vecedit.CurvaturePen
+import com.topz.studio.vecedit.FaceSampler
+import com.topz.studio.vecedit.WidthProfile
 import android.content.Context
 import android.graphics.*
 import android.view.GestureDetector
@@ -14,13 +18,16 @@ enum class Tool(val label: String, val icon: String) {
     PICK("Pick", "~M5.5 3.5l13 7.5-5.8 1.6L9.8 19z|M5.5 3.5l13 7.5-5.8 1.6L9.8 19z"),
     PAN("Pan", "M8 13V6.5a1.5 1.5 0 0 1 3 0V12 M11 11.5V4.5a1.5 1.5 0 0 1 3 0V12 M14 12V6a1.5 1.5 0 0 1 3 0v8 M17 10.5a1.5 1.5 0 0 1 3 0v4c0 4-2.5 6.5-6.5 6.5-3 0-4.5-1.5-6-3.5L4.5 14a1.5 1.5 0 0 1 2.4-1.8L8 13.5"),
     NODE("Shape / Node", "M4 18C5 9 12 5 20 6|@M2.5 16.5h3v3h-3z|@M18.5 4.5h3v3h-3z|@M7.9 6.75h3v3h-3z"),
+    WIDTH("Width", "~M2.5 12C7 6 16 6 21.5 12C16 18 7 18 2.5 12z|M2.5 12C7 6 16 6 21.5 12C16 18 7 18 2.5 12z|M9 12h6|@M2 10.8h2.4v2.4H2z|@M19.6 10.8h2.4v2.4h-2.4z"),
     ENVELOPE("Envelope", "~M4 6C9 9 15 9 20 6V18C15 15 9 15 4 18z|M4 6C9 9 15 9 20 6V18C15 15 9 15 4 18z|@M2.5 4.5h3v3h-3z|@M18.5 4.5h3v3h-3z|@M18.5 16.5h3v3h-3z|@M2.5 16.5h3v3h-3z"),
     CROP("Crop", "M7 3v14h14|M3 7h14v14"),
     KNIFE("Knife", "~M3 21l2-7 8-8 5 5-8 8z|M3 21l2-7 8-8 5 5-8 8z|M13 6l5 5"),
     VSD("Delete segment", "M3 17C4 11 7 8.5 10.5 8|M13.5 8.5C17 9 20 12 21 17|M10.5 11.5l3 3 M13.5 11.5l-3 3|@M2 15.5h3v3H2z|@M19.5 15.5h3v3h-3z"),
+    BUILDER("Shape Builder", "M9 5a6 6 0 1 0 0 12a6 6 0 1 0 0-12|M15 7a6 6 0 1 0 0 12a6 6 0 1 0 0-12|~M12 8.5c-1.6 1.6-1.6 5.4 0 7c1.6-1.6 1.6-5.4 0-7z"),
     FREEHAND("Freehand", "M3 16C6 6 9 6 11 12S16 18 21 8"),
     PEN("Pen", "~M12 3l6 8-6 10-6-10z|M12 3l6 8-6 10-6-10z|M12 11.5V16|@M11 9.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0z"),
     BEZIER("Bezier", "M4 18C4 8 20 16 20 6|M4 18V11 M20 6v7|@M2.5 16.5h3v3h-3z|@M18.5 4.5h3v3h-3z"),
+    CURVATURE("Curvature", "M3 17C7 5 17 5 21 17|@M1.8 15.8h2.4v2.4H1.8z|@M19.8 15.8h2.4v2.4h-2.4z|@M10.8 6.3h2.4v2.4h-2.4z"),
     POLYLINE("Polyline", "M3.5 18L9 9l5 6 6.5-9.5|@M2 16.5h3v3H2z|@M7.5 7.5h3v3h-3z|@M12.5 13.5h3v3h-3z|@M19 4h3v3h-3z"),
     BSPLINE("B-Spline", "M3 17C7 4 11 4 12 12S17 20 21 7|@M2 15.5h3v3H2z|@M19.5 5.5h3v3h-3z"),
     SMART("Smart draw", "M3 18c3-7 6-7 8-3s5 2 8-5|M18 2.5v4 M16 4.5h4"),
@@ -48,6 +55,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
         const val M_NONE = 0; const val M_PAN = 1; const val M_MOVE = 2; const val M_SCALE = 3; const val M_ROT = 4
         const val M_MARQ = 5; const val M_NODE = 6; const val M_HIN = 7; const val M_HOUT = 8; const val M_SHAPE = 9
         const val M_SHAPE3 = 10; const val M_PEN = 11; const val M_FH = 12; const val M_ENV = 13; const val M_MESHV = 14; const val M_MESHH = 15; const val M_GUIDE = 16; const val M_LASSO = 17; const val M_BEND = 18
+        const val M_CURVE = 19; const val M_WIDTH = 20; const val M_BUILD = 21
         var clip: List<VObj> = emptyList(); var pasteCount = 0
     }
 
@@ -106,6 +114,12 @@ class VecCanvas(ctx: Context) : View(ctx) {
     private val fhP = ArrayList<Float>(); private var curPressure = 1f; private var curStylus = false
     private var envQ: FloatArray? = null; private var envB0 = RectF(); private var envOrig: List<VObj> = emptyList()
     private var envSel: List<VObj> = emptyList(); private var envCorner = -1
+    // ---- v0.20.0: Curvature pen, Width tool, Shape Builder ----
+    private val curve = ArrayList<CAnchor>(); private var curveSel = -1; private var curveNew = false
+    private var lastToggle = -1; private var lastToggleT = 0L
+    private var wIdx = -1; private var wNew = false
+    /** Shape Builder: false = merge the dragged regions into one shape, true = erase them from the selected shapes. */
+    var builderErase = false
     private var p3 = 0; private var b1x = 0f; private var b1y = 0f; private var b2x = 0f; private var b2y = 0f
 
     // ---------- paints ----------
@@ -330,7 +344,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
     private fun preview(): Path? = when {
         p3 == 1 -> build3(cx, cy)?.path()
         mode == M_LASSO && fh.size > 1 -> Path().apply { moveTo(fh[0].x, fh[0].y); for (i in 1 until fh.size) lineTo(fh[i].x, fh[i].y); close() }
-        mode == M_FH && fh.size > 1 -> Path().apply { moveTo(fh[0].x, fh[0].y); for (i in 1 until fh.size) lineTo(fh[i].x, fh[i].y) }
+        (mode == M_FH || mode == M_BUILD) && fh.size > 1 -> Path().apply { moveTo(fh[0].x, fh[0].y); for (i in 1 until fh.size) lineTo(fh[i].x, fh[i].y) }
         mode == M_SHAPE && (tool == Tool.CROP || tool == Tool.TEXT) -> Path().apply { addRect(min(sx0, cx), min(sy0, cy), max(sx0, cx), max(sy0, cy), Path.Direction.CW) }
         mode == M_SHAPE && (tool == Tool.FILL || tool == Tool.TRANS || tool == Tool.KNIFE || tool == Tool.RECT3 || tool == Tool.ELLIPSE3) -> Path().apply { moveTo(sx0, sy0); lineTo(cx, cy) }
         mode == M_SHAPE -> buildShape()?.path()
@@ -388,6 +402,18 @@ class VecCanvas(ctx: Context) : View(ctx) {
             }
         }
         pen?.let { p -> for (n in p.nodes) { c.drawCircle(scrX(n.x), scrY(n.y), 7f, hGold) } }
+        if (tool == Tool.CURVATURE) for (a in curve) if (a.corner) c.drawRect(scrX(a.x) - 9f, scrY(a.y) - 9f, scrX(a.x) + 9f, scrY(a.y) + 9f, hStroke)
+        if (tool == Tool.WIDTH) widthObj()?.let { o -> widthLine(o)?.let { l ->
+            val pos = o.wpos ?: FloatArray(0); val w = o.wval ?: FloatArray(0)
+            for (k in pos.indices) {
+                val fr = WidthProfile.frame(l, pos[k]); val hw = w[k] / 2f
+                val ax = scrX(fr[0] + fr[2] * hw); val ay = scrY(fr[1] + fr[3] * hw); val bx = scrX(fr[0] - fr[2] * hw); val by = scrY(fr[1] - fr[3] * hw)
+                c.drawLine(ax, ay, bx, by, selP)
+                for (q in 0..1) { val hx = if (q == 0) ax else bx; val hy = if (q == 0) ay else by
+                    c.drawCircle(hx, hy, (if (k == wIdx) 11f else 9f) * handleScale, hFill); c.drawCircle(hx, hy, (if (k == wIdx) 11f else 9f) * handleScale, hStroke) }
+                c.drawCircle(scrX(fr[0]), scrY(fr[1]), 4f * handleScale, hGold)
+            }
+        } }
         if (mode == M_MARQ) c.drawRect(scrX(min(ox0, pdx)), scrY(min(oy0, pdy)), scrX(max(ox0, pdx)), scrY(max(oy0, pdy)), selP)
     }
 
@@ -404,7 +430,10 @@ class VecCanvas(ctx: Context) : View(ctx) {
     })
     private val gd = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDoubleTap(e: MotionEvent): Boolean {
-            if (pen != null) { finishPen(); skipDown = true }
+            if (pen != null) {
+                if (tool == Tool.CURVATURE && lastToggle in curve.indices && e.eventTime - lastToggleT < 700) { curve[lastToggle].corner = !curve[lastToggle].corner; curveRebuild() }
+                finishPen(); skipDown = true
+            }
             else if (tool == Tool.PICK) topHit(docX(e.x), docY(e.y))?.takeIf { it.kind == Kind.TEXT }?.let { onText(it, false) }
             return true
         }
@@ -451,6 +480,9 @@ class VecCanvas(ctx: Context) : View(ctx) {
             Tool.PICK -> pickDown(x, y)
             Tool.NODE -> nodeDown(x, y)
             Tool.PEN, Tool.BEZIER, Tool.POLYLINE, Tool.BSPLINE -> penDown(p)
+            Tool.CURVATURE -> curveDown(p)
+            Tool.WIDTH -> widthDown(x, y)
+            Tool.BUILDER -> { fh.clear(); fh.add(PointF(ox0, oy0)); mode = M_BUILD }
             Tool.FREEHAND, Tool.SMART -> { fh.clear(); fhP.clear(); fh.add(PointF(ox0, oy0)); fhP.add(curPressure); mode = M_FH }
             Tool.LASSO -> { fh.clear(); fh.add(PointF(ox0, oy0)); mode = M_LASSO }
             Tool.RECT3, Tool.ELLIPSE3 -> mode = if (p3 == 1) M_SHAPE3 else M_SHAPE
@@ -487,6 +519,9 @@ class VecCanvas(ctx: Context) : View(ctx) {
             M_NODE, M_HIN, M_HOUT -> nodeDrag(rx, ry, p)
             M_BEND -> bendDrag(rx, ry)
             M_PEN -> penDrag(p)
+            M_CURVE -> curveDrag(p)
+            M_WIDTH -> widthDrag(rx, ry)
+            M_BUILD -> fh.add(PointF(rx, ry))
             M_ENV -> if (moved) { ensureCk(); envDrag(p) }
             M_MESHV -> if (moved) { ensureCk(); meshDrag(rx, ry) }
             M_MESHH -> if (moved) { ensureCk(); meshHandleDrag(rx, ry) }
@@ -510,6 +545,9 @@ class VecCanvas(ctx: Context) : View(ctx) {
             M_SHAPE -> shapeUp()
             M_SHAPE3 -> { build3(cx, cy)?.let { commitNew(it) }; p3 = 0 }
             M_FH -> finishFreehand()
+            M_CURVE -> curveUp()
+            M_WIDTH -> widthUp()
+            M_BUILD -> shapeBuild()
             M_LASSO -> if (moved) finishLasso() else smartFill(ox0, oy0)
         }
         mode = M_NONE; gCk = false; fh.clear(); invalidate(); onChange()
@@ -722,7 +760,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
         n.ox = p.x; n.oy = p.y; n.ix = 2 * n.x - p.x; n.iy = 2 * n.y - p.y; n.smooth = true
     }
     fun finishPen() {
-        val pn = pen ?: return; pen = null
+        val pn = pen ?: return; pen = null; curve.clear(); curveSel = -1
         if (pn.nodes.size >= 2) {
             val a = pn.nodes[pn.nodes.size - 1]; val b = pn.nodes[pn.nodes.size - 2]
             if (hypot(a.x - b.x, a.y - b.y) < 0.01f) pn.nodes.removeAt(pn.nodes.size - 1)
@@ -733,6 +771,137 @@ class VecCanvas(ctx: Context) : View(ctx) {
             commitNew(pn)
         }
         invalidate()
+    }
+
+    // ---------- Curvature pen: tap points, the curve follows. Tap an anchor to switch smooth/corner; tap the first to close ----------
+    private fun curveRebuild() {
+        val pn = pen ?: return
+        val h = CurvaturePen.build(curve, pn.closed)
+        pn.nodes = h.mapIndexed { i, a -> Node(a[0], a[1]).also { n -> n.ix = a[2]; n.iy = a[3]; n.ox = a[4]; n.oy = a[5]; n.smooth = !curve[i].corner } }.toMutableList()
+        invalidate()
+    }
+
+    private fun curveDown(p: PointF) {
+        val pn = pen ?: newObj().also { it.closed = false; it.fill = null; pen = it }
+        val tol = 22f * handleScale / scale
+        var hit = -1
+        for (i in curve.indices.reversed()) if (hypot(curve[i].x - ox0, curve[i].y - oy0) < tol) { hit = i; break }
+        if (hit >= 0) { curveSel = hit; curveNew = false }
+        else { curve.add(CAnchor(p.x, p.y)); curveSel = curve.size - 1; curveNew = true; curveRebuild() }
+        mode = M_CURVE
+    }
+
+    private fun curveDrag(p: PointF) {
+        if (!moved || curveSel !in curve.indices) return
+        curve[curveSel].x = p.x; curve[curveSel].y = p.y; curveRebuild()
+    }
+
+    private fun curveUp() {
+        val i = curveSel; curveSel = -1
+        if (moved || curveNew || i !in curve.indices) return
+        if (i == 0 && curve.size >= 3) { pen?.let { it.closed = true; it.fill = style.fill }; curveRebuild(); finishPen(); return }
+        curve[i].corner = !curve[i].corner; lastToggle = i; lastToggleT = android.os.SystemClock.uptimeMillis()
+        curveRebuild(); status(if (curve[i].corner) "Corner point" else "Smooth point")
+    }
+
+    // ---------- Width tool: tap the line to add a width point, drag it sideways to widen, tap a point to remove it ----------
+    private fun widthObj(): VObj? = sel.firstOrNull { it.kind == Kind.PATH && it.nodes.size >= 2 }
+    private fun widthLine(o: VObj): WidthProfile.Line? = WidthProfile.flatten(o.nodes.map { floatArrayOf(it.x, it.y, it.ix, it.iy, it.ox, it.oy) }, o.closed, 0.3f)
+
+    private fun widthDown(x: Float, y: Float) {
+        wIdx = -1; wNew = false
+        val o = widthObj()
+        if (o != null) {
+            val l = widthLine(o)
+            if (l != null) {
+                val pos = o.wpos ?: FloatArray(0); val w = o.wval ?: FloatArray(0)
+                val reach = 26f * handleScale
+                for (k in pos.indices) {
+                    val fr = WidthProfile.frame(l, pos[k]); val hw = w[k] / 2f
+                    for (sg in intArrayOf(1, -1)) {
+                        if (hypot(scrX(fr[0] + fr[2] * hw * sg) - x, scrY(fr[1] + fr[3] * hw * sg) - y) < reach) { wIdx = k; mode = M_WIDTH; invalidate(); return }
+                    }
+                    if (hypot(scrX(fr[0]) - x, scrY(fr[1]) - y) < reach) { wIdx = k; mode = M_WIDTH; invalidate(); return }
+                }
+                val near = WidthProfile.nearest(l, ox0, oy0)
+                if (near[1] * scale < reach) {
+                    val cur = WidthProfile.widthAt(near[0], pos, w, o.strokeW, o.closed)
+                    checkpoint(); gCk = true
+                    if (o.stroke == null) o.stroke = style.stroke ?: Color.BLACK
+                    val r = WidthProfile.put(pos, w, near[0], max(cur, 0.1f), o.closed)
+                    o.wpos = r.first; o.wval = r.second; wIdx = r.third; wNew = true; mode = M_WIDTH; changed(); return
+                }
+            }
+        }
+        val h = topHit(ox0, oy0)
+        if (h != null && h.kind == Kind.PATH) { sel.clear(); sel.add(h); selNode = -1; changed() }
+    }
+
+    private fun widthDrag(rx: Float, ry: Float) {
+        val o = widthObj() ?: return; val pos = o.wpos ?: return; val w = o.wval ?: return
+        if (!moved || wIdx !in pos.indices) return
+        ensureCk()
+        val l = widthLine(o) ?: return
+        val fr = WidthProfile.frame(l, pos[wIdx])
+        w[wIdx] = max(0.05f, 2f * abs((rx - fr[0]) * fr[2] + (ry - fr[1]) * fr[3]))
+        status("Width %.2f".format(w[wIdx]))
+    }
+
+    private fun widthUp() {
+        val i = wIdx; val o = widthObj()
+        if (!moved && !wNew && o != null && i in (o.wpos?.indices ?: IntRange.EMPTY)) {
+            checkpoint()
+            val r = WidthProfile.remove(o.wpos!!, o.wval!!, i)
+            if (r.first.isEmpty()) { o.wpos = null; o.wval = null } else { o.wpos = r.first; o.wval = r.second }
+            wIdx = -1; status("Width point removed")
+        }
+        changed()
+    }
+
+    /** Ready-made width profiles for every selected path: 0 taper both ends, 1 taper the end, 2 taper the start, 3 bulge, 4 uniform. */
+    fun widthPreset(kind: Int) {
+        val items = sel.filter { it.kind == Kind.PATH && it.nodes.size >= 2 }; if (items.isEmpty()) { status("Select a path first"); return }
+        checkpoint()
+        for (o in items) {
+            val b = max(o.strokeW, 0.3f)
+            if (kind == 4) { o.wpos = null; o.wval = null; continue }
+            if (o.stroke == null) o.stroke = style.stroke ?: Color.BLACK
+            when (kind) {
+                0 -> if (o.closed) { o.wpos = floatArrayOf(0.25f, 0.75f); o.wval = floatArrayOf(b * 3f, 0.1f) } else { o.wpos = floatArrayOf(0f, 0.5f, 1f); o.wval = floatArrayOf(0.05f, b * 2.5f, 0.05f) }
+                1 -> { o.wpos = floatArrayOf(0f, 1f); o.wval = floatArrayOf(b * 2.5f, 0.05f) }
+                2 -> { o.wpos = floatArrayOf(0f, 1f); o.wval = floatArrayOf(0.05f, b * 2.5f) }
+                else -> { o.wpos = floatArrayOf(0.5f); o.wval = floatArrayOf(b * 3.5f) }
+            }
+        }
+        wIdx = -1; changed()
+    }
+
+    // ---------- Shape Builder: with two or more overlapping shapes selected, drag across the parts to merge them (or erase them) ----------
+    private fun unionPath(a: Path?, b: Path): Path { if (a == null) return Path(b); val r = Path(); return if (r.op(a, b, Path.Op.UNION)) r else a }
+
+    private fun shapeBuild() {
+        val shapes = closedSel()
+        if (shapes.size < 2) { status("Select two or more overlapping closed shapes first"); return }
+        val polys = shapes.map { s -> val pts = Geo.flatten(s.path(), 0.25f); FloatArray(pts.size * 2) { k -> if (k % 2 == 0) pts[k / 2].x else pts[k / 2].y } }
+        val drag = FloatArray(fh.size * 2) { k -> if (k % 2 == 0) fh[k / 2].x else fh[k / 2].y }
+        val faces = FaceSampler.touched(polys, drag, max(0.3f, 3f / scale))
+        if (faces.isEmpty()) { status("Drag across the shapes"); return }
+        var merged: Path? = null
+        for (f in faces) {
+            var face = Path(shapes[f.sig[0]].path()); var ok = true
+            for (k in f.sig.drop(1)) { val r = Path(); if (r.op(face, shapes[k].path(), Path.Op.INTERSECT)) face = r else { ok = false; break } }
+            if (!ok) continue
+            unionOf(shapes.filterIndexed { i, _ -> i !in f.sig })?.let { u -> val r = Path(); if (r.op(face, u, Path.Op.DIFFERENCE)) face = r }
+            val comps = polysToObjs(face, shapes[f.sig.last()]).filter { c -> f.px.indices.any { containsPt(c, f.px[it], f.py[it]) } }
+            for (c in comps) merged = unionPath(merged, c.path())
+        }
+        val m = merged ?: run { status("No region found"); return }
+        val made = ArrayList<VObj>()
+        for (s in shapes) { val r = Path(); if (r.op(s.path(), m, Path.Op.DIFFERENCE)) made.addAll(polysToObjs(r, s)) }
+        if (!builderErase) made.addAll(polysToObjs(m, shapes[faces.first().sig.last()]))
+        checkpoint()
+        if (made.isEmpty()) { doc.objs.removeAll(shapes.toSet()); sel.clear(); changed() } else replace(shapes, made)
+        status(if (builderErase) "Regions erased" else "Regions merged")
     }
 
     // ---------- Freehand / Smart drawing ----------
@@ -1046,7 +1215,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
         val made = HashMap<Int, VObj>()
         for (i in outers) made[i] = proto.copy().also { o ->
             o.nodes = polys[i].map { Node(it.x, it.y) }.toMutableList(); o.closed = true; o.holes = mutableListOf(); o.group = 0
-            o.mesh = null; o.meshPos = null; o.meshH = null
+            o.mesh = null; o.meshPos = null; o.meshH = null; o.wpos = null; o.wval = null
         }
         for (h in polys.indices.filter { depth[it] % 2 == 1 }) {
             val owner = outers.filter { depth[it] == depth[h] - 1 && Geo.inPoly(polys[it], polys[h][0].x, polys[h][0].y) }.minByOrNull { area(polys[it]) } ?: continue
@@ -1119,7 +1288,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
         }
         checkpoint()
         val k = m.mapRadius(1f)
-        objs.forEach { it.transform(m); it.fRot = 0f; it.strokeW *= k; it.layer = activeLayer.coerceIn(0, doc.layers.lastIndex); doc.objs.add(it) }
+        objs.forEach { it.transform(m); it.fRot = 0f; it.strokeW *= k; it.wval?.let { w -> for (q in w.indices) w[q] *= k }; it.layer = activeLayer.coerceIn(0, doc.layers.lastIndex); doc.objs.add(it) }
         sel.clear(); sel.addAll(objs); selNode = -1; changed()
     }
 

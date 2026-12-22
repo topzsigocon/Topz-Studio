@@ -47,6 +47,8 @@ class VObj(var kind: Kind = Kind.PATH) {
     var strokeW = 0.3f
     var cap = 0; var join = 0; var dash = 0
     var arrow = false
+    var wpos: FloatArray? = null    // Width tool: width points along the outline (fraction 0..1) ...
+    var wval: FloatArray? = null    // ... and the full stroke width at each; null = uniform stroke
     var mesh: IntArray? = null      // mesh fill vertex colours (row-major), spread evenly over the bounds
     var meshR = 0; var meshC = 0
     var meshPos: FloatArray? = null   // optional per-vertex (u,v) relative to bounds; null = regular grid
@@ -161,6 +163,7 @@ class VObj(var kind: Kind = Kind.PATH) {
         o.holes = holes.map { it.copy() }.toMutableList(); o.group = group; o.uid = uid; o.clipUid = clipUid
         o.fill = fill; o.fill2 = fill2; o.gradAngle = gradAngle; o.stroke = stroke; o.strokeW = strokeW
         o.cap = cap; o.join = join; o.dash = dash; o.arrow = arrow; o.alpha = alpha; o.shadow = shadow
+        o.wpos = wpos?.copyOf(); o.wval = wval?.copyOf()
         o.layer = layer; o.visible = visible; o.locked = locked
         o.text = text; o.size = size; o.bold = bold; o.italic = italic; o.align = align; o.spacing = spacing
         o.leading = leading; o.tx = tx; o.ty = ty; o.frameW = frameW; o.onPath = onPath
@@ -183,6 +186,8 @@ class VObj(var kind: Kind = Kind.PATH) {
         if (clipUid != 0) put("cu", clipUid)
         if (holes.isNotEmpty()) put("holes", JSONArray().also { ha -> holes.forEach { h -> ha.put(JSONObject().put("c", h.closed).put("n", JSONArray().also { arr -> h.nodes.forEach { arr.put(nodeToJson(it)) } })) } })
         if (fRot != 0f) put("fr", fRot.toDouble())
+        val wp = wpos; val wv = wval
+        if (wp != null && wv != null && wp.isNotEmpty() && wp.size == wv.size) put("wp", JSONArray(wp.map { it.toDouble() })).put("wv", JSONArray(wv.map { it.toDouble() }))
         if (font.isNotEmpty()) put("fn", font)
         if (tRot != 0f) put("trot", tRot.toDouble())
         if (gradType != 0) put("gt", gradType)
@@ -230,6 +235,8 @@ class VObj(var kind: Kind = Kind.PATH) {
                 }
             }
             o.fRot = j.optDouble("fr", 0.0).toFloat()
+            val wpa = j.optJSONArray("wp"); val wva = j.optJSONArray("wv")
+            if (wpa != null && wva != null && wpa.length() > 0 && wpa.length() == wva.length()) { o.wpos = FloatArray(wpa.length()) { wpa.getDouble(it).toFloat() }; o.wval = FloatArray(wva.length()) { wva.getDouble(it).toFloat() } }
             o.font = j.optString("fn"); o.tRot = j.optDouble("trot", 0.0).toFloat(); o.gradType = j.optInt("gt"); o.fillMid = if (j.has("fm")) j.getInt("fm") else null
             o.tMode = j.optInt("tm")
             if (o.tMode != 0) {

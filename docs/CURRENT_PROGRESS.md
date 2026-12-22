@@ -1,4 +1,13 @@
-# Current progress — v0.19.0
+# Current progress — v0.20.0
+Batch V1 (Tips Plan package 7, vector shaping, Vec.Draw editor). New:
+- Core `vecedit/CurvaturePen.kt` (pure): anchors (smooth / corner) -> Bezier handles. Smooth anchor tangent = bisector of the unit directions in and out, handles a third of the chord on each side (no overshoot with uneven spacing); the two ends of an open path mirror the neighbour's handle across the chord's bisector (arc-like); a corner has no handles; closed paths are smooth all round.
+- Core `vecedit/WidthProfile.kt` (pure): flatten a node path, width points (fraction along the path + full width, eased with smoothstep, no overshoot, ends stay at the base width unless a point sits on them, circular for closed paths), put / remove / nearest / frame, and `outline` = filled loops of the stroke (round / square / butt caps, round or bevel joins).
+- Core `vecedit/FaceSampler.kt` (pure): which regions (set of covering shapes) a drag touches.
+- `VObj.wpos / wval` (copied, saved as "wp" / "wv" in the vector JSON; old files unaffected). `Render.widthLoops / widthPath`: the stroke is drawn as a filled outline (screen, PDF, PNG); `Export.svg` writes the fill without stroke plus a separate filled outline path.
+- VecCanvas: tools CURVATURE, WIDTH, BUILDER (modes M_CURVE, M_WIDTH, M_BUILD); `widthPreset(0..4)`; Shape Builder uses the existing boolean path ops (touched faces merged, every selected shape minus the merged area stays); `builderErase`. Boolean results drop width points. MainActivity: hints, long-press menus. Filipino strings added.
+- JUnit test `VecEditTest` (63 checks) added so CI runs it.
+Status: written, syntax-checked, pure logic tested on JVM; NOT run on Android.
+Earlier batch (v0.19.0):
 Batch L1 (Tips Plan package 4, painting layer tools). Already present before this batch: alpha lock, clipping to below, layer masks. New:
 - Core `drawing/FloodCore.kt` (pure): flood region on a plain ARGB array (same algorithm as before), runs <-> mask, `expand` (square grow, never into pixels that are not allowed). `FloodFill.region/fill` now take a `source` bitmap (colours are read from it, the result is painted on the active layer) and `expand`.
 - `PaintLayer.reference` (+ `LayerState.reference`, `PaintDocument.referenceLayer()`, `setReference()` = one undo step, at most one per document), saved as "reference" in the .topz layer list; a duplicate is never a reference.

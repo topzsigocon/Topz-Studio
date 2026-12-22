@@ -666,3 +666,26 @@ Reference layer	Reference layer
 All layers	Lahat ng layer
 No reference layer yet: open the layer's options and turn Reference on	Wala pang reference layer: buksan ang options ng layer at i-on ang Reference
 Tip: put colours on a layer below your line art, mark the line art as Reference (layer options), set Sample to Reference layer and Expand to 1-2 px.	Tip: ilagay ang mga kulay sa layer sa ilalim ng line art, markahan ang line art bilang Reference (options ng layer), itakda ang Sample sa Reference layer at ang Expand sa 1-2 px.
+Curvature	Kurba (Curvature)
+Shape Builder	Shape Builder
+Curvature pen: tap points, the curve follows. Tap a point to switch smooth/corner, tap the first point to close, double-tap to finish	Curvature pen: mag-tap ng mga punto at susunod ang kurba. I-tap ang punto para palitan ang smooth/corner, i-tap ang unang punto para isara, i-double-tap para tapusin
+Width: tap the selected path to add a width point, drag it sideways to widen, tap a point to remove it	Width: i-tap ang napiling path para magdagdag ng width point, i-drag nang patagilid para lumapad, i-tap ang point para alisin
+Shape Builder: select 2 or more overlapping shapes, then drag across the parts to merge them (long-press the tool for Erase)	Shape Builder: pumili ng 2 o higit pang magkapatong na hugis, tapos i-drag sa mga bahagi para pagsamahin (i-long-press ang tool para sa Erase)
+Width profile	Width profile
+Taper both ends	Patulis sa magkabilang dulo
+Taper the end	Patulis ang dulo
+Taper the start	Patulis ang simula
+Bulge in the middle	Umumbok sa gitna
+Back to uniform width	Ibalik sa pantay na lapad
+Merge regions (current)	Pagsamahin ang mga bahagi (kasalukuyan)
+Merge regions	Pagsamahin ang mga bahagi
+Erase regions (current)	Burahin ang mga bahagi (kasalukuyan)
+Erase regions	Burahin ang mga bahagi
+Corner point	Corner point
+Smooth point	Smooth point
+Width point removed	Naalis ang width point
+Select a path first	Pumili muna ng path
+Select two or more overlapping closed shapes first	Pumili muna ng dalawa o higit pang magkapatong na saradong hugis
+Drag across the shapes	I-drag sa ibabaw ng mga hugis
+Regions erased	Nabura ang mga bahagi
+Regions merged	Napagsama ang mga bahagi
