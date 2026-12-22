@@ -1,0 +1,44 @@
+# Test report — v0.19.0 (real results only)
+v0.19.0 batch (JVM, Kotlin 2.0.21):
+- FloodCore (tests/Fl.kt, 17 checks on a 20x12 grid: inside of a closed ring is exactly 48 px with the right bounds, outside, seed on a line, seed outside the canvas, tolerance 0 vs 20 on a grey pixel, a gap leaks, allowed mask, runs<->mask round trip on random data, expand 1 / 2 / 99 give 80 / 120 / whole canvas px, expand never enters disallowed pixels, single pixel expand 2 = 5x5, region read from another picture, too-small array): ALL PASS.
+- Earlier suites re-run: Ruler (29), Guides (23), ShapeRecognizer (33), settings + gestures (30), Filipino dictionary (a duplicate "Reference" key I had added was caught and removed): ALL PASS.
+- Kotlin syntax check over PaintView, WorkspaceActivity, FloodFill, FloodCore, PaintDocument, TopzFile: no syntax errors (does not detect missing imports or type errors).
+- NOT tested: FloodFill with real Bitmaps, the .topz write / read of the new "reference" field (needs org.json / Android), undo of setReference, the new chips and layer star on a device, performance of Expand on large canvases (about 3 passes over w x h booleans).
+Earlier results (v0.18.1 report):
+v0.18.1 batch (JVM, Kotlin 2.0.21):
+- Ruler (tests/Ru.kt, 29 checks: line foot of perpendicular, infinite line, degenerate line; 500 random points projected onto a circle and onto a rotated ellipse all lie on the shape; centre point stays finite; handle counts and positions; every drag rule incl. zero-length refusal and radius floor; move; nearestHandle; defaults inside a 1080x1920 canvas; a wobbly 200-point stroke becomes a true circle (error under 0.01 px); DrawingGuides ruler key, summary, round trip, old saved data): ALL PASS. Guides (Gd.kt, 23) and the other suites re-run: ALL PASS. Filipino dictionary: no duplicates.
+- Kotlin syntax check over PaintView.kt, WorkspaceActivity.kt and guide/*.kt: no syntax errors (does not detect missing imports or type errors; only a real build will).
+- NOT tested: touch handling of ruler editing and locking on a device, the 36 dp lock distance feel, drawing the ruler / handles, interplay with symmetry and QuickShape.
+Earlier results (v0.18.0 report):
+v0.18.0 batch (JVM, Kotlin 2.0.21):
+- Guides (tests/Gd.kt, 23 checks: every symmetry mode maps points correctly; radial 2–12 give n copies at equal radius, all distinct; kaleidoscope 3/5/6/8 give 2n distinct copies and the set mirrors onto itself; segment clamping; tip angle rules; axes; square grid counts and spans; isometric grid has exactly the 30/90/150° directions, stays inside the canvas, no zero-length lines; spacing floor; huge canvas capped; DrawingGuides defaults, summary, round trip, damaged values): ALL PASS.
+- Earlier suites re-run and still passing: ShapeRecognizer (Q.kt, 33), AppSettings + gestures (Gs.kt, 30), real fil.tsv (no duplicate keys, now 651 lines).
+- Kotlin syntax check over PaintView.kt, WorkspaceActivity.kt, BrushEngine.kt, Guides.kt: no syntax errors. A missing import (hypot) was found by reading the code and fixed; the syntax check cannot detect such errors, so only a real build will confirm there are no others.
+- NOT tested: StrokeRenderer with symmetry (needs Android Bitmap/Canvas), on-screen grid and axes, the Guides dialog, performance with 12 or 24 copies on a big canvas.
+Earlier results (v0.17.0 report):
+v0.17.0 batch (JVM, Kotlin 2.0.21):
+- ShapeRecognizer (tests/Q.kt, 33 checks on seeded noisy strokes: slanted and near-horizontal lines, gentle bow rejected, half circle / wave / tiny / too few points rejected, circle with overshoot (centre within 6 px, radius within 8 px), rotated ellipse (radii within 8 px, angle within 0.08 rad), flat ellipse snaps to 0, rectangle starting mid-edge, tall rectangle (long side first, 90°), rotated square, triangle, trapezoid, zigzag and figure-8 rejected, constrain rules, outline closed / on the circle / step about 2 px): ALL PASS. Two real bugs were found and fixed by these tests (overshoot skewed the circle; moment-based radii were 10 % off on a 2.5:1 ellipse).
+- AppSettings + TapGestures (tests/Gs.kt, now 30 checks including quickShapeMs): ALL PASS; real fil.tsv still loads without duplicates.
+- Kotlin syntax check over PaintView.kt, WorkspaceActivity.kt and ShapeRecognizer.kt: no syntax errors (only unresolved Android types).
+- NOT tested: the touch side on a device (hold timing and jitter tolerance, rollback and redraw of the stroke, second-finger constrain, interplay with hold-to-pick and pan/zoom), how real hand-drawn strokes score (the tests use synthetic noise).
+Earlier results (v0.16.0 report):
+v0.16.0 batch (JVM, Kotlin 2.0.21):
+- TapGestures + AppSettings (tests/Gs.kt, 25 checks: two- and three-finger taps, slow and moving touches rejected, one and four fingers ignored, hold timing, hold cancelled by movement or a second finger, bad pointer ids, recovery after cancel, new settings defaults / parsing / disallowed actions / round trip / old prefs still load / smoothing rule and cap): ALL PASS.
+- Se.kt (old AppSettings checks) still passes; I2.kt on the real fil.tsv (now 632 lines, no duplicate keys): ALL PASS.
+- Kotlin syntax check over PaintView.kt + WorkspaceActivity.kt: no syntax errors.
+- NOT tested: touch handling on a device (timing feel, conflict with pan/zoom/rotate, rollback of the first finger's dab, hold-to-pick), the Settings rows on screen.
+Earlier results (v0.15.0 report):
+Run in the authoring environment (JVM, Kotlin 2.0.21):
+- BrushGroups pure logic (tests/G.kt, 20 checks: clean, validation, uniqueness, reserved names, ordering): ALL PASS.
+- Kotlin syntax check over :core + WorkspaceActivity/PaintView/CurveView: no syntax errors reported (unresolved-reference noise from missing Android SDK is expected and ignored).
+- Geo.nearestOnSeg + splitSeg (tests/V.kt, 10 checks on a line and a cubic: nearest-t recovery, new node on curve, both halves stay within 1e-5 mm of the original curve, line split has no handles): ALL PASS (android classes stubbed).
+- ThemePalette audit (tests/Th.kt): every text/background pair used by the UI passes WCAG 4.5:1 in both Day and Night (accent text on bar: Day 6.58, Night 9.84; bright gold fill vs white bar 2.10 as a non-text accent); Mode.fromKey defaults to Day: ALL PASS.
+- Kotlin syntax check over :core + all :app sources: no syntax errors; no unresolved Theme tokens. res XML files parse and style names are unique.
+- I18n (tests/I.kt 12 checks + tests/I2.kt on the real fil.tsv: 606 entries load, no malformed lines or duplicate keys, lookups for plain, "…", symbol-prefixed and "Label: value" strings, user names untouched): ALL PASS.
+- Kotlin syntax check over :core + all :app sources: no syntax errors.
+- Geo.bendSeg (tests/V.kt, 14 more checks for a line and a curve at t=0.2/0.5/0.75: point follows the drag within 0.01 mm, anchors unchanged, zero drag unchanged, finite near t=0): ALL PASS.
+- Kotlin syntax check over :core + all :app sources: no syntax errors (0.14.2 change is UI code: no JVM test, behaviour on a device unverified).
+- AppSettings (tests/Se.kt, 7 checks: defaults, snapping to options, damaged values, extremes, round trip, labels): ALL PASS.
+- Kotlin syntax check over :core + all :app sources: no syntax errors (Settings dialog is UI code; no JVM test).
+Earlier versions (not re-run this batch): PSD round-trip + Pillow structure read; curves LUT; Procreate/.abr parsers on the user's two real Procreate brush sets.
+NOT tested: TrBuilder overrides (compile/runtime on Android), language switching on a device, quality of the Filipino wording, how Day mode actually looks on a device (spacing/contrast of every screen), live switching (build() rebuild), status-bar icon tint, touch handling of the new add-node mode (VecCanvas), BrushLibrary group persistence (needs org.json/Android), the library dialog UI, any Android build or device run.

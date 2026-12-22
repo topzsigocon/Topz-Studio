@@ -25,6 +25,9 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.PathParser
 import androidx.core.view.doOnLayout
+import com.topz.studio.workspace.Theme
+import com.topz.studio.workspace.Lang
+import com.topz.studio.workspace.trBuilder
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStream
@@ -34,7 +37,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 const val GOLD = 0xFFE5B94C.toInt()
-const val PANEL = 0xEE1F2329.toInt()
+val PANEL: Int get() = Theme.FLOAT_BG
 fun Context.dp(n: Int) = (n * resources.displayMetrics.density).roundToInt()
 
 class CreateAny : ActivityResultContract<Pair<String, String>, Uri?>() {
@@ -53,9 +56,9 @@ class IconView(ctx: Context, d: String) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     override fun onDraw(c: Canvas) {
         val s = minOf(width, height) / 24f; c.save(); c.scale(s, s)
-        val ink = if (isSelected) 0xFF0B192C.toInt() else 0xFFEAEFF5.toInt()
-        val accent = if (isSelected) 0x330B192C else 0x66E5B94C
-        val node = if (isSelected) 0xFF0B192C.toInt() else GOLD
+        val ink = if (isSelected) Theme.ON_GOLD else Theme.ICON
+        val accent = if (isSelected) 0x330B192C else Theme.ICON_ACCENT
+        val node = if (isSelected) Theme.ON_GOLD else Theme.METAL
         for (part in parts) when (part.kind) {
             '~' -> { p.style = Paint.Style.FILL; p.color = accent; c.drawPath(part.path, p) }
             '@' -> { p.style = Paint.Style.FILL; p.color = node; c.drawPath(part.path, p) }
@@ -129,17 +132,17 @@ class Dockable(ctx: Context, val title: String, val content: View, closable: Boo
     var collapsed = false; private set
     var expW = ViewGroup.LayoutParams.WRAP_CONTENT; var expH = ViewGroup.LayoutParams.WRAP_CONTENT   // size / position to return to
     var expX = 0f; var expY = 0f; var anchorR = false; var anchorB = false
-    private val bg = GradientDrawable().apply { setColor(PANEL); cornerRadius = ctx.dp(10).toFloat(); setStroke(1, 0x44FFFFFF) }
-    private val titleTv = TextView(ctx).apply { text = "⠿  $title"; setTextColor(GOLD); textSize = 11f; setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
-    private val flyBtn = TextView(ctx).apply { text = "▾"; setTextColor(GOLD); textSize = 15f; setPadding(ctx.dp(10), ctx.dp(1), ctx.dp(8), ctx.dp(1)) }
-    private val grip = TextView(ctx).apply { text = "◢"; setTextColor(GOLD); textSize = 14f; setPadding(ctx.dp(8), ctx.dp(2), ctx.dp(8), ctx.dp(2)) }
-    private val minBtn: TextView? = if (closable) TextView(ctx).apply { text = "—"; setTextColor(Color.WHITE); textSize = 14f; setPadding(ctx.dp(8), 0, ctx.dp(4), 0) } else null
+    private val bg = GradientDrawable().apply { setColor(PANEL); cornerRadius = ctx.dp(10).toFloat(); setStroke(1, Theme.OUTLINE) }
+    private val titleTv = TextView(ctx).apply { text = "⠿  $title"; setTextColor(Theme.METAL); textSize = 11f; setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
+    private val flyBtn = TextView(ctx).apply { text = "▾"; setTextColor(Theme.METAL); textSize = 15f; setPadding(ctx.dp(10), ctx.dp(1), ctx.dp(8), ctx.dp(1)) }
+    private val grip = TextView(ctx).apply { text = "◢"; setTextColor(Theme.METAL); textSize = 14f; setPadding(ctx.dp(8), ctx.dp(2), ctx.dp(8), ctx.dp(2)) }
+    private val minBtn: TextView? = if (closable) TextView(ctx).apply { text = "—"; setTextColor(Theme.WHITE); textSize = 14f; setPadding(ctx.dp(8), 0, ctx.dp(4), 0) } else null
     private var lent = false; private var lentLp: ViewGroup.LayoutParams? = null; private var lentVert = false
     private var lentHidden = false
 
     init {
         orientation = VERTICAL; background = bg
-        val head = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(ctx.dp(10), ctx.dp(3), ctx.dp(6), ctx.dp(3)); setBackgroundColor(0x22FFFFFF) }
+        val head = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(ctx.dp(10), ctx.dp(3), ctx.dp(6), ctx.dp(3)); setBackgroundColor(Theme.OVERLAY) }
         head.addView(titleTv, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(flyBtn); head.addView(grip); minBtn?.let { head.addView(it) }
         addView(head); addView(content)
@@ -196,7 +199,7 @@ class Dockable(ctx: Context, val title: String, val content: View, closable: Boo
         content.layoutParams = if (h > 0) LayoutParams(ww, 0, 1f) else LayoutParams(ww, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
-    fun setPanelAlpha(a: Float) { bg.setColor((((a.coerceIn(0.2f, 1f) * 255).toInt()) shl 24) or 0x1F2329) }
+    fun setPanelAlpha(a: Float) { bg.setColor((((a.coerceIn(0.2f, 1f) * 255).toInt()) shl 24) or (Theme.FLOAT_BG and 0xFFFFFF)) }
 
     /** Temporarily hand the panel's real content to a flyout (adaptive strips become a tall list); give it back with returnContent(). */
     fun lendContent(): View? {
@@ -247,11 +250,13 @@ class MainActivity : AppCompatActivity() {
     private val openSvg = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) loadSvg(uri) }
     private val openFont = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) loadFont(uri) }
 
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun toast(s: String) = Toast.makeText(this, Lang.tr(s), Toast.LENGTH_SHORT).show()
     private fun write(name: String, mime: String, w: (OutputStream) -> Unit) { pendingWrite = w; createDoc.launch(name to mime) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Theme.load(this); Lang.load(this); setTheme(Theme.activityStyle())
         super.onCreate(savedInstanceState)
+        Theme.applyBars(this)
         Fonts.init(filesDir)
         val crashedBefore = java.io.File(filesDir, "crash.txt").exists()
         val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
@@ -263,7 +268,7 @@ class MainActivity : AppCompatActivity() {
         val layerDoc = VectorBridge.doc
         if (layerMode && layerDoc == null) { finish(); return }
         root = FrameLayout(this); cv = VecCanvas(this)
-        root.addView(cv, FrameLayout.LayoutParams(-1, -1)); setContentView(root); restoreSettings(); if (crashedBefore) fullMode = false
+        root.addView(cv, FrameLayout.LayoutParams(-1, -1)); setContentView(root); Lang.view(root); restoreSettings(); if (crashedBefore) fullMode = false
         if (layerMode && layerDoc != null) { cv.loadProject(listOf(layerDoc), 0); toast("Editing a vector layer. Press Back when you are done.") } else restoreDoc()
         cv.onChange = { refreshers.forEach { it() } }
         cv.onText = { o, isNew -> textDialog(o, isNew) }
@@ -310,7 +315,7 @@ class MainActivity : AppCompatActivity() {
     private fun newDrawing() {
         if (layerMode) { toast("Not available while editing a vector layer"); return }
         if (cv.pages.size == 1 && cv.doc.objs.isEmpty()) { cv.newDoc(Doc()); return }
-        AlertDialog.Builder(this, R.style.AppDialog).setTitle("New drawing?").setMessage("The current drawing will be replaced. Save it first if you need it.")
+        trBuilder(this).setTitle("New drawing?").setMessage("The current drawing will be replaced. Save it first if you need it.")
             .setPositiveButton("New") { _, _ -> cv.newDoc(Doc()) }.setNegativeButton("Cancel", null).show()
     }
 
@@ -583,10 +588,10 @@ class MainActivity : AppCompatActivity() {
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(4), dp(6), dp(4), dp(4))
                 layoutParams = GridLayout.LayoutParams().apply { width = dp(70); height = ViewGroup.LayoutParams.WRAP_CONTENT; setMargins(dp(2), dp(2), dp(2), dp(2)) }
-                background = GradientDrawable().apply { setColor(if (on) GOLD else 0x22FFFFFF); cornerRadius = dp(8).toFloat() }
+                background = GradientDrawable().apply { setColor(if (on) GOLD else Theme.OVERLAY); cornerRadius = dp(8).toFloat() }
             }
             cell.addView(IconView(this, t.icon).also { it.isSelected = on }, LinearLayout.LayoutParams(dp(30), dp(30)))
-            cell.addView(TextView(this).apply { text = t.label; textSize = 9f; gravity = Gravity.CENTER; maxLines = 2; setTextColor(if (on) 0xFF0B192C.toInt() else Color.WHITE) }, LinearLayout.LayoutParams(-1, -2))
+            cell.addView(TextView(this).apply { text = t.label; textSize = 9f; gravity = Gravity.CENTER; maxLines = 2; setTextColor(if (on) Theme.ON_GOLD else Theme.WHITE) }, LinearLayout.LayoutParams(-1, -2))
             cell.setOnClickListener { cv.tool = t; dismiss() }
             cell.setOnLongClickListener { dismiss(); toolOptions(t); true }
             g.addView(cell)
@@ -611,7 +616,7 @@ class MainActivity : AppCompatActivity() {
         listOf("RGB", "CMYK", "HSV", "Custom").forEachIndexed { i, n -> tabs.addView(chip(n) { fill(i) }) }
         fill(palMode.coerceIn(0, 3))
         box.addView(tabs); box.addView(ScrollView(this).apply { addView(grid) })
-        box.addView(TextView(this).apply { text = "Tap = fill · long-press = outline"; textSize = 10f; setTextColor(0xAAFFFFFF.toInt()); setPadding(dp(4), dp(4), dp(4), 0) })
+        box.addView(TextView(this).apply { text = "Tap = fill · long-press = outline"; textSize = 10f; setTextColor(Theme.MUTED); setPadding(dp(4), dp(4), dp(4), 0) })
         return box
     }
 
@@ -634,7 +639,7 @@ class MainActivity : AppCompatActivity() {
             else -> { val c = d.lendContent() ?: return; lent = true; FrameLayout(this).apply { addView(c, FrameLayout.LayoutParams(-2, -2)) } }
         }
         val holder = FrameLayout(this).apply {
-            background = GradientDrawable().apply { setColor(0xF51F2329.toInt()); cornerRadius = dp(10).toFloat(); setStroke(1, 0x66E5B94C) }
+            background = GradientDrawable().apply { setColor(Theme.FLOAT_BG); cornerRadius = dp(10).toFloat(); setStroke(1, Theme.FLOAT_STROKE) }
             setPadding(dp(4), dp(4), dp(4), dp(4)); addView(body)
         }
         val dm = resources.displayMetrics
@@ -676,14 +681,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun resetSettings() {
-        cv.bgColor = 0xFF1B1D21.toInt(); cv.gridColor = Color.BLACK; cv.gridAlpha = 15; cv.guideColor = 0xFF00BCD4.toInt(); cv.selColor = GOLD
+        cv.bgColor = Theme.CANVAS_BG; cv.gridColor = Color.BLACK; cv.gridAlpha = 15; cv.guideColor = 0xFF00BCD4.toInt(); cv.selColor = Theme.METAL
         cv.snapRadius = 10f; cv.snapNodes = true; cv.snapCenters = false; cv.snapEdges = false; cv.freehandEps = 2f; cv.undoLimit = 60; cv.handleScale = 1f; cv.showRulers = true; cv.tapGestures = true; cv.pressureStroke = true
         panelAlpha = 0.93f; iconDp = 30; applySettings()
     }
 
     private fun settingsDialog() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
-        fun head(t: String) = col.addView(TextView(this).apply { text = t; setTextColor(GOLD); textSize = 13f; setPadding(0, dp(14), 0, dp(4)) })
+        fun head(t: String) = col.addView(TextView(this).apply { text = t; setTextColor(Theme.METAL); textSize = 13f; setPadding(0, dp(14), 0, dp(4)) })
         fun colorRow(name: String, get: () -> Int, set: (Int) -> Unit) {
             val sw = View(this); setSwatch(sw, get() or (0xFF shl 24))
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -733,16 +738,16 @@ class MainActivity : AppCompatActivity() {
         slider("Undo steps", 10, 200, { cv.undoLimit }, { cv.undoLimit = it }, "")
         lateinit var dlg: AlertDialog
         col.addView(Button(this).apply { text = "Reset to defaults"; setOnClickListener { resetSettings(); dlg.dismiss(); settingsDialog() } })
-        dlg = AlertDialog.Builder(this, R.style.AppDialog).setTitle("Settings").setView(ScrollView(this).apply { addView(col) }).setPositiveButton("Done", null)
+        dlg = trBuilder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(col) }).setPositiveButton("Done", null)
             .setOnDismissListener { saveUi() }.create()
         dlg.show()
     }
 
     // ---------- small UI helpers ----------
     private fun chip(text: String, onClick: () -> Unit) = TextView(this).apply {
-        this.text = text; setTextColor(Color.WHITE); textSize = 12f; gravity = Gravity.CENTER
+        this.text = text; setTextColor(Theme.WHITE); textSize = 12f; gravity = Gravity.CENTER
         setPadding(dp(9), dp(6), dp(9), dp(6)); minWidth = dp(34)
-        background = GradientDrawable().apply { setColor(0x33FFFFFF); cornerRadius = dp(6).toFloat() }
+        background = GradientDrawable().apply { setColor(Theme.OVERLAY2); cornerRadius = dp(6).toFloat() }
         setOnClickListener { onClick() }
         layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
     }
@@ -751,12 +756,12 @@ class MainActivity : AppCompatActivity() {
     }
     private fun setSwatch(v: View, c: Int?) { v.background = GradientDrawable().apply { setColor(c ?: 0x00000000); setStroke(dp(2), if (c == null) 0xFFFF5555.toInt() else Color.WHITE); cornerRadius = dp(5).toFloat() } }
     private fun field(width: Int = 64, hint: String = "") = EditText(this).apply {
-        setTextColor(Color.WHITE); setHintTextColor(0x88FFFFFF.toInt()); textSize = 12f; this.hint = hint; setSingleLine()
+        setTextColor(Theme.WHITE); setHintTextColor(Theme.HINT); textSize = 12f; this.hint = hint; setSingleLine()
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
         imeOptions = EditorInfo.IME_ACTION_DONE; layoutParams = LinearLayout.LayoutParams(dp(width), -2)
     }
     private fun hscroll(row: LinearLayout): View = AdaptiveScroll(this, row)
-    private fun label(t: String) = TextView(this).apply { text = t; setTextColor(0xAAFFFFFF.toInt()); textSize = 11f; setPadding(dp(4), 0, dp(2), 0); gravity = Gravity.CENTER_VERTICAL }
+    private fun label(t: String) = TextView(this).apply { text = t; setTextColor(Theme.MUTED); textSize = 11f; setPadding(dp(4), 0, dp(2), 0); gravity = Gravity.CENTER_VERTICAL }
     private fun obj() = cv.sel.firstOrNull() ?: cv.style
     private fun uf() = cv.doc.uf()
     private fun fmt(v: Float) = String.format(java.util.Locale.US, "%.2f", v)
@@ -769,7 +774,7 @@ class MainActivity : AppCompatActivity() {
     private fun numDialog(title: String, labels: List<String>, defaults: List<Float>, ok: (List<Float>) -> Unit) {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
         val fs = labels.mapIndexed { i, l -> col.addView(TextView(this).apply { text = l }); field(200).also { it.setText(fmt(defaults[i]).trimEnd('0').trimEnd('.')); col.addView(it) } }
-        AlertDialog.Builder(this, R.style.AppDialog).setTitle(title).setView(col).setPositiveButton("OK") { _, _ -> ok(fs.mapIndexed { i, e -> f(e.text, defaults[i]) }) }.setNegativeButton("Cancel", null).show()
+        trBuilder(this).setTitle(title).setView(col).setPositiveButton("OK") { _, _ -> ok(fs.mapIndexed { i, e -> f(e.text, defaults[i]) }) }.setNegativeButton("Cancel", null).show()
     }
 
     // ---------- Toolbox ----------
@@ -779,7 +784,7 @@ class MainActivity : AppCompatActivity() {
         for (t in Tool.values()) {
             val cell = FrameLayout(this).apply {
                 layoutParams = GridLayout.LayoutParams().apply { width = dp(46); height = dp(46); setMargins(dp(2), dp(2), dp(2), dp(2)) }
-                background = GradientDrawable().apply { setColor(0x22FFFFFF); cornerRadius = dp(8).toFloat() }
+                background = GradientDrawable().apply { setColor(Theme.OVERLAY); cornerRadius = dp(8).toFloat() }
                 addView(IconView(context, t.icon), FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER))
                 setOnClickListener { cv.tool = t; toast(when (t) { Tool.MESH -> "Mesh: drag points; select a point, then drag its handles to curve edges; tap a colour to paint"; Tool.LASSO -> "Lasso: tap a region to fill it, or drag a loop (long-press the tool for modes)"; else -> t.label }) }
                 setOnLongClickListener { toolOptions(t); true }
@@ -789,7 +794,7 @@ class MainActivity : AppCompatActivity() {
         refreshers.add {
             for ((t, c) in icons) {
                 val on = cv.tool == t; c.getChildAt(0).isSelected = on
-                (c.background as GradientDrawable).setColor(if (on) GOLD else 0x22FFFFFF); c.getChildAt(0).invalidate()
+                (c.background as GradientDrawable).setColor(if (on) GOLD else Theme.OVERLAY); c.getChildAt(0).invalidate()
             }
         }
         iconSizeApplier = { sz ->
@@ -806,9 +811,10 @@ class MainActivity : AppCompatActivity() {
         when (t) {
             Tool.POLYGON -> numDialog("Polygon", listOf("Sides (3-30)"), listOf(cv.polySides.toFloat())) { cv.polySides = it[0].toInt().coerceIn(3, 30) }
             Tool.STAR -> numDialog("Star", listOf("Points (3-30)"), listOf(cv.starPts.toFloat())) { cv.starPts = it[0].toInt().coerceIn(3, 30) }
-            Tool.BASIC -> AlertDialog.Builder(this, R.style.AppDialog).setTitle("Basic shape").setItems(Geo.BASIC.toTypedArray()) { _, i -> cv.basicIdx = i; cv.tool = Tool.BASIC }.show()
+            Tool.BASIC -> trBuilder(this).setTitle("Basic shape").setItems(Geo.BASIC.toTypedArray()) { _, i -> cv.basicIdx = i; cv.tool = Tool.BASIC }.show()
             Tool.NODE -> menu("Node operations", listOf(
-                "Add node" to { cv.nodeAdd() }, "Delete node" to { cv.nodeDelete() }, "Break at node" to { cv.nodeBreak() }, "Join / close path" to { cv.nodeJoin() },
+                (if (cv.nodeAddMode) "Add node by tapping the line: ON (tap to turn off)" else "Add node by tapping the line: OFF (tap to turn on)") to { cv.nodeAddMode = !cv.nodeAddMode },
+                "Add node at middle of segment" to { cv.nodeAdd() }, "Delete node" to { cv.nodeDelete() }, "Break at node" to { cv.nodeBreak() }, "Join / close path" to { cv.nodeJoin() },
                 "Convert to curve" to { cv.nodeToCurve() }, "Convert to line" to { cv.nodeToLine() }, "Make smooth" to { cv.nodeSmooth() }, "Make cusp" to { cv.nodeCusp() }))
             Tool.LASSO -> menu("Lasso fill", listOf("Anywhere (plain loop)" to { cv.lassoMode = 2 }, "Only inside shapes" to { cv.lassoMode = 0 }, "Only the gaps between shapes" to { cv.lassoMode = 1 }))
             Tool.TRANS -> transMenu()
@@ -827,7 +833,7 @@ class MainActivity : AppCompatActivity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(2), dp(6), dp(2)) }
         val fillSw = swatch { pickColor(obj().fill ?: Color.WHITE) { cv.setFill(it) } }
         val strokeSw = swatch { pickColor(obj().stroke ?: Color.BLACK) { cv.setStroke(it) } }
-        val wTxt = TextView(this).apply { setTextColor(Color.WHITE); textSize = 12f; minWidth = dp(44); gravity = Gravity.CENTER }
+        val wTxt = TextView(this).apply { setTextColor(Theme.WHITE); textSize = 12f; minWidth = dp(44); gravity = Gravity.CENTER }
         val capC = chip("Cap") { val n = (obj().cap + 1) % 3; cv.style.cap = n; cv.editSel { it.cap = n } }
         val joinC = chip("Join") { val n = (obj().join + 1) % 3; cv.style.join = n; cv.editSel { it.join = n } }
         val dashC = chip("Dash") { val n = (obj().dash + 1) % 4; cv.style.dash = n; cv.editSel { it.dash = n } }
@@ -894,7 +900,7 @@ class MainActivity : AppCompatActivity() {
         val wheel = ColorWheelView(this); col.addView(wheel, LinearLayout.LayoutParams(dp(190), dp(190)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(6) })
         val vsb = SeekBar(this).apply { max = 100; progress = 100 }
         col.addView(label("Brightness")); col.addView(vsb)
-        val hexEt = EditText(this).apply { setSingleLine(); setTextColor(Color.WHITE); textSize = 13f; gravity = Gravity.CENTER; imeOptions = EditorInfo.IME_ACTION_DONE; hint = "#RRGGBB" }
+        val hexEt = EditText(this).apply { setSingleLine(); setTextColor(Theme.WHITE); textSize = 13f; gravity = Gravity.CENTER; imeOptions = EditorInfo.IME_ACTION_DONE; hint = "#RRGGBB" }
         col.addView(hexEt)
         val bars = List(4) { SeekBar(this) }; val names = List(4) { label("") }
         bars.forEachIndexed { i, b -> col.addView(names[i]); col.addView(b) }
@@ -934,7 +940,7 @@ class MainActivity : AppCompatActivity() {
         }
         val modeBtn = Button(this).apply { text = "Sliders: RGB"; setOnClickListener { mode = (mode + 1) % 3; text = "Sliders: " + arrayOf("RGB", "CMYK", "HSV")[mode]; show() } }
         col.addView(modeBtn); show()
-        AlertDialog.Builder(this, R.style.AppDialog).setTitle("Colour").setView(ScrollView(this).apply { addView(col) })
+        trBuilder(this).setTitle("Colour").setView(ScrollView(this).apply { addView(col) })
             .setPositiveButton("OK") { _, _ -> cb(cur) }.setNeutralButton("＋ My colours") { _, _ -> saveCustomColour(cur); cb(cur) }.setNegativeButton("Cancel", null).show()
     }
 
@@ -973,7 +979,7 @@ class MainActivity : AppCompatActivity() {
                 r.addView(chip(if (l.visible) "👁" else "—") { l.visible = !l.visible; cv.changed() })
                 r.addView(chip(if (l.locked) "🔒" else "🔓") { l.locked = !l.locked; cv.changed() })
                 r.addView(chip("α${(l.opacity * 100).toInt()}") { numDialog("Layer opacity %", listOf("0-100"), listOf(l.opacity * 100)) { v -> l.opacity = (v[0] / 100f).coerceIn(0f, 1f); cv.changed() } })
-                r.addView(TextView(this).apply { text = (if (li == cv.activeLayer) "● " else "○ ") + l.name; setTextColor(if (li == cv.activeLayer) GOLD else Color.WHITE); textSize = 12f; setPadding(dp(6), dp(6), dp(6), dp(6)); setOnClickListener { cv.activeLayer = li; cv.changed() } })
+                r.addView(TextView(this).apply { text = (if (li == cv.activeLayer) "● " else "○ ") + l.name; setTextColor(if (li == cv.activeLayer) Theme.METAL else Theme.WHITE); textSize = 12f; setPadding(dp(6), dp(6), dp(6), dp(6)); setOnClickListener { cv.activeLayer = li; cv.changed() } })
                 col.addView(r)
                 for (i in cv.doc.objs.indices.reversed()) {
                     val o = cv.doc.objs[i]; if (o.layer != li) continue
@@ -982,7 +988,7 @@ class MainActivity : AppCompatActivity() {
                     or.addView(chip(if (o.locked) "🔒" else "🔓") { o.locked = !o.locked; cv.changed() })
                     or.addView(TextView(this).apply {
                         text = "${o.kind.name.lowercase()} #${i + 1}${if (o.group != 0) " ▣${o.group}" else ""}${if (o.holes.isNotEmpty()) " ◌" else ""}${if (o.kind == Kind.TEXT) " “" + o.text.take(10) + "”" else ""}"
-                        setTextColor(if (o in cv.sel) GOLD else Color.WHITE); textSize = 12f; setPadding(dp(6), dp(5), dp(6), dp(5))
+                        setTextColor(if (o in cv.sel) Theme.METAL else Theme.WHITE); textSize = 12f; setPadding(dp(6), dp(5), dp(6), dp(5))
                         setOnClickListener { if (!l.locked) cv.selectOne(o) }
                     })
                     col.addView(or)
@@ -995,11 +1001,11 @@ class MainActivity : AppCompatActivity() {
     // ---------- Status bar with snapping toggles ----------
     private fun statusBar(): View {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(2), dp(6), dp(2)) }
-        statusTv = TextView(this).apply { setTextColor(Color.WHITE); textSize = 11f; minWidth = dp(120) }
+        statusTv = TextView(this).apply { setTextColor(Theme.WHITE); textSize = 11f; minWidth = dp(120) }
         fun toggle(name: String, get: () -> Boolean, set: (Boolean) -> Unit) {
             lateinit var c: TextView
             c = chip(name) { set(!get()); cv.invalidate(); refreshers.forEach { it() } }
-            refreshers.add { c.setTextColor(if (get()) GOLD else Color.WHITE) }; row.addView(c)
+            refreshers.add { c.setTextColor(if (get()) Theme.METAL else Theme.WHITE) }; row.addView(c)
         }
         row.addView(statusTv)
         toggle("Grid⌗", { cv.showGrid }, { cv.showGrid = it }); toggle("⊞Snap", { cv.snapGrid }, { cv.snapGrid = it })
@@ -1025,7 +1031,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun panelMenu() {
         val names = panels.keys.filter { it != "Quick" }.toTypedArray(); val checked = BooleanArray(names.size) { !panels[names[it]]!!.collapsed }
-        AlertDialog.Builder(this, R.style.AppDialog).setTitle("Show / collapse panels").setMultiChoiceItems(names, checked) { _, i, on -> panels[names[i]]!!.let { if (on) expand(it) else collapse(it) } }
+        trBuilder(this).setTitle("Show / collapse panels").setMultiChoiceItems(names, checked) { _, i, on -> panels[names[i]]!!.let { if (on) expand(it) else collapse(it) } }
             .setNeutralButton("Tidy titles") { _, _ -> tidyCollapsed() }.setPositiveButton("Done", null).setOnDismissListener { root.postDelayed({ resolveAll(); reflow() }, 150) }.show()
     }
 
@@ -1108,7 +1114,7 @@ class MainActivity : AppCompatActivity() {
         val fontSp = Spinner(this).apply { adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, fontNames); setSelection(max(0, fontNames.indexOf(o.font.ifEmpty { "sans" }))) }
         col.addView(label("Font")); col.addView(fontSp)
         val rotF = field(200).also { it.setText(fmt(o.tRot)); col.addView(label("Rotation (°)")); col.addView(it) }
-        AlertDialog.Builder(this, R.style.AppDialog).setTitle(if (isNew) "New text" else "Edit text").setView(ScrollView(this).apply { addView(col) })
+        trBuilder(this).setTitle(if (isNew) "New text" else "Edit text").setView(ScrollView(this).apply { addView(col) })
             .setPositiveButton("OK") { _, _ ->
                 if (!isNew) cv.checkpoint()
                 o.text = et.text.toString(); o.size = f(sz.text, 12f).coerceAtLeast(1f) * 25.4f / 72f; o.spacing = f(kern.text, 0f); o.leading = f(lead.text, 1.2f)
@@ -1135,8 +1141,8 @@ class MainActivity : AppCompatActivity() {
         val f = java.io.File(filesDir, "crash.txt"); if (!f.exists()) return
         try {
             val txt = f.readText()
-            val tv = TextView(this).apply { text = txt.take(6000); textSize = 10f; setTextIsSelectable(true); setTextColor(Color.WHITE); setPadding(dp(16), dp(8), dp(16), dp(8)) }
-            AlertDialog.Builder(this, R.style.AppDialog).setTitle("The app had a problem last time")
+            val tv = TextView(this).apply { text = txt.take(6000); textSize = 10f; setTextIsSelectable(true); setTextColor(Theme.WHITE); setPadding(dp(16), dp(8), dp(16), dp(8)) }
+            trBuilder(this).setTitle("The app had a problem last time")
                 .setView(ScrollView(this).apply { addView(tv) })
                 .setPositiveButton("Copy") { _, _ ->
                     (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Topz Studio crash report", txt))
@@ -1162,7 +1168,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun lentView(name: String): View {
         val d = panels[name]; val c = d?.lendContent()
-        return if (c != null) FrameLayout(this).apply { addView(c, FrameLayout.LayoutParams(-2, -2)) } else TextView(this).apply { text = "Already open"; setTextColor(Color.WHITE); setPadding(dp(14), dp(10), dp(14), dp(10)) }
+        return if (c != null) FrameLayout(this).apply { addView(c, FrameLayout.LayoutParams(-2, -2)) } else TextView(this).apply { text = "Already open"; setTextColor(Theme.WHITE); setPadding(dp(14), dp(10), dp(14), dp(10)) }
     }
 
     private fun setCap(n: Int) { cv.style.cap = n; cv.editSel { it.cap = n } }
@@ -1171,7 +1177,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun widthView(): View {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)) }
-        val tv = TextView(this).apply { setTextColor(Color.WHITE); text = "Outline width: ${fmt(obj().strokeW)} mm" }
+        val tv = TextView(this).apply { setTextColor(Theme.WHITE); text = "Outline width: ${fmt(obj().strokeW)} mm" }
         val sb = SeekBar(this).apply {
             max = 200; progress = (obj().strokeW / 0.05f).toInt().coerceIn(0, 200)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -1248,7 +1254,7 @@ class MainActivity : AppCompatActivity() {
         })
         val seg = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val fillC = chip("Fill") {}; val lineC = chip("Outline") {}
-        fun mark() { fillC.setTextColor(if (!toOutline) GOLD else Color.WHITE); lineC.setTextColor(if (toOutline) GOLD else Color.WHITE) }
+        fun mark() { fillC.setTextColor(if (!toOutline) Theme.METAL else Theme.WHITE); lineC.setTextColor(if (toOutline) Theme.METAL else Theme.WHITE) }
         fun retarget() { wheel.setColor(target()); vsb.progress = (wheel.value * 100).toInt(); mark() }
         fillC.setOnClickListener { toOutline = false; retarget() }; lineC.setOnClickListener { toOutline = true; retarget() }
         mark(); seg.addView(fillC); seg.addView(lineC)
@@ -1310,8 +1316,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun fab(glyph: String, onClick: () -> Unit): TextView = TextView(this).apply {
-        text = glyph; setTextColor(Color.WHITE); textSize = 17f; gravity = Gravity.CENTER
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xD91F2329.toInt()); setStroke(dp(1), 0x99E5B94C.toInt()) }
+        text = glyph; setTextColor(Theme.WHITE); textSize = 17f; gravity = Gravity.CENTER
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Theme.FLOAT_BG); setStroke(dp(1), Theme.FLOAT_STROKE) }
         setOnClickListener { onClick() }
     }
 
@@ -1322,7 +1328,7 @@ class MainActivity : AppCompatActivity() {
     private fun hotButton(t: Tool): View {
         val on = cv.tool == t; val sz = dp(40)
         return FrameLayout(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (on) GOLD else 0xD91F2329.toInt()); setStroke(dp(1), 0x99E5B94C.toInt()) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (on) GOLD else Theme.FLOAT_BG); setStroke(dp(1), Theme.FLOAT_STROKE) }
             addView(IconView(context, t.icon).also { it.isSelected = on }, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             layoutParams = LinearLayout.LayoutParams(sz, sz).apply { setMargins(dp(2), 0, dp(2), 0) }
             setOnClickListener { cv.tool = t }
@@ -1356,15 +1362,15 @@ class MainActivity : AppCompatActivity() {
         }
         addFull(cc, Gravity.BOTTOM or a, dp(54), dp(54), m, m, m, m)
         // status
-        val st = TextView(this).apply { setTextColor(0xAAFFFFFF.toInt()); textSize = 10f }; fullStatus = st
+        val st = TextView(this).apply { setTextColor(Theme.MUTED); textSize = 10f }; fullStatus = st
         addFull(st, Gravity.TOP or Gravity.CENTER_HORIZONTAL, wrap, wrap, 0, m + dp(4), 0, 0)
         // contextual bar (only while something is selected)
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4)); visibility = View.GONE
-            background = GradientDrawable().apply { setColor(0xE61F2329.toInt()); cornerRadius = dp(24).toFloat(); setStroke(dp(1), 0x99E5B94C.toInt()) }
+            background = GradientDrawable().apply { setColor(Theme.FLOAT_BG); cornerRadius = dp(24).toFloat(); setStroke(dp(1), Theme.FLOAT_STROKE) }
         }
         val f = swatch { openColourPopup(false) }; val l = swatch { openColourPopup(true) }; ctxFill = f; ctxLine = l
-        val w = TextView(this).apply { setTextColor(Color.WHITE); textSize = 12f; minWidth = dp(46); gravity = Gravity.CENTER }; ctxW = w
+        val w = TextView(this).apply { setTextColor(Theme.WHITE); textSize = 12f; minWidth = dp(46); gravity = Gravity.CENTER }; ctxW = w
         bar.addView(f); bar.addView(l)
         bar.addView(chip("−") { cv.setStrokeW(max(0f, obj().strokeW - 0.1f)) }); bar.addView(w); bar.addView(chip("+") { cv.setStrokeW(obj().strokeW + 0.1f) })
         bar.addView(chip("⧉") { cv.duplicate() }); bar.addView(chip("🗑") { cv.deleteSel() }); bar.addView(chip("⋯") { treeOpen("Properties", propNodes()) })
@@ -1404,7 +1410,7 @@ class MainActivity : AppCompatActivity() {
         items.add("⧉ Duplicate this page" to { cv.duplicatePage() })
         items.add("🗑 Delete this page" to {
             if (cv.pages.size <= 1) toast("A document needs at least one page")
-            else AlertDialog.Builder(this, R.style.AppDialog).setTitle("Delete page ${cv.pageIdx + 1}?").setMessage("This cannot be undone.")
+            else trBuilder(this).setTitle("Delete page ${cv.pageIdx + 1}?").setMessage("This cannot be undone.")
                 .setPositiveButton("Delete") { _, _ -> cv.deletePage() }.setNegativeButton("Cancel", null).show()
         })
         items.add("◀ Move this page earlier" to { cv.movePage(-1) })
@@ -1460,7 +1466,7 @@ class MainActivity : AppCompatActivity() {
         cb("Invert", invert) { invert = it }
         cb("Hide the original image in the preview", hideImg) { hideImg = it }
         val sv = ScrollView(this).apply { addView(col) }
-        val dlg = AlertDialog.Builder(this, R.style.AppDialog).setTitle("Trace bitmap - live preview")
+        val dlg = trBuilder(this).setTitle("Trace bitmap - live preview")
             .setView(FrameLayout(this).apply { addView(sv, FrameLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.36f).toInt())) })
             .setPositiveButton("Trace") { _, _ ->
                 handler.removeCallbacks(update); gen++; cv.clearTracePreview()
@@ -1488,7 +1494,7 @@ class MainActivity : AppCompatActivity() {
     private fun saveSymbolDialog() {
         val d = cv.docOfSelection() ?: run { toast("Select something first"); return }
         val et = EditText(this).apply { hint = "Symbol name"; setSingleLine() }
-        AlertDialog.Builder(this, R.style.AppDialog).setTitle("Save symbol")
+        trBuilder(this).setTitle("Save symbol")
             .setView(FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(et) })
             .setPositiveButton("Save") { _, _ ->
                 val n = et.text.toString().trim().replace(Regex("[^A-Za-z0-9 _-]"), "_").ifEmpty { "Symbol" }
@@ -1551,7 +1557,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun saveStyleDialog() {
         val et = EditText(this).apply { hint = "Style name"; setSingleLine() }
-        AlertDialog.Builder(this, R.style.AppDialog).setTitle("Save style (from the selection, or the current default)")
+        trBuilder(this).setTitle("Save style (from the selection, or the current default)")
             .setView(FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(et) })
             .setPositiveButton("Save") { _, _ -> val l = styleList(); l.add(styleToJson(obj(), et.text.toString().trim().ifEmpty { "Style" })); saveStyleList(l) }
             .setNegativeButton("Cancel", null).show()

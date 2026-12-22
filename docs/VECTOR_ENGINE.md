@@ -32,7 +32,7 @@ multi-page documents · SVG export · PDF export · PNG export · SVG import · 
 2. **SVG import** — gradients are flattened to the first stop colour; no `<use>`, clipPath, CSS classes, text.
 3. **Non-destructive transforms** — transforms are baked into node coordinates; there is no per-object matrix.
 4. **Typography** — only size, bold/italic, alignment, letter spacing and line spacing; no kerning pairs or per-character styling.
-5. **Boolean precision** — outputs are flattened polylines, and holes of compound shapes are not node-editable.
+5. **Boolean precision** — outputs are flattened polylines, (holes of compound shapes are node-editable since 0.14.2).
 6. **Undo** — snapshot of every object per step (limit 60); needs command/diff history to meet the memory requirement.
 7. **Serialization** — JSON with Base64 bitmaps (`.vdt`); must become the `.topz` container (binary, per-layer chunks) shared with the painting engine.
 8. **Colour** — CMYK exists only as a colour-picker input that converts to RGB; documents are RGB-only (no CMYK / grayscale modes). DPI is chosen at export time, not stored in the document.

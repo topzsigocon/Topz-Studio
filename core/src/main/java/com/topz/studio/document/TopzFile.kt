@@ -43,7 +43,7 @@ object TopzFile {
         doc.layers.forEachIndexed { i, l ->
             val o = JSONObject().put("name", l.name).put("visible", l.visible).put("locked", l.locked)
                 .put("alphaLock", l.alphaLock).put("opacity", l.opacity.toDouble())
-                .put("blend", Blends.nameOf(l.blend)).put("file", "layers/$i.png").put("clip", l.clip)
+                .put("blend", Blends.nameOf(l.blend)).put("file", "layers/$i.png").put("clip", l.clip).put("reference", l.reference)
             if (l.vec != null) o.put("vector", "vector/$i.json")
             if (l.mask != null) o.put("mask", "masks/$i.png")
             layers.put(o)
@@ -76,7 +76,7 @@ object TopzFile {
 
     private class Spec(
         val name: String, val visible: Boolean, val locked: Boolean, val alphaLock: Boolean,
-        val opacity: Float, val blend: String, val file: String, val vector: String = "", val clip: Boolean = false, val mask: String = ""
+        val opacity: Float, val blend: String, val file: String, val vector: String = "", val clip: Boolean = false, val mask: String = "", val reference: Boolean = false
     )
 
     private fun readLimited(z: InputStream, limit: Long): ByteArray {
@@ -122,7 +122,7 @@ object TopzFile {
                         Spec(
                             o.optString("name", "Layer ${i + 1}"), o.optBoolean("visible", true), o.optBoolean("locked", false),
                             o.optBoolean("alphaLock", false), o.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f),
-                            o.optString("blend", "Normal"), o.optString("file"), o.optString("vector", ""), o.optBoolean("clip", false), o.optString("mask", "")
+                            o.optString("blend", "Normal"), o.optString("file"), o.optString("vector", ""), o.optBoolean("clip", false), o.optString("mask", ""), o.optBoolean("reference", false)
                         )
                     }
                 } else if (LAYER_NAME.matches(name)) {
@@ -159,6 +159,7 @@ object TopzFile {
                 val bmp = decoded.remove(s.file) ?: throw TopzFormatException("Layer image missing: ${s.file}")
                 val l = PaintLayer(w, h, s.name, bmp)
                 l.visible = s.visible; l.locked = s.locked; l.alphaLock = s.alphaLock; l.clip = s.clip; l.opacity = s.opacity
+                l.reference = s.reference && doc.layers.none { it.reference }   // only one reference layer
                 l.blend = Blends.all.firstOrNull { it.first == s.blend }?.second ?: Blends.all[0].second
                 if (s.mask.isNotEmpty()) l.mask = masks.remove(s.mask)
                 if (s.vector.isNotEmpty()) {

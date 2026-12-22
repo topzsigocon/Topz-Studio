@@ -1,5 +1,6 @@
 package com.topz.studio.vector
 
+import com.topz.studio.workspace.Theme
 import android.content.Context
 import android.graphics.*
 import android.view.GestureDetector
@@ -46,7 +47,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
     companion object {
         const val M_NONE = 0; const val M_PAN = 1; const val M_MOVE = 2; const val M_SCALE = 3; const val M_ROT = 4
         const val M_MARQ = 5; const val M_NODE = 6; const val M_HIN = 7; const val M_HOUT = 8; const val M_SHAPE = 9
-        const val M_SHAPE3 = 10; const val M_PEN = 11; const val M_FH = 12; const val M_ENV = 13; const val M_MESHV = 14; const val M_MESHH = 15; const val M_GUIDE = 16; const val M_LASSO = 17
+        const val M_SHAPE3 = 10; const val M_PEN = 11; const val M_FH = 12; const val M_ENV = 13; const val M_MESHV = 14; const val M_MESHH = 15; const val M_GUIDE = 16; const val M_LASSO = 17; const val M_BEND = 18
         var clip: List<VObj> = emptyList(); var pasteCount = 0
     }
 
@@ -59,12 +60,18 @@ class VecCanvas(ctx: Context) : View(ctx) {
         set(v) { finishPen(); p3 = 0; field = v; meshV = -1; if (v == Tool.ENVELOPE) envInit() else envQ = null; if (v != Tool.NODE) selNode = -1; invalidate(); status(); onChange() }
     val sel = mutableListOf<VObj>()
     var selNode = -1
+        set(v) { field = v; if (v < 0) selContour = -1 }
+    /** Node tool: -1 = the outline of the path, k >= 0 = hole / extra contour k of a compound path. */
+    private var selContour = -1
+    /** Node tool: a tap on the selected path's line inserts a node exactly there. */
+    var nodeAddMode = false
+        set(v) { field = v; status(if (v) "Add node: tap the line" else ""); invalidate() }
     var activeLayer = 0
     var snapGrid = true; var snapGuides = true; var snapObjs = false; var showGrid = true
     var lockRatio = true
     // customisable settings (see the Settings dialog)
-    var bgColor = 0xFF1B1D21.toInt(); var gridColor = Color.BLACK; var gridAlpha = 15
-    var guideColor = 0xFF00BCD4.toInt(); var selColor = 0xFFE5B94C.toInt()
+    var bgColor = Theme.CANVAS_BG; var gridColor = Color.BLACK; var gridAlpha = 15
+    var guideColor = 0xFF00BCD4.toInt(); var selColor = Theme.METAL
     var snapRadius = 10f; var snapNodes = true; var snapCenters = false; var snapEdges = false
     var freehandEps = 2f; var undoLimit = 60
     var handleScale = 1f   // size of touch handles / hit areas
@@ -239,6 +246,14 @@ class VecCanvas(ctx: Context) : View(ctx) {
     fun selBounds(): RectF? { if (sel.isEmpty()) return null; val r = RectF(sel[0].bounds()); for (i in 1 until sel.size) r.union(sel[i].bounds()); return r }
     private fun nodeObj() = sel.firstOrNull { it.kind == Kind.PATH }
 
+    /** The contour the node tool is working on, as a path facade sharing the node list (edits reach the real contour). */
+    private fun contourOf(o: VObj): VObj {
+        val h = o.holes.getOrNull(selContour) ?: return o
+        return VObj(Kind.PATH).also { it.nodes = h.nodes; it.closed = h.closed }
+    }
+    private fun allContours(o: VObj): List<Triple<Int, MutableList<Node>, Boolean>> =
+        listOf(Triple(-1, o.nodes, o.closed)) + o.holes.mapIndexed { i, h -> Triple(i, h.nodes, h.closed) }
+
     // ---------- drawing ----------
     override fun onDraw(c: Canvas) {
         c.drawColor(bgColor)
@@ -266,9 +281,9 @@ class VecCanvas(ctx: Context) : View(ctx) {
         drawRulers(c)
     }
 
-    private val rulerBg = Paint().apply { color = 0xF2262A30.toInt() }
-    private val rulerCorner = Paint().apply { color = 0xFF1A1D21.toInt() }
-    private val rulerInk = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFB8C0CC.toInt(); strokeWidth = 1f; textSize = 9f * resources.displayMetrics.density }
+    private val rulerBg = Paint().apply { color = Theme.RULER_BG }
+    private val rulerCorner = Paint().apply { color = Theme.RULER_CORNER }
+    private val rulerInk = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.RULER_INK; strokeWidth = 1f; textSize = 9f * resources.displayMetrics.density }
     private val guidePrev = Paint().apply { color = 0xFFFFC107.toInt(); strokeWidth = 2f }
 
     private fun niceStep(minUnits: Float): Float {
@@ -335,9 +350,9 @@ class VecCanvas(ctx: Context) : View(ctx) {
             }
         }
         if (tool == Tool.NODE) nodeObj()?.let { o ->
-            for ((i, n) in o.nodes.withIndex()) {
+            for ((ci, nodes, _) in allContours(o)) for ((i, n) in nodes.withIndex()) {
                 val x = scrX(n.x); val y = scrY(n.y)
-                if (i == selNode) {
+                if (i == selNode && ci == selContour) {
                     if (!n.inLine()) { c.drawLine(x, y, scrX(n.ix), scrY(n.iy), selP); c.drawCircle(scrX(n.ix), scrY(n.iy), 8f * handleScale, hGold) }
                     if (!n.outLine()) { c.drawLine(x, y, scrX(n.ox), scrY(n.oy), selP); c.drawCircle(scrX(n.ox), scrY(n.oy), 8f * handleScale, hGold) }
                     c.drawRect(x - 9 * handleScale, y - 9 * handleScale, x + 9 * handleScale, y + 9 * handleScale, hGold)
@@ -470,6 +485,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
                 transformSel(Matrix().apply { setRotate(Math.toDegrees((a1 - a0).toDouble()).toFloat(), rotCx, rotCy) })
             }
             M_NODE, M_HIN, M_HOUT -> nodeDrag(rx, ry, p)
+            M_BEND -> bendDrag(rx, ry)
             M_PEN -> penDrag(p)
             M_ENV -> if (moved) { ensureCk(); envDrag(p) }
             M_MESHV -> if (moved) { ensureCk(); meshDrag(rx, ry) }
@@ -566,19 +582,69 @@ class VecCanvas(ctx: Context) : View(ctx) {
         val o = nodeObj()
         if (o != null) {
             val tol = 24f * handleScale
-            if (selNode in o.nodes.indices) {
-                val n = o.nodes[selNode]
+            val cur = contourOf(o)
+            if (selNode in cur.nodes.indices) {
+                val n = cur.nodes[selNode]
                 if (!n.inLine() && hypot(scrX(n.ix) - x, scrY(n.iy) - y) < tol) { mode = M_HIN; return }
                 if (!n.outLine() && hypot(scrX(n.ox) - x, scrY(n.oy) - y) < tol) { mode = M_HOUT; return }
             }
-            for ((i, n) in o.nodes.withIndex()) if (hypot(scrX(n.x) - x, scrY(n.y) - y) < tol) { selNode = i; mode = M_NODE; changed(); return }
+            for ((ci, nodes, _) in allContours(o)) for ((i, n) in nodes.withIndex()) if (hypot(scrX(n.x) - x, scrY(n.y) - y) < tol) { selContour = ci; selNode = i; mode = M_NODE; changed(); return }
+            if (nodeAddMode && insertNodeAt(o, ox0, oy0)) return
+            if (!nodeAddMode && startBend(o, ox0, oy0)) return
         }
         val h = topHit(ox0, oy0)
         if (h != null && h.kind == Kind.PATH) { sel.clear(); sel.add(h); selNode = -1; changed() }
     }
 
+    // ---- drag a segment to bend it ----
+    private var bendIdx = -1; private var bendT = 0.5f
+    private var bendA0: Node? = null; private var bendB0: Node? = null
+
+    /** Closest segment over all contours of [o] within reach: returns (contour, segment index, t). */
+    private fun nearestSeg(o: VObj, px: Float, py: Float, reach: Float): Triple<Int, Int, Float>? {
+        var bc = -2; var bi = -1; var bt = 0f; var bd = Float.MAX_VALUE
+        for ((ci, nodes, closed) in allContours(o)) {
+            val n = nodes.size; if (n < 2) continue
+            val segs = if (closed) n else n - 1
+            for (i in 0 until segs) { val r = Geo.nearestOnSeg(nodes[i], nodes[(i + 1) % n], px, py); if (r[1] < bd) { bd = r[1]; bc = ci; bi = i; bt = r[0] } }
+        }
+        return if (bi < 0 || bd * scale > reach * handleScale) null else Triple(bc, bi, bt)
+    }
+
+    /** Touch on a line of the selected path (not on a node): dragging it bends that segment. */
+    private fun startBend(o: VObj, px: Float, py: Float): Boolean {
+        val (ci, i, t) = nearestSeg(o, px, py, 20f) ?: return false
+        selContour = ci
+        val nodes = contourOf(o).nodes; val n = nodes.size
+        bendIdx = i; bendT = t
+        bendA0 = nodes[i].copy(); bendB0 = nodes[(i + 1) % n].copy()
+        mode = M_BEND; return true
+    }
+
+    private fun bendDrag(rx: Float, ry: Float) {
+        val o = nodeObj()?.let { contourOf(it) } ?: return; val a0 = bendA0 ?: return; val b0 = bendB0 ?: return
+        if (!moved || bendIdx !in o.nodes.indices) return
+        ensureCk()
+        val n = o.nodes.size; val a = o.nodes[bendIdx]; val b = o.nodes[(bendIdx + 1) % n]
+        Geo.bendSeg(a0, b0, bendT, rx - ox0, ry - oy0, a, b)
+        if (a.smooth && !a.inLine()) mirror(a, true)
+        if (b.smooth && !b.outLine()) mirror(b, false)
+    }
+
+    /** Insert a node on the segment (of any contour) closest to the document point, if it is within reach. */
+    private fun insertNodeAt(o: VObj, px: Float, py: Float): Boolean {
+        val (ci, bi, t0) = nearestSeg(o, px, py, 22f) ?: return false
+        selContour = ci
+        val nodes = contourOf(o).nodes; val n = nodes.size
+        val bt = t0.coerceIn(0.02f, 0.98f)
+        checkpoint(); gCk = true
+        val nn = Geo.splitSeg(nodes[bi], nodes[(bi + 1) % n], bt)
+        nodes.add(bi + 1, nn); selNode = bi + 1; mode = M_NODE
+        changed(); return true
+    }
+
     private fun nodeDrag(rx: Float, ry: Float, p: PointF) {
-        val o = nodeObj() ?: return; if (selNode !in o.nodes.indices || !moved) return
+        val o = nodeObj()?.let { contourOf(it) } ?: return; if (selNode !in o.nodes.indices || !moved) return
         ensureCk(); val n = o.nodes[selNode]
         when (mode) {
             M_NODE -> n.move(p.x - n.x, p.y - n.y)
@@ -596,7 +662,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
     }
 
     private inline fun nodeOp(minNodes: Int = 2, block: (VObj, Int) -> Unit) {
-        val o = nodeObj() ?: return
+        val o = nodeObj()?.let { contourOf(it) } ?: return
         if (o.nodes.size < minNodes) return
         checkpoint(); block(o, selNode); changed()
     }
@@ -606,7 +672,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
         val a = o.nodes[i]; val b = o.nodes[(i + 1) % n]
         o.nodes.add(i + 1, Geo.splitSeg(a, b, 0.5f)); selNode = i + 1
     }
-    fun nodeDelete() = nodeOp(if ((nodeObj()?.closed) == true) 4 else 3) { o, s -> if (s in o.nodes.indices) { o.nodes.removeAt(s); selNode = -1 } }
+    fun nodeDelete() = nodeOp(if ((nodeObj()?.let { contourOf(it) }?.closed) == true) 4 else 3) { o, s -> if (s in o.nodes.indices) { o.nodes.removeAt(s); selNode = -1 } }
     fun nodeSmooth() = nodeOp { o, s ->
         if (s !in o.nodes.indices) return@nodeOp
         val n = o.nodes[s]; val cnt = o.nodes.size
@@ -626,6 +692,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
     }
     fun nodeBreak() {
         val o = nodeObj() ?: return; val s = selNode; if (s !in o.nodes.indices) return
+        if (selContour >= 0) { status("Break works on the outline only"); return }
         checkpoint()
         if (o.closed) {
             val rot = o.nodes.subList(s, o.nodes.size) + o.nodes.subList(0, s)
@@ -637,7 +704,10 @@ class VecCanvas(ctx: Context) : View(ctx) {
         }
         selNode = -1; changed()
     }
-    fun nodeJoin() { val o = nodeObj() ?: return; if (o.closed || o.nodes.size < 3) return; checkpoint(); o.closed = true; if (o.fill == null) o.fill = style.fill; changed() }
+    fun nodeJoin() {
+        val o = nodeObj() ?: return
+        o.holes.getOrNull(selContour)?.let { h -> if (!h.closed && h.nodes.size >= 3) { checkpoint(); h.closed = true; changed() }; return }
+        if (o.closed || o.nodes.size < 3) return; checkpoint(); o.closed = true; if (o.fill == null) o.fill = style.fill; changed() }
 
     // ---------- Pen / Bezier / Polyline / B-spline ----------
     private fun penDown(p: PointF) {

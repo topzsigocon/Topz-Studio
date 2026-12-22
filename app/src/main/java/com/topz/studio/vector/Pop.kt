@@ -11,6 +11,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import kotlin.math.*
+import com.topz.studio.workspace.Theme
+import com.topz.studio.workspace.Lang
 
 /** One entry of a themed popup menu: an action, a submenu (children) or an inline custom view (sliders, colour wheel, lists ...). */
 class MNode(
@@ -58,7 +60,7 @@ class TreePopup(private val ctx: Context, private val host: View) {
         body.removeAllViews()
         val p = PopupWindow(ctx)
         p.contentView = FrameLayout(ctx).apply {
-            background = GradientDrawable().apply { setColor(0xF51F2329.toInt()); cornerRadius = dp(16).toFloat(); setStroke(dp(1), 0x88E5B94C.toInt()) }
+            background = GradientDrawable().apply { setColor(Theme.FLOAT_BG); cornerRadius = dp(16).toFloat(); setStroke(dp(1), Theme.FLOAT_STROKE) }
             setPadding(dp(6), dp(6), dp(6), dp(6)); (body.parent as? ViewGroup)?.removeView(body); addView(body)
         }
         p.isFocusable = true; p.isOutsideTouchable = true; p.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -80,9 +82,9 @@ class TreePopup(private val ctx: Context, private val host: View) {
         val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(2), dp(6), dp(6)) }
         if (stack.size > 1) head.addView(TextView(ctx).apply { text = "⟵"; setTextColor(GOLD); textSize = 20f; setPadding(dp(6), dp(2), dp(14), dp(2)); setOnClickListener { back() } })
         head.addView(TextView(ctx).apply {
-            text = stack.takeLast(3).joinToString("  ›  ") { it.title }; setTextColor(GOLD); textSize = 12f; setSingleLine(); ellipsize = TextUtils.TruncateAt.START
+            text = stack.takeLast(3).joinToString("  ›  ") { Lang.tr(it.title) }; setTextColor(GOLD); textSize = 12f; setSingleLine(); ellipsize = TextUtils.TruncateAt.START
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(TextView(ctx).apply { text = "✕"; setTextColor(Color.WHITE); textSize = 16f; setPadding(dp(14), dp(2), dp(6), dp(2)); setOnClickListener { dismiss() } })
+        head.addView(TextView(ctx).apply { text = "✕"; setTextColor(Theme.WHITE); textSize = 16f; setPadding(dp(14), dp(2), dp(6), dp(2)); setOnClickListener { dismiss() } })
         body.addView(head)
         body.addView(top.view?.let { v -> (v.parent as? ViewGroup)?.removeView(v); ScrollView(ctx).apply { addView(v) } } ?: listView(top.nodes ?: emptyList()))
         resize()
@@ -101,7 +103,7 @@ class TreePopup(private val ctx: Context, private val host: View) {
         }
         if (n.icon != null) r.addView(IconView(ctx, n.icon), LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(12) })
         else if (n.glyph != null) r.addView(TextView(ctx).apply { text = n.glyph; setTextColor(GOLD); textSize = 16f; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(26), ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(12) })
-        r.addView(TextView(ctx).apply { text = n.title; setTextColor(Color.WHITE); textSize = 15f }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        r.addView(TextView(ctx).apply { text = Lang.tr(n.title); setTextColor(Theme.WHITE); textSize = 15f }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val more = n.more
         if (more != null) r.addView(TextView(ctx).apply {
             text = "⋯"; setTextColor(GOLD); textSize = 20f; setPadding(dp(12), 0, dp(12), 0)

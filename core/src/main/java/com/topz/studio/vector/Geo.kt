@@ -113,6 +113,34 @@ object Geo {
             u * u * u * a.y + 3 * u * u * t * a.oy + 3 * u * t * t * b.iy + t * t * t * b.y)
     }
 
+    /**
+     * Closest point of the segment a->b (line or cubic) to (px,py). Returns [t, distance]; t is the curve parameter,
+     * so splitSeg(a, b, t) inserts a node exactly there without changing the shape.
+     */
+    fun nearestOnSeg(a: Node, b: Node, px: Float, py: Float): FloatArray {
+        fun d2(t: Float): Float { val q = segPoint(a, b, t); val dx = q.x - px; val dy = q.y - py; return dx * dx + dy * dy }
+        val steps = 48
+        var bt = 0f; var bd = Float.MAX_VALUE
+        for (i in 0..steps) { val t = i / steps.toFloat(); val d = d2(t); if (d < bd) { bd = d; bt = t } }
+        var lo = (bt - 1f / steps).coerceAtLeast(0f); var hi = (bt + 1f / steps).coerceAtMost(1f)
+        for (i in 0..16) { val t = lo + (hi - lo) * i / 16f; val d = d2(t); if (d < bd) { bd = d; bt = t } }
+        return floatArrayOf(bt, Math.sqrt(bd.toDouble()).toFloat())
+    }
+
+    /**
+     * Bend the segment a0->b0 by dragging the curve point at parameter [t] by (dx,dy): the two inner handles move
+     * together so the point under the finger follows it. The result is written to [a] (out-handle) and [b] (in-handle);
+     * a straight segment becomes a curve first (handles at thirds, same shape).
+     */
+    fun bendSeg(a0: Node, b0: Node, t: Float, dx: Float, dy: Float, a: Node, b: Node) {
+        val line = a0.outLine() && b0.inLine()
+        val c1x = if (line) a0.x + (b0.x - a0.x) / 3f else a0.ox; val c1y = if (line) a0.y + (b0.y - a0.y) / 3f else a0.oy
+        val c2x = if (line) b0.x - (b0.x - a0.x) / 3f else b0.ix; val c2y = if (line) b0.y - (b0.y - a0.y) / 3f else b0.iy
+        val tt = t.coerceIn(0.1f, 0.9f); val k = 1f / (3f * tt * (1f - tt))
+        a.ox = c1x + dx * k; a.oy = c1y + dy * k
+        b.ix = c2x + dx * k; b.iy = c2y + dy * k
+    }
+
     /** Intersection of segments p1-p2 and p3-p4: returns (t on p1p2, u on p3p4) or null. */
     fun segInter(p1: PointF, p2: PointF, p3: PointF, p4: PointF): FloatArray? {
         val d1x = p2.x - p1.x; val d1y = p2.y - p1.y; val d2x = p4.x - p3.x; val d2y = p4.y - p3.y

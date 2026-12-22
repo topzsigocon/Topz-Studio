@@ -16,4 +16,24 @@
     <style name="AppDialogButton" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
         <item name="android:textColor">#E5B94C</item>
     </style>
+    <style name="AppThemeDay" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">#ECE9E1</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="colorAccent">#B8902A</item>
+        <item name="android:textColorPrimary">#1B2330</item>
+        <item name="android:textColorSecondary">#515968</item>
+    </style>
+    <style name="AppDialogDay" parent="Theme.AppCompat.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg_day</item>
+        <item name="android:textColorPrimary">#1B2330</item>
+        <item name="android:textColorSecondary">#515968</item>
+        <item name="android:textColorAlertDialogListItem">#1B2330</item>
+        <item name="colorAccent">#7A5700</item>
+        <item name="android:colorAccent">#7A5700</item>
+        <item name="buttonBarButtonStyle">@style/AppDialogButtonDay</item>
+    </style>
+    <style name="AppDialogButtonDay" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:textColor">#7A5700</item>
+    </style>
 </resources>

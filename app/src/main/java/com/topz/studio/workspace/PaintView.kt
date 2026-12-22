@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
@@ -20,17 +21,31 @@ import com.topz.studio.drawing.Selection
 import com.topz.studio.drawing.StrokeRenderer
 import com.topz.studio.drawing.StrokeSurface
 import com.topz.studio.drawing.TransformSession
+import com.topz.studio.gesture.GestureAction
+import com.topz.studio.guide.DrawingGuides
+import com.topz.studio.guide.GridLines
+import com.topz.studio.guide.Ruler
+import com.topz.studio.guide.RulerType
+import com.topz.studio.gesture.TapGestures
+import com.topz.studio.gesture.TapKind
+import com.topz.studio.settings.AppSettings
+import com.topz.studio.shape.Pt
+import com.topz.studio.shape.Shape
+import com.topz.studio.shape.ShapeRecognizer
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.roundToInt
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
 enum class Tool { BRUSH, SMUDGE, ERASER, FILL, SELECT, PICKER, HAND, TRANSFORM }
 enum class SelShape { RECT, ELLIPSE, LASSO, WAND }
+/** Where the fill bucket and magic wand read colours from. */
+enum class FillSample(val label: String) { LAYER("Current layer"), REFERENCE("Reference layer"), ALL("All layers") }
 
 /**
  * The painting surface: shows the flattened document, handles zoom / pan (two fingers),
@@ -50,7 +65,86 @@ class PaintView(ctx: Context) : View(ctx) {
     var brush: Brush = BrushLibrary.presets[0].copy()
     var color: Int = Theme.INK
     var fillTolerance = 32
+    var fillSample = FillSample.LAYER
+    /** Grow the fill by this many pixels so it also covers the soft edge of the lines. */
+    var fillExpand = 0
     var stylusOnly = false
+    var palmMs = 2500L        // ignore finger touches this long after the pen was used (0 = off)
+    /** Symmetry and grid guides (set from the Guides dialog). */
+    var guides = DrawingGuides()
+        set(v) { field = v; gridKey = ""; syncRuler(); invalidate() }
+    /** The drawing ruler (strokes that start near it are held to it); its place is not saved. */
+    var ruler: Ruler? = null
+        private set
+    /** While true, dragging on the canvas moves the ruler or one of its handles instead of painting. */
+    var rulerEdit = false
+        set(v) { field = v; rulerDrag = -9; invalidate() }
+    private var rulerDrag = -9           // -9 = not dragging, -2 = moving the whole ruler, >= 0 = a handle
+    private var rulerLock = false
+    private var rulerLastX = 0f
+    private var rulerLastY = 0f
+    private val rulerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Theme.GOLD }
+    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Theme.GOLD }
+    private val handleRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Theme.ON_GOLD }
+
+    private fun syncRuler() {
+        if (!::doc.isInitialized) return
+        val t = guides.ruler
+        val r = ruler
+        if (t == RulerType.OFF) { ruler = null; rulerEdit = false }
+        else if (r == null || r.type != t) ruler = Ruler.default(t, doc.w, doc.h)
+    }
+
+    fun resetRuler() { ruler = null; syncRuler(); invalidate() }
+
+    private fun rulerPt(x: Float, y: Float): Pt {
+        val r = ruler
+        return if (rulerLock && r != null) r.project(x, y) else Pt(x, y)
+    }
+
+    private fun rulerDown(x: Float, y: Float) {
+        val r = ruler ?: return
+        val h = r.nearestHandle(x, y, resources.displayMetrics.density * 28f / scale)
+        rulerDrag = if (h >= 0) h else -2
+        rulerLastX = x; rulerLastY = y
+    }
+
+    private fun rulerMove(e: MotionEvent) {
+        val r = ruler ?: return
+        val x = dx(e.x, e.y); val y = dy(e.x, e.y)
+        ruler = if (rulerDrag >= 0) r.drag(rulerDrag, x, y) else r.move(x - rulerLastX, y - rulerLastY)
+        rulerLastX = x; rulerLastY = y
+        invalidate()
+    }
+    private var gridKey = ""
+    private var gridPts = FloatArray(0)
+    private val gridPaint = Paint().apply { style = Paint.Style.STROKE; color = (Theme.GOLD and 0x00FFFFFF) or (0x70 shl 24) }
+    private val axisPaint = Paint().apply { style = Paint.Style.STROKE; color = (Theme.GOLD and 0x00FFFFFF) or (0xE0 shl 24) }
+    /** Quick gestures (set from Settings). */
+    var twoTapAction = GestureAction.UNDO
+    var threeTapAction = GestureAction.REDO
+    var longPressAction = GestureAction.PICKER
+    /** Extra stroke smoothing in percent; the stronger of this and the brush's own smoothing is used. */
+    var stabiliser = 0
+    /** Hold still at the end of a brush or eraser stroke this long (ms) to snap it to a line / circle / ellipse / rectangle / triangle (0 = off). */
+    var quickShapeMs = 650
+    private val taps = TapGestures()
+    private val shapeHold = Runnable { checkShapeHold() }
+    private var recX = FloatArray(512)
+    private var recY = FloatArray(512)
+    private var recP = FloatArray(512)
+    private var recN = 0
+    private var recOver = false
+    private var snapped: Shape? = null
+    private var snapP = 1f
+    private var snapEnd = Pt(0f, 0f)
+    private var anchorX = 0f
+    private var anchorY = 0f
+    private val holdCheck = Runnable { checkHold() }
+    private var holdX = 0f
+    private var lastDownX = 0f
+    private var lastDownY = 0f
+    private var holdY = 0f
     var selShape = SelShape.RECT
     var selMode = Selection.Mode.REPLACE
     var onColorPicked: (Int) -> Unit = {}
@@ -124,6 +218,7 @@ class PaintView(ctx: Context) : View(ctx) {
         if (::doc.isInitialized) doc.release()
         if (::display.isInitialized) display.recycle()
         doc = d
+        ruler = null; syncRuler()
         display = Bitmap.createBitmap(d.w, d.h, Bitmap.Config.ARGB_8888)
         dc = Canvas(display)
         refresh(null)
@@ -254,7 +349,7 @@ class PaintView(ctx: Context) : View(ctx) {
 
     // ---- drawing of the view ----
     override fun onDraw(c: Canvas) {
-        c.drawColor(Theme.BLACK)
+        c.drawColor(Theme.BACKDROP)
         c.save()
         c.translate(panX, panY)
         c.scale(scale, scale)
@@ -287,7 +382,59 @@ class PaintView(ctx: Context) : View(ctx) {
             }
             ants(c, p)
         }
+        if (guides.active) drawGuides(c)
         c.restore()
+    }
+
+    private fun drawGuides(c: Canvas) {
+        c.save()
+        c.clipRect(0f, 0f, doc.w.toFloat(), doc.h.toFloat())
+        val g = guides
+        if (g.showLines && g.grid != com.topz.studio.guide.GridType.OFF) {
+            val key = "${g.grid.key}/${g.gridSpacing}/${doc.w}x${doc.h}"
+            if (key != gridKey) {
+                val ls = GridLines.lines(g.grid, doc.w.toFloat(), doc.h.toFloat(), g.gridSpacing.toFloat())
+                gridPts = FloatArray(ls.size * 4)
+                ls.forEachIndexed { i, s -> System.arraycopy(s, 0, gridPts, i * 4, 4) }
+                gridKey = key
+            }
+            gridPaint.strokeWidth = 1f / scale
+            c.drawLines(gridPts, gridPaint)
+        }
+        val sym = g.symmetry(doc.w, doc.h)
+        if (g.showLines && sym != null) {
+            axisPaint.strokeWidth = 1.5f / scale
+            axisPaint.pathEffect = DashPathEffect(floatArrayOf(8f / scale, 5f / scale), 0f)
+            for (a in sym.axes(hypot(doc.w.toFloat(), doc.h.toFloat()))) c.drawLine(a[0], a[1], a[2], a[3], axisPaint)
+        }
+        c.restore()
+        drawRuler(c)
+    }
+
+    private fun drawRuler(c: Canvas) {
+        val r = ruler ?: return
+        rulerPaint.strokeWidth = (if (rulerEdit) 2.5f else 1.5f) / scale
+        when (r) {
+            is Ruler.Line -> {
+                val lx = r.b.x - r.a.x; val ly = r.b.y - r.a.y
+                val len = hypot(lx, ly)
+                if (len > 1e-3f) {
+                    val k = hypot(doc.w.toFloat(), doc.h.toFloat()) * 3f / len
+                    c.drawLine(r.a.x - lx * k, r.a.y - ly * k, r.a.x + lx * k, r.a.y + ly * k, rulerPaint)
+                }
+            }
+            is Ruler.Circle -> c.drawCircle(r.c.x, r.c.y, r.r, rulerPaint)
+            is Ruler.Ellipse -> {
+                c.save(); c.translate(r.c.x, r.c.y); c.rotate(Math.toDegrees(r.rot.toDouble()).toFloat())
+                c.drawOval(-r.rx, -r.ry, r.rx, r.ry, rulerPaint)
+                c.restore()
+            }
+        }
+        if (rulerEdit) {
+            val hr = resources.displayMetrics.density * 9f / scale
+            handleRing.strokeWidth = 2f / scale
+            for (h in r.handles()) { c.drawCircle(h.x, h.y, hr, handlePaint); c.drawCircle(h.x, h.y, hr, handleRing) }
+        }
     }
 
     private fun ants(c: Canvas, p: Path) {
@@ -338,28 +485,80 @@ class PaintView(ctx: Context) : View(ctx) {
         if (stylus(e)) lastStylus = e.eventTime
         scaler.onTouchEvent(e)
         rotationGesture(e)
+        feedTaps(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { gesture = false; ignoring = false; down(e) }
-            MotionEvent.ACTION_POINTER_DOWN -> { if (!gesture) cancelStroke(); gesture = true }
+            MotionEvent.ACTION_POINTER_DOWN -> { if (snapped != null) { if (!gesture) constrainSnap() } else if (!gesture) cancelStroke(); gesture = true }
             MotionEvent.ACTION_MOVE -> if (!gesture && !ignoring && e.pointerCount == 1) move(e)
-            MotionEvent.ACTION_UP -> { if (!gesture && !ignoring) up(e); gesture = false }
+            MotionEvent.ACTION_UP -> { removeCallbacks(shapeHold); if (snapped != null) finishSnap() else if (!gesture && !ignoring) up(e); gesture = false }
             MotionEvent.ACTION_CANCEL -> { cancelStroke(); gesture = false }
         }
         return true
     }
 
+    // ---- quick gestures: two / three finger tap and long-press ----
+    private fun tapTool() = tool == Tool.BRUSH || tool == Tool.ERASER || tool == Tool.SMUDGE || tool == Tool.HAND
+
+    private fun feedTaps(e: MotionEvent) {
+        val t = e.eventTime
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                taps.cancel()
+                taps.pointerDown(e.getPointerId(0), e.x, e.y, t)
+                holdX = e.x; holdY = e.y; lastDownX = e.x; lastDownY = e.y
+                removeCallbacks(holdCheck)
+                if (longPressAction != GestureAction.NONE && tool == Tool.BRUSH) postDelayed(holdCheck, taps.holdMs)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                val i = e.actionIndex
+                taps.pointerDown(e.getPointerId(i), e.getX(i), e.getY(i), t)
+                removeCallbacks(holdCheck)
+            }
+            MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) taps.pointerMove(e.getPointerId(i), e.getX(i), e.getY(i))
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
+                removeCallbacks(holdCheck)
+                val kind = taps.pointerUp(e.getPointerId(e.actionIndex), t)
+                if (kind != TapKind.NONE && !ignoring && tapTool()) doGesture(if (kind == TapKind.TWO) twoTapAction else threeTapAction)
+            }
+            MotionEvent.ACTION_CANCEL -> { removeCallbacks(holdCheck); taps.cancel() }
+        }
+    }
+
+    private fun doGesture(a: GestureAction) {
+        when (a) {
+            GestureAction.UNDO -> undo()
+            GestureAction.REDO -> redo()
+            else -> {}
+        }
+    }
+
+    /** Fired by the hold timer: a still finger picks the colour under it (the dab it had started is rolled back). */
+    private fun checkHold() {
+        if (ignoring || gesture || busy || rulerEdit || tool != Tool.BRUSH || longPressAction != GestureAction.PICKER) return
+        if (!taps.holdDue(SystemClock.uptimeMillis())) return
+        cancelStroke()
+        ignoring = true
+        pick(dx(holdX, holdY), dy(holdX, holdY))
+    }
+
     private fun down(e: MotionEvent) {
         if (e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && e.touchMajor > resources.displayMetrics.density * 48f * 1.6f) { ignoring = true; return }
         // palm rejection: ignore finger touches shortly after the stylus was used
-        if (e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && (stylusOnly || e.eventTime - lastStylus < 2500)) { ignoring = true; return }
+        if (e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && (stylusOnly || (palmMs > 0 && e.eventTime - lastStylus < palmMs))) { ignoring = true; return }
         val x = dx(e.x, e.y); val y = dy(e.x, e.y)
+        if (rulerEdit && ruler != null && (tool == Tool.BRUSH || tool == Tool.ERASER || tool == Tool.SMUDGE)) { rulerDown(x, y); return }
         when (tool) {
             Tool.PICKER -> pick(x, y)
             Tool.HAND -> { hx = e.x; hy = e.y }
             Tool.FILL -> fillAt(x, y)
             Tool.SELECT -> selectDown(x, y)
             Tool.TRANSFORM -> { if (transform != null) { hx = e.x; hy = e.y } else ignoring = true }
-            else -> beginStroke(x, y, pr(e, e.pressure), tiltOf(e, -1), azOf(e, -1))
+            else -> {
+                val r = ruler
+                rulerLock = r != null && r.distance(x, y) <= resources.displayMetrics.density * 36f / scale
+                val q = rulerPt(x, y)
+                beginStroke(q.x, q.y, pr(e, e.pressure), tiltOf(e, -1), azOf(e, -1))
+            }
         }
     }
 
@@ -374,14 +573,19 @@ class PaintView(ctx: Context) : View(ctx) {
         }
     }
 
-    private fun beginStroke(x: Float, y: Float, p: Float, t: Float, az: Float) {
+    private fun beginStroke(x: Float, y: Float, p: Float, t: Float, az: Float, exact: Boolean = false) {
         val real = doc.activeLayer()
         val editingMask = maskEditing()
         val l = if (editingMask) (doc.maskProxy(real) ?: real) else real
-        val b = when (tool) {
+        val base = when (tool) {
             Tool.ERASER -> brush.copy(eraser = true, smudge = false)
             Tool.SMUDGE -> brush.copy(smudge = true, eraser = false)
             else -> if (brush.smudge || brush.eraser) brush.copy(smudge = false, eraser = false) else brush
+        }
+        val b = when {
+            exact -> base.copy(smoothing = 0f, streamline = 0f)
+            stabiliser > 0 -> base.copy(smoothing = AppSettings.smoothing(base.smoothing, stabiliser))
+            else -> base
         }
         val buffer = if (b.smudge) null else doc.buffer()
         val msg = checkLayer() ?: when {
@@ -390,10 +594,78 @@ class PaintView(ctx: Context) : View(ctx) {
             else -> null
         }
         if (msg != null) { onMessage(msg); ignoring = true; return }
-        val s = StrokeRenderer(l, b, if (editingMask) 0xFFFFFFFF.toInt() else color, StrokeSurface(buffer, doc.selection))
+        val symm = if (!b.smudge && (tool == Tool.BRUSH || tool == Tool.ERASER)) guides.symmetry(doc.w, doc.h) else null
+        val s = StrokeRenderer(l, b, if (editingMask) 0xFFFFFFFF.toInt() else color, StrokeSurface(buffer, doc.selection), symm)
         stroke = s
         s.begin(x, y, p, t, az)
         flush(s)
+        if (!exact) { recN = 0; recOver = false; snapped = null; rec(x, y, p); anchorX = lastDownX; anchorY = lastDownY; scheduleShapeHold(true) }
+    }
+
+    // ---- QuickShape: hold still at the end of a stroke to snap it to a perfect shape ----
+    private fun shapeTool() = quickShapeMs > 0 && !rulerLock && (tool == Tool.BRUSH || tool == Tool.ERASER)
+
+    private fun rec(x: Float, y: Float, p: Float) {
+        if (recOver) return
+        if (recN >= 20000) { recOver = true; return }
+        if (recN == recX.size) { recX = recX.copyOf(recN * 2); recY = recY.copyOf(recN * 2); recP = recP.copyOf(recN * 2) }
+        recX[recN] = x; recY[recN] = y; recP[recN] = p; recN++
+    }
+
+    private fun scheduleShapeHold(reset: Boolean) {
+        removeCallbacks(shapeHold)
+        if (shapeTool()) postDelayed(shapeHold, quickShapeMs.toLong())
+    }
+
+    private fun checkShapeHold() {
+        if (stroke == null || snapped != null || gesture || ignoring || recOver || recN < 8 || !shapeTool()) return
+        val minLen = resources.displayMetrics.density * 24f / max(scale, 0.01f)
+        val shape = ShapeRecognizer.recognize(recX, recY, recN, minLen) ?: return
+        var sum = 0f
+        for (i in 0 until recN) sum += recP[i]
+        snapTo(shape, sum / recN)
+    }
+
+    /** Replace the stroke being drawn by the perfect [shape]; it stays open until the finger lifts (a second finger constrains it). */
+    private fun snapTo(shape: Shape, p: Float) {
+        cancelStroke()
+        val pts = ShapeRecognizer.outline(shape, 2f)
+        beginStroke(pts[0].x, pts[0].y, p, 0f, 0f, exact = true)
+        val s = stroke ?: return
+        for (i in 1 until pts.size) s.move(pts[i].x, pts[i].y, p, 0f, 0f)
+        flush(s)
+        snapped = shape; snapP = p; snapEnd = pts.last()
+    }
+
+    private fun finishSnap() {
+        val s = stroke
+        snapped = null
+        removeCallbacks(shapeHold)
+        if (s == null) return
+        stroke = null
+        val entry = s.end(snapEnd.x, snapEnd.y, snapP, 0f, 0f)
+        flush(s)
+        if (entry != null) { doc.history.push(entry); onDocChanged() }
+    }
+
+    private fun constrainSnap() {
+        val sh = snapped ?: return
+        snapTo(ShapeRecognizer.constrain(sh), snapP)
+    }
+
+    /** The picture the fill / wand reads colours from, or null (after telling the user) when it is not available. */
+    private fun sampleBitmap(): Bitmap? = when (fillSample) {
+        FillSample.LAYER -> null
+        FillSample.ALL -> display
+        FillSample.REFERENCE -> doc.referenceLayer()?.bmp
+    }
+
+    private fun sampleMissing(): Boolean {
+        if (fillSample == FillSample.REFERENCE && doc.referenceLayer() == null) {
+            onMessage("No reference layer yet: open the layer's options and turn Reference on")
+            return true
+        }
+        return false
     }
 
     private fun fillAt(x: Float, y: Float) {
@@ -402,7 +674,8 @@ class PaintView(ctx: Context) : View(ctx) {
         val msg = checkLayer() ?: if (doc.w.toLong() * doc.h > FloodFill.MAX_PIXELS) "This canvas is too large for the fill tool" else null
         ignoring = true
         if (msg != null) { onMessage(msg); return }
-        val entry = FloodFill.fill(l, floor(x).toInt(), floor(y).toInt(), if (editingMask) 0xFFFFFFFF.toInt() else color, fillTolerance, doc.selection.toBooleanArray())
+        if (sampleMissing()) return
+        val entry = FloodFill.fill(l, floor(x).toInt(), floor(y).toInt(), if (editingMask) 0xFFFFFFFF.toInt() else color, fillTolerance, doc.selection.toBooleanArray(), sampleBitmap(), fillExpand)
         if (entry != null) { doc.history.push(entry); refresh(null); onDocChanged() }
     }
 
@@ -417,7 +690,8 @@ class PaintView(ctx: Context) : View(ctx) {
 
     private fun wand(x: Float, y: Float) {
         val l = doc.activeLayer()
-        val reg = FloodFill.region(l, floor(x).toInt(), floor(y).toInt(), fillTolerance, null)
+        if (sampleMissing()) return
+        val reg = FloodFill.region(l, floor(x).toInt(), floor(y).toInt(), fillTolerance, null, sampleBitmap(), fillExpand)
         if (reg == null) { onMessage("Nothing to select here"); return }
         guardSelection { doc.selectionEdit { doc.selection.setRegion(reg, selMode) } }
     }
@@ -452,6 +726,7 @@ class PaintView(ctx: Context) : View(ctx) {
     }
 
     private fun move(e: MotionEvent) {
+        if (rulerDrag != -9) { rulerMove(e); return }
         when (tool) {
             Tool.PICKER -> pick(dx(e.x, e.y), dy(e.x, e.y))
             Tool.HAND -> { panX += e.x - hx; panY += e.y - hy; hx = e.x; hy = e.y; invalidate() }
@@ -470,19 +745,28 @@ class PaintView(ctx: Context) : View(ctx) {
             }
             else -> {
                 val s = stroke ?: return
-                for (i in 0 until e.historySize)
-                    s.move(dx(e.getHistoricalX(i), e.getHistoricalY(i)), dy(e.getHistoricalX(i), e.getHistoricalY(i)), pr(e, e.getHistoricalPressure(i)), tiltOf(e, i), azOf(e, i))
-                s.move(dx(e.x, e.y), dy(e.x, e.y), pr(e, e.pressure), tiltOf(e, -1), azOf(e, -1))
+                if (snapped != null) return
+                for (i in 0 until e.historySize) {
+                    val hq = rulerPt(dx(e.getHistoricalX(i), e.getHistoricalY(i)), dy(e.getHistoricalX(i), e.getHistoricalY(i))); val hp = pr(e, e.getHistoricalPressure(i))
+                    s.move(hq.x, hq.y, hp, tiltOf(e, i), azOf(e, i)); rec(hq.x, hq.y, hp)
+                }
+                val cq = rulerPt(dx(e.x, e.y), dy(e.x, e.y)); val cp = pr(e, e.pressure)
+                s.move(cq.x, cq.y, cp, tiltOf(e, -1), azOf(e, -1)); rec(cq.x, cq.y, cp)
                 flush(s)
+                // restart the hold timer only when the pen really moved (a resting pen jitters a little)
+                val slop = resources.displayMetrics.density * 4f
+                if (kotlin.math.hypot(e.x - anchorX, e.y - anchorY) > slop) { anchorX = e.x; anchorY = e.y; scheduleShapeHold(false) }
             }
         }
     }
 
     private fun up(e: MotionEvent) {
+        if (rulerDrag != -9) { rulerDrag = -9; return }
         if (tool == Tool.TRANSFORM) return
         if (tool == Tool.SELECT) { selectUp(dx(e.x, e.y), dy(e.x, e.y)); return }
         val s = stroke ?: return
-        val entry = s.end(dx(e.x, e.y), dy(e.x, e.y), pr(e, e.pressure), tiltOf(e, -1), azOf(e, -1))
+        val eq = rulerPt(dx(e.x, e.y), dy(e.x, e.y))
+        val entry = s.end(eq.x, eq.y, pr(e, e.pressure), tiltOf(e, -1), azOf(e, -1))
         flush(s)
         stroke = null
         if (entry != null) { doc.history.push(entry); onDocChanged() }
@@ -490,6 +774,9 @@ class PaintView(ctx: Context) : View(ctx) {
 
     /** Abort the stroke (or selection drag) in progress and restore the pixels it touched. */
     private fun cancelStroke() {
+        snapped = null
+        rulerDrag = -9
+        removeCallbacks(shapeHold)
         if (selDragging) { selDragging = false; lasso = null; invalidate() }
         val s = stroke ?: return
         stroke = null

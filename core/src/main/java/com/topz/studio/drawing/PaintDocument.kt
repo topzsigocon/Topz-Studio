@@ -30,7 +30,7 @@ object Blends {
 
 data class LayerState(
     val name: String, val visible: Boolean, val locked: Boolean, val alphaLock: Boolean,
-    val opacity: Float, val blend: BlendMode, val clip: Boolean = false
+    val opacity: Float, val blend: BlendMode, val clip: Boolean = false, val reference: Boolean = false
 )
 
 class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = null) {
@@ -42,6 +42,8 @@ class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = nul
     var blend: BlendMode = BlendMode.SRC_OVER
     /** Clipping mask: only shows where the nearest layer below that is not clipped has content. */
     var clip = false
+    /** Reference layer: the fill bucket and magic wand can read their colours from it (line art). At most one per document. */
+    var reference = false
     /** Vector content (null for a painted layer). The bitmap is then only a cache of its rendering. */
     var vec: Doc? = null
     /** Layer mask: a canvas-sized bitmap, white with alpha = visibility (255 shows the layer, 0 hides it). */
@@ -49,16 +51,16 @@ class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = nul
 
     val byteSize: Long get() = w.toLong() * h * 4
 
-    fun state() = LayerState(name, visible, locked, alphaLock, opacity, blend, clip)
+    fun state() = LayerState(name, visible, locked, alphaLock, opacity, blend, clip, reference)
 
     fun restore(s: LayerState) {
         name = s.name; visible = s.visible; locked = s.locked
-        alphaLock = s.alphaLock; opacity = s.opacity; blend = s.blend; clip = s.clip
+        alphaLock = s.alphaLock; opacity = s.opacity; blend = s.blend; clip = s.clip; reference = s.reference
     }
 
     fun duplicate(): PaintLayer {
         val c = PaintLayer(w, h, "$name copy", bmp.copy(Bitmap.Config.ARGB_8888, true))
-        c.restore(state().copy(name = "$name copy"))
+        c.restore(state().copy(name = "$name copy", reference = false))
         c.vec = vec?.let { VectorLayers.copyDoc(it) }
         c.mask = mask?.copy(Bitmap.Config.ARGB_8888, true)
         return c
@@ -380,6 +382,18 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         val after = selection.capture()
         if (before.alpha == null && after.alpha == null) return
         history.push(SelEntry(selection, before, after))
+    }
+
+    fun referenceLayer(): PaintLayer? = layers.firstOrNull { it.reference }
+
+    /** Make [l] the one reference layer (null = none) as ONE undo step. */
+    fun setReference(l: PaintLayer?) {
+        val changes = ArrayList<HistoryEntry>()
+        for (x in layers) {
+            val want = x === l
+            if (x.reference != want) { val b = x.state(); x.reference = want; changes.add(PropEntry(x, b, x.state())) }
+        }
+        if (changes.size == 1) history.push(changes[0]) else if (changes.size > 1) history.push(GroupEntry(changes))
     }
 
     /** Record a property change (name / visibility / lock / opacity / blend) made since [before]. */

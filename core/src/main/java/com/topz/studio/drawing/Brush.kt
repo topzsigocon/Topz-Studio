@@ -154,6 +154,58 @@ object BrushLibrary {
 
     val user = ArrayList<Brush>()
 
+    /** Groups the user created (may be empty). "Custom" always exists and is not listed here. */
+    val groups = ArrayList<String>()
+
+    /** Built-in category names, without "Custom". */
+    val builtInCategories: List<String> get() = categories.filter { it != BrushGroups.DEFAULT }
+
+    /** All user groups in display order: Custom first, then created groups, then groups only found on brushes. */
+    fun userGroups(): List<String> = BrushGroups.ordered(groups + user.map { it.category })
+
+    fun brushesIn(group: String): List<Brush> = user.filter { it.category.equals(group, true) }
+
+    /** Create a group. Returns an error message, or null when it was created. */
+    fun addGroup(name: String): String? {
+        val err = BrushGroups.check(name, userGroups(), categories)
+        if (err != null) return err
+        groups.add(BrushGroups.clean(name))
+        return null
+    }
+
+    fun renameGroup(old: String, name: String): String? {
+        if (old.equals(BrushGroups.DEFAULT, true)) return "The Custom group cannot be renamed"
+        val err = BrushGroups.check(name, userGroups(), categories, old)
+        if (err != null) return err
+        val n = BrushGroups.clean(name)
+        val i = groups.indexOfFirst { it.equals(old, true) }
+        if (i >= 0) groups[i] = n else groups.add(n)
+        for (b in user) if (b.category.equals(old, true)) b.category = n
+        return null
+    }
+
+    /** Delete a group. Its brushes move to Custom, or are deleted too when [deleteBrushes] is true. */
+    fun deleteGroup(group: String, deleteBrushes: Boolean): Boolean {
+        if (group.equals(BrushGroups.DEFAULT, true)) return false
+        groups.removeAll { it.equals(group, true) }
+        if (deleteBrushes) user.removeAll { it.category.equals(group, true) }
+        else for (b in user) if (b.category.equals(group, true)) b.category = BrushGroups.DEFAULT
+        return true
+    }
+
+    fun moveToGroup(b: Brush, group: String) {
+        if (b.builtIn) return
+        if (userGroups().none { it.equals(group, true) }) groups.add(BrushGroups.clean(group))
+        b.category = userGroups().first { it.equals(group, true) }
+    }
+
+    /** Keep brushes of a loaded / imported list in valid groups and register their groups. */
+    fun adoptGroups(list: List<Brush>): List<Brush> = list.map { b ->
+        val g = BrushGroups.groupFor(b.category, categories)
+        if (g != BrushGroups.DEFAULT && groups.none { it.equals(g, true) }) groups.add(g)
+        b.copy(category = if (g.equals(BrushGroups.DEFAULT, true)) BrushGroups.DEFAULT else groups.first { it.equals(g, true) })
+    }
+
     val presets: List<Brush> get() = builtIn + user
 
     fun uniqueName(base: String): String {
@@ -218,10 +270,11 @@ object BrushLibrary {
     }
 
     /** [embed] adds the tip / grain images (base64 PNG) so the file works on any device. */
-    fun toJson(list: List<Brush>, embed: Boolean = true): String {
+    fun toJson(list: List<Brush>, embed: Boolean = true, groupNames: List<String>? = null): String {
         val arr = JSONArray()
         for (b in list) arr.put(toJson(b))
         val o = JSONObject().put("format", "topzbrushes").put("version", 1).put("brushes", arr)
+        if (groupNames != null) { val ga = JSONArray(); for (g in groupNames) ga.put(g); o.put("groups", ga) }
         if (embed) {
             val ids = LinkedHashSet<String>()
             for (b in list) { b.tipId?.let { ids.add(it) }; if (b.grain == GrainKind.CUSTOM) b.grainId?.let { ids.add(it) } }
@@ -256,15 +309,23 @@ object BrushLibrary {
 
     fun saveUser(file: File) {
         val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(toJson(user, false), Charsets.UTF_8)
+        tmp.writeText(toJson(user, false, groups.toList()), Charsets.UTF_8)
         if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
     }
 
     fun loadUser(file: File) {
-        user.clear()
+        user.clear(); groups.clear()
         if (!file.exists()) return
         try {
-            for (b in fromJson(file.readText(Charsets.UTF_8))) user.add(b.copy(builtIn = false, smudge = b.smudge))
+            val text = file.readText(Charsets.UTF_8)
+            val loaded = fromJson(text)
+            // groups created by the user (including empty ones)
+            val ga = try { JSONObject(text).optJSONArray("groups") } catch (e: org.json.JSONException) { null }
+            if (ga != null) for (i in 0 until minOf(ga.length(), 200)) {
+                val g = BrushGroups.clean(ga.optString(i, ""))
+                if (g.isNotEmpty() && BrushGroups.check(g, userGroups(), categories) == null) groups.add(g)
+            }
+            for (b in adoptGroups(loaded.map { it.copy(builtIn = false, smudge = it.smudge) })) user.add(b)
         } catch (e: IOException) {
             file.renameTo(File(file.parentFile, file.name + ".damaged"))
         }

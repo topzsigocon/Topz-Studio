@@ -23,6 +23,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import com.topz.studio.guide.Symmetry
 
 private const val TILE = 128
 
@@ -110,7 +111,9 @@ class StrokeRenderer(
     private val layer: PaintLayer,
     private val brush: Brush,
     color: Int,
-    surface: StrokeSurface = StrokeSurface(null, null)
+    surface: StrokeSurface = StrokeSurface(null, null),
+    /** Paint mirrored / rotated copies of every dab (not for smudge). */
+    private val symmetry: Symmetry? = null
 ) {
     private val rec = TileRecorder(layer)
     private val sel: Selection? = surface.selection?.takeIf { it.active }
@@ -324,10 +327,20 @@ class StrokeRenderer(
             y += (rnd.nextFloat() - 0.5f) * 2f * brush.scatter * d
         }
         if (brush.smudge) { smudgeDab(x, y, d, round, ang, p); return }
-        if (brush.pixel) { pixelDab(x, y, d, a); return }
+        val symm = symmetry?.takeIf { it.count > 1 }
+        if (brush.pixel) {
+            pixelDab(x, y, d, a)
+            if (symm != null) for (k in 1 until symm.count) { val q = symm.map(k, x, y); pixelDab(q.x, q.y, d, a) }
+            return
+        }
         if (brush.mix > 0f && !brush.eraser) mixColor(x, y, d / 2f)
         if (recordDabs) placed.add(Placed(x, y, d, round, ang, a, cur, travel))
         drawDab(x, y, d, round, ang, a, cur)
+        if (symm != null) for (k in 1 until symm.count) {
+            val q = symm.map(k, x, y); val an = symm.angle(k, ang)
+            if (recordDabs) placed.add(Placed(q.x, q.y, d, round, an, a, cur, travel))
+            drawDab(q.x, q.y, d, round, an, a, cur)
+        }
     }
 
     private fun pixelDab(x: Float, y: Float, d: Float, a: Float) {

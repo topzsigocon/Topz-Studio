@@ -1,0 +1,668 @@
+# Filipino dictionary: English<TAB>Filipino. Missing entries stay English.
++ Add	+ Magdagdag
++ My colours	+ Aking mga kulay
++ Vector	+ Vector
+A document needs at least one layer	Kailangan ng kahit isang layer ang dokumento
+A document needs at least one page	Kailangan ng kahit isang pahina ang dokumento
+A vector layer has one page: the size of the canvas	Isang pahina lang ang vector layer: kasinlaki ng canvas
+Add	Idagdag
+Add a layer mask	Magdagdag ng layer mask
+Add horizontal guide…	Magdagdag ng pahalang na gabay…
+Add mask…	Magdagdag ng mask…
+Add node at middle of segment	Magdagdag ng node sa gitna ng segment
+Add node by tapping the line: OFF (tap to turn on)	Magdagdag ng node sa pag-tap ng linya: OFF (i-tap para i-on)
+Add node by tapping the line: ON (tap to turn off)	Magdagdag ng node sa pag-tap ng linya: ON (i-tap para i-off)
+Add node: tap the line	Magdagdag ng node: i-tap ang linya
+Add vertical guide…	Magdagdag ng patayong gabay…
+Adjust (selected area only)	I-adjust (napiling bahagi lang)
+Adjust the active layer	I-adjust ang aktibong layer
+Adjustments (colour, blur, sharpen)…	Mga adjustment (kulay, blur, sharpen)…
+Align	I-align
+Align centre	I-align sa gitna
+Align left	I-align sa kaliwa
+Align right	I-align sa kanan
+Aligning to: page  (tap to use selection)	Ina-align sa: pahina  (i-tap para gamitin ang napili)
+Aligning to: selection  (tap to use page)	Ina-align sa: napili  (i-tap para gamitin ang pahina)
+Align…	I-align…
+All	Lahat
+All controls (sliders, fields)	Lahat ng kontrol (slider, field)
+Already at the bottom	Nasa pinakababa na
+Already on top	Nasa pinakaitaas na
+Already open	Bukas na
+Amount %	Dami %
+Angle	Anggulo
+Angle (deg)	Anggulo (deg)
+Angle (°)	Anggulo (°)
+Angle jitter	Jitter ng anggulo
+Angle °	Anggulo °
+Anywhere (plain loop)	Kahit saan (simpleng loop)
+Appearance	Itsura
+Apply	Ilapat
+Apply mask to the layer	Ilapat ang mask sa layer
+Apply to selection	Ilapat sa napili
+Applying…	Inilalapat…
+Arrange	Ayusin
+Arrange / Transform	Ayusin / Transform
+Arrow	Palaso
+Arrowhead on / off	Dulo ng palaso on / off
+Arrow✓	Palaso✓
+B-Spline	B-Spline
+Background	Background
+Basic shape	Batayang hugis
+Basic shapes	Mga batayang hugis
+Bev	Bev
+Bezier	Bezier
+Bigger	Mas malaki
+Bitmap pattern…	Bitmap pattern…
+Black	Itim
+Black-area opacity %	Opacity ng itim na bahagi %
+Blend	Blend
+Blend (select 2 shapes)…	Blend (pumili ng 2 hugis)…
+Blend along path	Blend sa kahabaan ng path
+Blend along path (2 shapes + 1 open path)…	Blend sa kahabaan ng path (2 hugis + 1 bukas na path)…
+Blend mode	Blend mode
+Blue	Asul
+Blur	Blur
+Bold	Bold
+Bottom	Ibaba
+Break apart	Paghiwa-hiwalayin
+Break at node	Putulin sa node
+Bright	Maliwanag
+Brightness	Liwanag
+Brightness / Contrast	Liwanag / Contrast
+Bring to front	Dalhin sa harap
+Brush	Brush
+Brush library	Aklatan ng brush
+Brush name	Pangalan ng brush
+Brush settings	Setting ng brush
+CMYK	CMYK
+Cancel	Kanselahin
+Cannot open the file	Hindi mabuksan ang file
+Canvas	Canvas
+Cap	Dulo
+Cap:	Dulo:
+Cap: butt	Dulo: butt
+Cap: round	Dulo: bilog
+Cap: square	Dulo: parisukat
+Centerline (single lines) instead of outline shapes	Centerline (iisang linya) sa halip na outline na hugis
+Centre horizontally	Igitna nang pahalang
+Centre vertically	Igitna nang patayo
+Classic panels (default)	Klasikong panel (default)
+Clear guides	Alisin ang mga gabay
+Clear pixels	Burahin ang mga pixel
+Close	Isara
+Collapse to title	I-collapse sa pamagat
+Colour	Kulay
+Colour levels (outline mode)	Antas ng kulay (outline mode)
+Colour mix	Paghalo ng kulay
+Columns (2-8)	Mga column (2-8)
+Combine (makes holes)	Pagsamahin (gumagawa ng butas)
+Contour	Contour
+Contour…	Contour…
+Contrast	Contrast
+Convert text to curves	I-convert ang text sa curves
+Convert to curve	I-convert sa curve
+Convert to line	I-convert sa linya
+Copied - paste it in the chat	Nakopya - i-paste sa chat
+Copies (1-200)	Mga kopya (1-200)
+Copy	Kopyahin
+Corners: 0 round, 1 sharp, 2 bevel	Mga sulok: 0 bilog, 1 matalim, 2 bevel
+Could not apply	Hindi mailapat
+Could not load that font file	Hindi ma-load ang font file na iyon
+Could not preview	Hindi ma-preview
+Create	Gumawa
+Crop	I-crop
+Curves	Curves
+Custom	Pasadya
+Custom canvas (64–8192 px)	Pasadyang canvas (64–8192 px)
+Custom size…	Pasadyang laki…
+Custom tip active	Aktibo ang pasadyang tip
+Custom…	Pasadya…
+Cut	Gupitin
+DYNAMICS (pressure / stylus)	DYNAMICS (pressure / stylus)
+Dash	Gitling
+Dash-dot	Gitling-tuldok
+Dash:	Gitling:
+Dashed	May gitling
+Degrees	Degrees
+Delete	Burahin
+Delete brushes too	Burahin din ang mga brush
+Delete group	Burahin ang group
+Delete mask	Burahin ang mask
+Delete node	Burahin ang node
+Delete segment	Burahin ang segment
+Depth	Lalim
+Depth %	Lalim %
+Depth (mm)	Lalim (mm)
+Detach text from path	Ihiwalay ang text sa path
+Distribute (3+ objects)	Ipamahagi (3+ bagay)
+Distribute…	Ipamahagi…
+Dock bottom	I-dock sa ibaba
+Dock left	I-dock sa kaliwa
+Dock right	I-dock sa kanan
+Dock top	I-dock sa itaas
+Done	Tapos
+Done – back to painting	Tapos – balik sa pagpipinta
+Dotted	May tuldok
+Down	Pababa
+Drag to move the selected pixels.	I-drag para ilipat ang napiling mga pixel.
+Drag to move the whole layer.	I-drag para ilipat ang buong layer.
+Drawing	Drawing
+Drop shadow on / off	Drop shadow on / off
+Drop shadow on/off	Drop shadow on/off
+Duplicate	I-duplicate
+Duplicate to Custom	I-duplicate sa Pasadya
+Edit	I-edit
+Edit current	I-edit ang kasalukuyan
+Edit text	I-edit ang text
+Edit text…	I-edit ang text…
+Edit vector	I-edit ang vector
+Editing a vector layer. Press Back when you are done.	Ine-edit ang vector layer. Pindutin ang Back kapag tapos na.
+Editing the layer MASK: brush shows, eraser hides	Ine-edit ang MASK ng layer: ang brush ay nagpapakita, ang eraser ay nagtatago
+Effects	Mga epekto
+Ellipse	Ellipse
+End opacity %	Opacity sa dulo %
+Envelope	Envelope
+Equal horizontal centres	Pantay na pahalang na gitna
+Equal horizontal gaps	Pantay na pahalang na agwat
+Equal vertical centres	Pantay na patayong gitna
+Equal vertical gaps	Pantay na patayong agwat
+Eraser	Pambura
+Exclude (overlaps become holes)	Exclude (nagiging butas ang mga magkapatong)
+Export JPEG…	I-export ang JPEG…
+Export PDF (all pages)…	I-export ang PDF (lahat ng pahina)…
+Export PDF (this page only)…	I-export ang PDF (itong pahina lang)…
+Export PDF…	I-export ang PDF…
+Export PNG…	I-export ang PNG…
+Export PSD (Photoshop, with layers)…	I-export ang PSD (Photoshop, may mga layer)…
+Export SVG (this page)…	I-export ang SVG (itong pahina)…
+Export SVG (vector layers stay vector)…	I-export ang SVG (nananatiling vector ang mga vector layer)…
+Export all pages as ZIP of PNG…	I-export ang lahat ng pahina bilang ZIP ng PNG…
+Export all pages as ZIP of SVG…	I-export ang lahat ng pahina bilang ZIP ng SVG…
+Export custom…	I-export ang mga pasadya…
+Export group…	I-export ang group…
+Export image	I-export ang larawan
+Export image (PNG / JPEG / WebP)…	I-export ang larawan (PNG / JPEG / WebP)…
+Export selection	I-export ang napili
+Export selection…	I-export ang napili…
+Exported custom brushes	Na-export ang mga pasadyang brush
+Extrude	Extrude
+Extrude (oblique)…	Extrude (pahilis)…
+Extrude (perspective)…	Extrude (perspective)…
+Eyedropper	Eyedropper
+File	File
+File is too large	Masyadong malaki ang file
+Fill	Punan
+Fill colour…	Kulay ng palaman…
+Final detail	Huling detalye
+Fit canvas to screen	Isukat ang canvas sa screen
+Fit text to selected path	Isukat ang text sa napiling path
+Flip horizontal	I-flip nang pahalang
+Flip vertical	I-flip nang patayo
+Flip ↔	I-flip ↔
+Flip ↕	I-flip ↕
+Flow	Flow
+Follow stroke	Sundan ang stroke
+Font	Font
+Fountain (gradient)…	Fountain (gradient)…
+Fountain transparency	Transparency ng fountain
+Freehand	Freehand
+Freehand smoothing	Pagpapakinis ng freehand
+From selection (nothing is selected)	Mula sa napili (walang napili)
+From selection (selected area shows)	Mula sa napili (lumalabas ang napiling bahagi)
+Full canvas (small buttons + popup menus)	Buong canvas (maliliit na button + popup menu)
+Full canvas layout (small buttons + popup menus)	Layout na buong canvas (maliliit na button + popup menu)
+GRAIN	GRAIN
+Gamma %	Gamma %
+Gradient	Gradient
+Gradient angle…	Anggulo ng gradient…
+Gradient end colour…	Kulay sa dulo ng gradient…
+Gradient…	Gradient…
+Grain angle	Anggulo ng grain
+Green	Berde
+Grid	Grid
+Grid opacity	Opacity ng grid
+Grid spacing…	Agwat ng grid…
+Grid⌗	Grid⌗
+Group	Group
+Guides	Mga gabay
+HSV	HSV
+Hardness	Katigasan
+Height	Taas
+Height (px)	Taas (px)
+Hide	Itago
+Hide all	Itago lahat
+Hide all (black: paint to reveal)	Itago lahat (itim: magpinta para ipakita)
+Hide rulers	Itago ang mga ruler
+Hide the original image in the preview	Itago ang orihinal na larawan sa preview
+Horizontal °	Pahalang °
+Hue	Hue
+Hue / Saturation / Lightness	Hue / Saturation / Lightness
+Ignore speckles / short bits below	Huwag pansinin ang mga batik / maiikling bahagi sa ibaba
+Image	Larawan
+Image file is too large	Masyadong malaki ang image file
+Image from file…	Larawan mula sa file…
+Import SVG as vector layer…	I-import ang SVG bilang vector layer…
+Import SVG…	I-import ang SVG…
+Import an image first (File → Import image)	Mag-import muna ng larawan (File → Import image)
+Import font (.ttf / .otf)…	I-import ang font (.ttf / .otf)…
+Import image (reference trace)…	I-import ang larawan (reference trace)…
+Import image as layer…	I-import ang larawan bilang layer…
+Imported	Na-import
+Import…	I-import…
+Insert in the middle of the view	Ilagay sa gitna ng view
+Interactive fill	Interactive fill
+Intersect (shared area)	Intersect (magkapatong na bahagi)
+Invert	I-invert
+Invert colours	I-invert ang mga kulay
+Invert mask	I-invert ang mask
+Italic	Italic
+JPEG…	JPEG…
+Join	Pagdugtungin
+Join / close path	Pagdugtungin / isara ang path
+Join:	Dugtong:
+Join: bevel	Dugtong: bevel
+Join: round	Dugtong: bilog
+Join: sharp	Dugtong: matalim
+Kerning / letter-spacing (em)	Kerning / agwat ng letra (em)
+Knife	Kutsilyo
+Lasso	Lasso
+Lasso fill	Lasso fill
+Lasso: tap a region to fill it, or drag a loop (long-press the tool for modes)	Lasso: i-tap ang isang rehiyon para punan, o mag-drag ng loop (pindutin nang matagal ang tool para sa mga mode)
+Layer limit reached for this canvas size	Naabot na ang limitasyon ng layer para sa laki ng canvas na ito
+Layer mask	Layer mask
+Layer name	Pangalan ng layer
+Layer opacity %	Opacity ng layer %
+Layers	Mga layer
+Layers & objects	Mga layer at bagay
+Layout	Layout
+Layout (classic / full canvas)…	Layout (klasiko / buong canvas)…
+Leading (× size)	Leading (× laki)
+Left	Kaliwa
+Left-handed (mirror the buttons)	Kaliwete (i-mirror ang mga button)
+Left-handed: off  (tap to turn on)	Kaliwete: off  (i-tap para i-on)
+Left-handed: on  (tap to turn off)	Kaliwete: on  (i-tap para i-off)
+Letter (215.9×279.4 mm)	Letter (215.9×279.4 mm)
+Levels	Levels
+Light areas stay visible, dark areas fade	Nananatiling kita ang maliliwanag na bahagi, nawawala ang madidilim
+Lightness	Lightness
+Line	Linya
+Linear ⇄ radial	Linear ⇄ radial
+Make cusp	Gawing matulis
+Make smooth	Gawing makinis
+Mask added: paint white to show, use the eraser to hide	Nadagdag ang mask: magpinta ng puti para ipakita, gamitin ang eraser para itago
+Mask…	Mask…
+Merge down	Pagsamahin pababa
+Mesh fill	Mesh fill
+Mesh size…	Laki ng mesh…
+Mesh vertices	Mga vertex ng mesh
+Middle colour…	Kulay sa gitna…
+Min size	Pinakamaliit na laki
+Mirror	Mirror
+Mode:	Mode:
+Move	Ilipat
+Move to	Ilipat sa
+Move to Custom	Ilipat sa Pasadya
+Move to group…	Ilipat sa group…
+New	Bago
+New canvas (closes the current drawing)	Bagong canvas (isasara ang kasalukuyang drawing)
+New canvas…	Bagong canvas…
+New drawing?	Bagong drawing?
+New group	Bagong group
+New group…	Bagong group…
+New text	Bagong text
+No brushes found in this file	Walang nakitang brush sa file na ito
+No brushes here	Walang brush dito
+No closed shape here	Walang saradong hugis dito
+No fill	Walang palaman
+No importable shapes (text, images, clips and <use> are skipped)	Walang maiimport na hugis (nilalaktawan ang text, larawan, clip at <use>)
+No outline	Walang outline
+No region found	Walang nakitang rehiyon
+Node operations	Mga operasyon sa node
+None	Wala
+Not available while editing a vector layer	Hindi magagamit habang ine-edit ang vector layer
+Not enough memory	Kulang ang memory
+Not enough memory for that canvas size	Kulang ang memory para sa laki ng canvas na iyon
+Not enough memory for the preview	Kulang ang memory para sa preview
+Not enough memory to add a mask	Kulang ang memory para magdagdag ng mask
+Not enough memory to export	Kulang ang memory para i-export
+Not enough memory to import this SVG	Kulang ang memory para i-import ang SVG na ito
+Not enough memory to import this brush file	Kulang ang memory para i-import ang brush file na ito
+Not enough memory to import this image	Kulang ang memory para i-import ang larawang ito
+Not enough memory to open this file	Kulang ang memory para buksan ang file na ito
+Not enough memory to restore the last drawing	Kulang ang memory para maibalik ang huling drawing
+Not enough memory to save	Kulang ang memory para i-save
+Nothing found - try another threshold	Walang nakita - subukan ang ibang threshold
+Nothing is being transformed	Walang tina-transform
+Object snapping is switched on with “Objects” in the status bar.	Mao-on ang object snapping sa “Objects” sa status bar.
+Objects	Mga bagay
+Offset per step (mm)	Offset kada hakbang (mm)
+Only inside shapes	Sa loob lang ng mga hugis
+Only the gaps between shapes	Mga agwat lang sa pagitan ng mga hugis
+Only the selected area is changed.	Ang napiling bahagi lang ang magbabago.
+Opacity	Opacity
+Opacity jitter	Jitter ng opacity
+Open project (.topz or .psd)…	Buksan ang proyekto (.topz o .psd)…
+Open project (.vdt)…	Buksan ang proyekto (.vdt)…
+Opened	Nabuksan
+Out of memory — try a smaller canvas	Kulang ang memory — subukan ang mas maliit na canvas
+Outline	Outline
+Outline colour…	Kulay ng outline…
+Outline style	Estilo ng outline
+Outline width	Kapal ng outline
+Outward = 1, inward = 0	Palabas = 1, papasok = 0
+PDF (vector)…	PDF (vector)…
+PNG…	PNG…
+Page & Grid	Pahina at Grid
+Pages	Mga pahina
+Pages…	Mga pahina…
+Painting: MASK	Nagpipinta: MASK
+Painting: layer	Nagpipinta: layer
+Palette	Palette
+Pan	Pan
+Panel opacity	Opacity ng panel
+Panels	Mga panel
+Paste	I-paste
+Paste in place	I-paste sa mismong lugar
+Pattern	Pattern
+Pattern transparency	Transparency ng pattern
+Pen	Pen
+Perspective extrude	Perspective extrude
+Pick	Pumili
+Pick grain picture…	Pumili ng larawan ng grain…
+Pick tip picture…	Pumili ng larawan ng tip…
+Picture is too large	Masyadong malaki ang larawan
+Pixel	Pixel
+Placed on a locked 50% reference layer; draw on 'Trace'	Nailagay sa naka-lock na 50% reference layer; mag-drawing sa 'Trace'
+Points (3-30)	Mga punto (3-30)
+Polygon	Polygon
+Polyline	Polyline
+Position	Posisyon
+Pressure curve	Pressure curve
+Pressure opacity	Pressure opacity
+Pressure size	Pressure size
+Properties	Mga katangian
+Put inside shape (clip)	Ilagay sa loob ng hugis (clip)
+Quick	Mabilis
+RGB	RGB
+Radius	Radius
+Random offset	Random na offset
+Rasterize	I-rasterize
+Rasterize the vector layer first	I-rasterize muna ang vector layer
+Rasterize this vector layer?	I-rasterize ang vector layer na ito?
+Ratio🔒	Ratio🔒
+Ratio🔓	Ratio🔓
+Rectangle	Parihaba
+Red	Pula
+Redo	Ulitin
+Reference	Reference
+Release from shape	Kalasin sa hugis
+Remove mesh	Alisin ang mesh
+Remove middle colour	Alisin ang kulay sa gitna
+Remove transparency mask	Alisin ang transparency mask
+Rename	Palitan ang pangalan
+Rename group	Palitan ang pangalan ng group
+Reset	I-reset
+Reset panel layout	I-reset ang layout ng mga panel
+Reset point positions	I-reset ang posisyon ng mga punto
+Reset to defaults	I-reset sa default
+Reset view	I-reset ang view
+Resolution	Resolution
+Restored your last drawing	Naibalik ang huli mong drawing
+Reveal all	Ipakita lahat
+Reveal all (white: everything shows)	Ipakita lahat (puti: lahat ay lalabas)
+Right	Kanan
+Rotate	I-rotate
+Rotate 90°	I-rotate nang 90°
+Rotate °	I-rotate °
+Rotate…	I-rotate…
+Rotation (°)	Pag-ikot (°)
+Rotation per copy (°)	Pag-ikot kada kopya (°)
+Round tip	Bilog na tip
+Roundness	Pagkabilog
+Rows (2-8)	Mga row (2-8)
+Rulers	Mga ruler
+SHAPE	HUGIS
+STROKE	STROKE
+SVG	SVG
+SVG (vector)…	SVG (vector)…
+SVG file is too large	Masyadong malaki ang SVG file
+Saturation	Saturation
+Save	I-save
+Save as…	I-save bilang…
+Save brush as	I-save ang brush bilang
+Save current as…	I-save ang kasalukuyan bilang…
+Save project (.vdt)…	I-save ang proyekto (.vdt)…
+Save style (from the selection, or the current default)	I-save ang estilo (mula sa napili, o sa kasalukuyang default)
+Save symbol	I-save ang simbolo
+Saved	Na-save
+Saved to Custom	Na-save sa Pasadya
+Saved to My colours	Na-save sa Aking mga kulay
+Scale	Sukat
+Scale %	Sukat %
+Scatter	Scatter
+Select	Piliin
+Select a text first (text on a path can't be converted)	Pumili muna ng text (hindi ma-convert ang text sa path)
+Select all	Piliin lahat
+Select an area first	Pumili muna ng bahagi
+Select something first	Pumili muna ng isang bagay
+Select the contents plus a closed shape to use as the frame	Piliin ang laman at isang saradong hugis na gagamiting frame
+Select two shapes and one open path (the guide)	Pumili ng dalawang hugis at isang bukas na path (ang gabay)
+Selection & handles	Napili at mga handle
+Send to back	Ipadala sa likod
+Settings	Mga setting
+Settings…	Mga setting…
+Shadow	Anino
+Shadow✓	Anino✓
+Shape / Node	Hugis / Node
+Shape operations (closed shapes)	Mga operasyon sa hugis (saradong hugis)
+Shape operations…	Mga operasyon sa hugis…
+Sharpen	Sharpen
+Show / collapse panels	Ipakita / i-collapse ang mga panel
+Show rulers	Ipakita ang mga ruler
+Show rulers (drag from a ruler to make a guide)	Ipakita ang mga ruler (mag-drag mula sa ruler para gumawa ng gabay)
+Sides (3-30)	Mga gilid (3-30)
+Size	Laki
+Size & position	Laki at posisyon
+Size & position…	Laki at posisyon…
+Size (pt)	Laki (pt)
+Size jitter	Jitter ng laki
+Size must be between 64 and 8192 px	Dapat nasa pagitan ng 64 at 8192 px ang laki
+Size per copy (%)	Laki kada kopya (%)
+Skew	Skew
+Skew…	Skew…
+Sliders, hex, CMYK…	Mga slider, hex, CMYK…
+Sliders: RGB	Mga slider: RGB
+Smaller	Mas maliit
+Smart draw	Smart draw
+Smooth	Makinis
+Smooth curves (off = sharp straight lines)	Makinis na curve (off = matatalim na tuwid na linya)
+Smoothing (tenths of a px)	Pagpapakinis (ikasampu ng px)
+Smudge	Smudge
+Snap radius	Radius ng snap
+Snapping	Snapping
+Solid line	Tuloy-tuloy na linya
+Something went wrong. The details are saved - they will be shown next time the app opens.	May nangyaring mali. Na-save ang mga detalye - ipapakita ito sa susunod na pagbukas ng app.
+Spacing	Agwat
+Spiral	Spiral
+Star	Bituin
+Start opacity %	Opacity sa simula %
+Status	Status
+Step and repeat	Step and repeat
+Step and repeat…	Step and repeat…
+Steps	Mga hakbang
+Straighten edges (reset handles)	Ituwid ang mga gilid (i-reset ang mga handle)
+Streamline	Streamline
+Strength	Lakas
+Style	Estilo
+Style name	Pangalan ng estilo
+Styles	Mga estilo
+Styles…	Mga estilo…
+Stylus pressure changes Freehand width	Binabago ng pressure ng stylus ang kapal ng Freehand
+Subtract	Ibawas
+Subtract (front shape cuts, then removed)	Ibawas (hihiwain ng harap na hugis, tapos aalisin)
+Swap orientation	Ipagpalit ang oryentasyon
+Symbol	Simbolo
+Symbol name	Pangalan ng simbolo
+Symbols	Mga simbolo
+Symbols…	Mga simbolo…
+TIP (shape from a picture)	TIP (hugis mula sa larawan)
+Tap = fill · long-press = outline	I-tap = palaman · pindutin nang matagal = outline
+Tap a setting below to tune it. The preview updates while you slide.	Mag-tap ng setting sa ibaba para i-tune. Nag-a-update ang preview habang nag-slide ka.
+Taper end	Dulo ng taper
+Taper start	Simula ng taper
+Text	Text
+Texture: custom	Texture: pasadya
+The active layer is hidden	Nakatago ang aktibong layer
+The active layer is locked	Naka-lock ang aktibong layer
+The app had a problem last time	Nagka-problema ang app noong nakaraan
+The bottom layer has nothing below it to clip to	Walang nasa ilalim ng pinakababang layer na maaaring pag-clip-an
+The current drawing will be replaced. Save it first if you need it.	Papalitan ang kasalukuyang drawing. I-save muna kung kailangan mo ito.
+This cannot be undone.	Hindi na ito maibabalik.
+This group is empty	Walang laman ang group na ito
+Threshold (darker than this is traced)	Threshold (ita-trace ang mas madilim dito)
+Tidy titles	Ayusin ang mga pamagat
+Tile size (mm)	Laki ng tile (mm)
+Tilt	Tilt
+To object centres	Sa gitna ng mga bagay
+To object edges & corners	Sa gilid at sulok ng mga bagay
+To object nodes	Sa mga node ng mga bagay
+Tolerance	Tolerance
+Tool icon size	Laki ng icon ng tool
+Toolbox	Toolbox
+Tools	Mga tool
+Top	Itaas
+Topz Studio crash report	Ulat ng pag-crash ng Topz Studio
+Touch handle size	Laki ng handle sa pagpindot
+Touch the canvas to pick a colour	Hawakan ang canvas para pumili ng kulay
+Touch to add a point, drag to bend. Drag a point out of the box to remove it.	Pindutin para magdagdag ng punto, i-drag para ibaluktot. I-drag palabas ng kahon ang punto para alisin.
+Trace	Trace
+Trace bitmap - live preview	I-trace ang bitmap - live preview
+Trace bitmap…	I-trace ang bitmap…
+Transform	Transform
+Transparency	Transparency
+Transparency ▸ (uniform = α slider)	Transparency ▸ (uniporme = α slider)
+Transparency…	Transparency…
+Trim (front shape cuts the others, keep it)	Trim (hihiwain ng harap na hugis ang iba, itatago ito)
+Tune	I-tune
+Turn alpha lock off to use this filter	I-off ang alpha lock para magamit ang filter na ito
+Turn with the path = 1	Umikot kasama ng path = 1
+Twist to rotate: 	Ipaikot para mag-rotate: 
+Two-finger tap = undo, three-finger tap = redo	Dalawang daliri na tap = undo, tatlong daliri na tap = redo
+Undo	Ibalik
+Undo steps	Mga hakbang ng undo
+Ungroup	I-ungroup
+Uniform fill	Uniporme na palaman
+Units	Mga unit
+Unsupported image	Hindi suportadong larawan
+Unsupported picture	Hindi suportadong larawan
+Use #RRGGBB	Gamitin ang #RRGGBB
+Use for new shapes	Gamitin para sa mga bagong hugis
+Vanishing point X offset (mm)	X offset ng vanishing point (mm)
+Vanishing point Y offset (mm)	Y offset ng vanishing point (mm)
+Vertical °	Patayo °
+View	View
+View & gestures	View at mga gesture
+Wand	Wand
+Weld (merge into one)	Weld (pagsamahin sa isa)
+White	Puti
+White-area opacity %	Opacity ng puting bahagi %
+Width	Lapad
+Width (px)	Lapad (px)
+You are editing the mask: tap the layer thumbnail first to adjust the layer	Ine-edit mo ang mask: i-tap muna ang thumbnail ng layer para i-adjust ang layer
+You have no custom brushes yet	Wala ka pang mga pasadyang brush
+Zoom 100%	Zoom 100%
+Zoom to page	I-zoom sa pahina
+Zoom to selection	I-zoom sa napili
+↶  Undo	↶  Ibalik
+↷  Redo	↷  Ulitin
+∅ none	∅ wala
+▤  Tidy collapsed titles	▤  Ayusin ang mga naka-collapse na pamagat
+▦  Pages…	▦  Mga pahina…
+▶ Move this page later	▶ Ilipat ang pahinang ito pagkatapos
+◀ Move this page earlier	◀ Ilipat ang pahinang ito bago
+◩  Collapse / show panels	◩  I-collapse / ipakita ang mga panel
+☰  Menu	☰  Menu
+⛶  Fit page	⛶  Isukat ang pahina
+✓  Done – back to painting	✓  Tapos – balik sa pagpipinta
+✓  Finish path	✓  Tapusin ang path
+✓ Apply	✓ Ilapat
+✕ Cancel	✕ Kanselahin
+⧉ Duplicate this page	⧉ I-duplicate ang pahinang ito
+＋ Add page (same size)	＋ Magdagdag ng pahina (parehong laki)
+＋ My colours	＋ Aking mga kulay
+＋ New group…	＋ Bagong group…
+＋ Save	＋ I-save
+＋ Save current style…	＋ I-save ang kasalukuyang estilo…
+＋ Save selection as symbol…	＋ I-save ang napili bilang simbolo…
+＋Layer	＋Layer
+🗑 Delete this page	🗑 Burahin ang pahinang ito
+Appearance…	Itsura…
+Language…	Wika…
+Language	Wika
+Day	Araw
+Night	Gabi
+Follow system	Sundan ang system
+English	English
+Filipino	Filipino
+Break works on the outline only	Ang pagputol ay gumagana sa outline lang
+Export…	I-export…
+Export	I-export
+Import	I-import
+Theme	Tema
+Stylus & touch	Stylus at pagpindot
+Stylus only (fingers do not paint)	Stylus lang (hindi nagpipinta ang daliri)
+Ignore fingers after the pen is used	Huwag pansinin ang daliri pagkatapos gamitin ang pen
+Off	Off
+On	On
+On exit only	Pag-alis lang sa app
+Files & backup	Mga file at backup
+Autosave after a change	Autosave pagkatapos ng pagbabago
+Your drawing is always saved when you leave the app.	Palaging nase-save ang drawing mo kapag umalis ka sa app.
+About	Tungkol dito
+Works fully offline. The app has no internet permission, so nothing leaves your device.	Gumagana nang buong offline. Walang internet permission ang app, kaya walang lumalabas sa device mo.
+Gestures	Mga galaw ng daliri
+Two-finger tap	Tap ng dalawang daliri
+Three-finger tap	Tap ng tatlong daliri
+Hold one finger still (brush tool)	Hawakan ang isang daliri (brush tool)
+Pick colour	Kumuha ng kulay
+Stabiliser (smoother lines)	Stabilizer (mas makinis na linya)
+Brush only	Brush lang
+Taps work with the brush, eraser, smudge and hand tools. A tap is quick and the fingers do not move.	Gumagana ang tap sa brush, eraser, smudge at hand tool. Mabilis ang tap at hindi gumagalaw ang mga daliri.
+Applies to every brush. A brush's own smoothing is used when it is already higher.	Para sa lahat ng brush. Ginagamit ang sariling smoothing ng brush kung mas mataas na ito.
+Hold to snap to a shape (QuickShape)	Hawakan para maging hugis (QuickShape)
+Draw a line, circle, ellipse, rectangle or triangle and keep the pen still at the end: it becomes a perfect shape. Touch a second finger while holding to keep it even (45° line, circle, square). Works with the brush and eraser.	Gumuhit ng linya, bilog, ellipse, rectangle o triangle at huwag igalaw ang pen sa dulo: magiging perpektong hugis ito. Maglagay ng pangalawang daliri habang hawak para pantay (linyang 45°, bilog, parisukat). Gumagana sa brush at eraser.
+Drawing guides	Mga gabay sa pagguhit
+Symmetry	Symmetry
+Mode	Mode
+Mirror left-right	Salamin kaliwa-kanan
+Mirror top-bottom	Salamin itaas-ibaba
+Four-way	Apat na direksyon
+Radial	Radial
+Kaleidoscope	Kaleidoscope
+Segments	Mga bahagi
+Squares	Mga parisukat
+Isometric	Isometric
+Type	Uri
+Spacing (px)	Pagitan (px)
+Show guide lines	Ipakita ang mga linya ng gabay
+Display	Display
+Yes	Oo
+No	Hindi
+Turn all off	Patayin lahat
+The brush and eraser paint mirrored or rotated copies around the middle of the canvas. Smudge is not mirrored.	Ang brush at eraser ay gumuguhit ng salamin o paikot na kopya sa paligid ng gitna ng canvas. Hindi sakop ang smudge.
+Guide lines are only a help on screen: they are not painted and not exported. Symmetry still works when they are hidden.	Pantulong lang sa screen ang mga linya ng gabay: hindi ito ipininta at hindi ie-export. Gumagana pa rin ang symmetry kahit nakatago.
+Ruler	Ruler
+Straight	Tuwid
+Circle	Bilog
+Edit ruler	I-edit ang ruler
+Reset ruler	I-reset ang ruler
+Drag the ruler or its handles to place it, then switch Edit ruler off and draw near it	I-drag ang ruler o ang mga hawakan nito para ilagay, saka patayin ang Edit ruler at gumuhit malapit dito
+A stroke that starts close to the ruler is held to it: a straight line, a circle or an ellipse. Strokes that start elsewhere are free. Works with the brush, eraser and smudge, and together with symmetry.	Ang guhit na nagsisimula malapit sa ruler ay sumusunod dito: tuwid na linya, bilog o ellipse. Malaya ang mga guhit na nagsisimula sa ibang lugar. Gumagana sa brush, eraser at smudge, at kasabay ng symmetry.
+Sample	Pinagkukunan
+Expand	Palawakin
+Current layer	Kasalukuyang layer
+Reference layer	Reference layer
+All layers	Lahat ng layer
+No reference layer yet: open the layer's options and turn Reference on	Wala pang reference layer: buksan ang options ng layer at i-on ang Reference
+Tip: put colours on a layer below your line art, mark the line art as Reference (layer options), set Sample to Reference layer and Expand to 1-2 px.	Tip: ilagay ang mga kulay sa layer sa ilalim ng line art, markahan ang line art bilang Reference (options ng layer), itakda ang Sample sa Reference layer at ang Expand sa 1-2 px.

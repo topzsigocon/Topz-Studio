@@ -34,6 +34,7 @@ import com.topz.studio.drawing.AdjustOp
 import com.topz.studio.drawing.AdjustSession
 import com.topz.studio.drawing.Blends
 import com.topz.studio.drawing.Brush
+import com.topz.studio.drawing.BrushGroups
 import com.topz.studio.drawing.BrushLibrary
 import com.topz.studio.drawing.BrushPreview
 import com.topz.studio.drawing.BrushImporter
@@ -79,7 +80,8 @@ class WorkspaceActivity : AppCompatActivity() {
     private var colorBtn: View? = null
     private var quickHolder: LinearLayout? = null
     private var layersOpen: Boolean? = null     // null = default for the orientation
-    private val layersPanel: LinearLayout by lazy { buildLayersPanel() }
+    private var layersPanelBacking: LinearLayout? = null
+    private val layersPanel: LinearLayout get() = layersPanelBacking ?: buildLayersPanel().also { Lang.view(it); layersPanelBacking = it }
     private lateinit var layerList: LinearLayout
     private lateinit var layerProps: LinearLayout
 
@@ -132,7 +134,9 @@ class WorkspaceActivity : AppCompatActivity() {
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Theme.load(this); Lang.load(this); setTheme(Theme.activityStyle())
         super.onCreate(savedInstanceState)
+        Theme.applyBars(this)
         autosaveFile = File(filesDir, "autosave.topz")
         Fonts.init(filesDir)
         TipStore.dir = File(filesDir, "tips")
@@ -140,8 +144,10 @@ class WorkspaceActivity : AppCompatActivity() {
         pv = PaintView(this)
         pv.onColorPicked = { c -> setColor(c) }
         pv.onDocChanged = { markChanged(); refreshLayers(); updateUndoState() }
-        pv.onMessage = { m -> Toast.makeText(this, m, Toast.LENGTH_SHORT).show() }
+        pv.onMessage = { m -> Toast.makeText(this, Lang.tr(m), Toast.LENGTH_SHORT).show() }
         build()
+        loadSettings()
+        loadGuides()
         restoreAutosave()
     }
 
@@ -178,8 +184,8 @@ class WorkspaceActivity : AppCompatActivity() {
 
     private fun rounded(color: Int, r: Int = 10) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
 
-    private fun msg(m: String) = runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_SHORT).show() }
-    private fun longMsg(m: String) = runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_LONG).show() }
+    private fun msg(m: String) = runOnUiThread { Toast.makeText(this, Lang.tr(m), Toast.LENGTH_SHORT).show() }
+    private fun longMsg(m: String) = runOnUiThread { Toast.makeText(this, Lang.tr(m), Toast.LENGTH_LONG).show() }
 
     private fun iconBtn(path: String, click: () -> Unit): FrameLayout = FrameLayout(this).apply {
         addView(IconView(context, path), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
@@ -189,6 +195,7 @@ class WorkspaceActivity : AppCompatActivity() {
     private fun chip(text: String, click: () -> Unit): TextView = TextView(this).apply {
         this.text = text; textSize = 12f; setTextColor(Theme.METAL)
         background = rounded(Theme.MED_GRAY, 8)
+        minHeight = dp(40); gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(10), dp(6), dp(10), dp(6))
         setOnClickListener { click() }
     }
@@ -238,6 +245,7 @@ class WorkspaceActivity : AppCompatActivity() {
         val open = layersOpen ?: land
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.BLACK) }
         root.addView(topBar(), lp(MATCH, WRAP))
+        root.addView(View(this).apply { setBackgroundColor(Theme.GOLD) }, lp(MATCH, dp(2)))
         if (land) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(pv, lp(0, MATCH, 1f))
@@ -254,8 +262,10 @@ class WorkspaceActivity : AppCompatActivity() {
         val qh = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Theme.DEEP_NAVY) }
         quickHolder = qh
         root.addView(qh, lp(MATCH, WRAP))
+        root.addView(View(this).apply { setBackgroundColor(Theme.GOLD) }, lp(MATCH, dp(1)))
         root.addView(toolBar(), lp(MATCH, dp(60)))
         setContentView(root)
+        Lang.view(root)
         refreshQuick(); refreshToolStates(); refreshLayers(); updateUndoState(); updateColorBtn()
     }
 
@@ -334,6 +344,7 @@ class WorkspaceActivity : AppCompatActivity() {
         val h = quickHolder ?: return
         h.removeAllViews()
         h.addView(contextBar(), lp(MATCH, WRAP))
+        Lang.view(h)
     }
 
     private fun contextBar(): View {
@@ -356,8 +367,19 @@ class WorkspaceActivity : AppCompatActivity() {
                 } else {
                     col.addView(size, lp(MATCH, WRAP)); col.addView(opacity, lp(MATCH, WRAP))
                 }
+                val gr = FlowLayout(this)
+                gr.addView(chip("Guides: " + pv.guides.summary()) { guidesDialog() }, mlp(0, dp(4), dp(6), dp(4)))
+                if (pv.guides.ruler != com.topz.studio.guide.RulerType.OFF) {
+                    gr.addView(chip("Edit ruler: " + if (pv.rulerEdit) "on" else "off") { pv.rulerEdit = !pv.rulerEdit; refreshQuick() }, mlp(0, dp(4), dp(6), dp(4)))
+                    gr.addView(chip("Reset ruler") { pv.resetRuler() }, mlp(0, dp(4), dp(6), dp(4)))
+                }
+                col.addView(gr, lp(MATCH, WRAP))
             }
-            Tool.FILL -> col.addView(slider("Tolerance", 0, 128, pv.fillTolerance) { pv.fillTolerance = it }, lp(MATCH, WRAP))
+            Tool.FILL -> {
+                col.addView(slider("Tolerance", 0, 128, pv.fillTolerance) { pv.fillTolerance = it }, lp(MATCH, WRAP))
+                fillOptions(col)
+                hint("Tip: put colours on a layer below your line art, mark the line art as Reference (layer options), set Sample to Reference layer and Expand to 1-2 px.")
+            }
             Tool.SELECT -> selectBar(col)
             Tool.PICKER -> hint("Touch the canvas to pick a colour")
             Tool.TRANSFORM -> transformBar(col)
@@ -379,7 +401,7 @@ class WorkspaceActivity : AppCompatActivity() {
             val sel = t == pv.tool
             v.background = rounded(if (sel) Theme.GOLD else Theme.DARK_BLUE, 12)
             (v.getChildAt(0) as? IconView)?.let { it.isSelected = sel; it.invalidate() }
-            (v.getChildAt(1) as? TextView)?.setTextColor(if (sel) Theme.DEEP_NAVY else Theme.WHITE)
+            (v.getChildAt(1) as? TextView)?.setTextColor(if (sel) Theme.ON_GOLD else Theme.WHITE)
         }
     }
 
@@ -459,7 +481,7 @@ class WorkspaceActivity : AppCompatActivity() {
                 }, lp(dp(38), dp(38)).also { it.setMargins(dp(4), 0, 0, 0) })
             }
             row.addView(TextView(this).apply {
-                text = (if (l.clip) "↳ " else "") + (if (l.vec != null) "◆ " else "") + l.name; setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(8), 0, dp(4), 0)
+                text = (if (l.clip) "↳ " else "") + (if (l.vec != null) "◆ " else "") + (if (l.reference) "★ " else "") + l.name; tag = "user"; setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(8), 0, dp(4), 0)
                 setOnClickListener { d.active = i; pv.editMask = false; refreshLayers(); refreshQuick() }
                 setOnLongClickListener { renameDialog(l); true }
             }, lp(0, WRAP, 1f))
@@ -468,6 +490,7 @@ class WorkspaceActivity : AppCompatActivity() {
             layerList.addView(row, lp(MATCH, WRAP).also { it.setMargins(0, dp(3), 0, 0) })
         }
         refreshProps()
+        Lang.view(layerList); Lang.view(layerProps)
     }
 
     private fun refreshProps() {
@@ -485,16 +508,17 @@ class WorkspaceActivity : AppCompatActivity() {
             if (d.active == 0) msg("The bottom layer has nothing below it to clip to") else editLayer(l) { clip = !clip }
         }, mlp(0, dp(4), dp(6), 0))
         row.addView(chip("Alpha lock: ${if (l.alphaLock) "on" else "off"}") { editLayer(l) { alphaLock = !alphaLock } }, mlp(0, dp(4), dp(6), 0))
+        row.addView(chip("Reference: ${if (l.reference) "on" else "off"}") { d.setReference(if (l.reference) null else l); afterLayerEdit() }, mlp(0, dp(4), dp(6), 0))
         if (l.mask == null) {
             row.addView(chip("Add mask…") { maskAddDialog(l) }, mlp(0, dp(4), dp(6), 0))
         } else {
             val on = pv.maskEditing()
             row.addView(chip(if (on) "Painting: MASK" else "Painting: layer") { pv.editMask = !pv.editMask; refreshLayers(); refreshQuick() }
-                .apply { if (on) { setTextColor(Theme.DEEP_NAVY); background = rounded(Theme.GOLD, 8) } }, mlp(0, dp(4), dp(6), 0))
+                .apply { if (on) { setTextColor(Theme.ON_GOLD); background = rounded(Theme.GOLD, 8) } }, mlp(0, dp(4), dp(6), 0))
             row.addView(chip("Mask…") { maskMenu(l) }, mlp(0, dp(4), dp(6), 0))
         }
         if (l.vec != null) {
-            row.addView(chip("Edit vector") { editVector() }.apply { setTextColor(Theme.DEEP_NAVY); background = rounded(Theme.GOLD, 8) }, mlp(0, dp(4), dp(6), 0))
+            row.addView(chip("Edit vector") { editVector() }.apply { setTextColor(Theme.ON_GOLD); background = rounded(Theme.GOLD, 8) }, mlp(0, dp(4), dp(6), 0))
             row.addView(chip("Rasterize") {
                 dialog().setTitle("Rasterize this vector layer?")
                     .setMessage("It becomes a normal painted layer you can paint on. It can no longer be edited as vector (you can undo this).")
@@ -622,7 +646,7 @@ class WorkspaceActivity : AppCompatActivity() {
     }
 
     // ---- dialogs ----
-    private fun dialog() = AlertDialog.Builder(this, R.style.AppDialog)
+    private fun dialog(): AlertDialog.Builder = TrBuilder(this, Theme.dialogStyle())
 
     private fun renameDialog(l: PaintLayer) {
         val et = EditText(this).apply { setText(l.name); setTextColor(Theme.WHITE); setSingleLine() }
@@ -645,7 +669,7 @@ class WorkspaceActivity : AppCompatActivity() {
         fun leave(apply: Boolean) { pv.endTransform(apply); pv.tool = Tool.BRUSH; refreshToolStates(); refreshQuick(); updateUndoState(); if (apply) markChanged() }
         val row = FlowLayout(this)
         fun add(v: View) = row.addView(v, mlp(0, dp(4), dp(6), dp(4)))
-        add(chip("✓ Apply") { leave(true) }.apply { setTextColor(Theme.DEEP_NAVY); background = rounded(Theme.GOLD, 8) })
+        add(chip("✓ Apply") { leave(true) }.apply { setTextColor(Theme.ON_GOLD); background = rounded(Theme.GOLD, 8) })
         add(chip("✕ Cancel") { leave(false) })
         add(chip("Flip ↔") { t.flipH = !t.flipH; pv.invalidate() })
         add(chip("Flip ↕") { t.flipV = !t.flipV; pv.invalidate() })
@@ -701,7 +725,7 @@ class WorkspaceActivity : AppCompatActivity() {
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val chans = arrayOf("RGB", "Red", "Green", "Blue")
             val chips = ArrayList<TextView>()
-            fun mark() { chips.forEachIndexed { i, c -> c.setTextColor(if (i == cv.channel) Theme.BLACK else Theme.WHITE); c.background = rounded(if (i == cv.channel) Theme.GOLD else Theme.MED_GRAY, 8) } }
+            fun mark() { chips.forEachIndexed { i, c -> c.setTextColor(if (i == cv.channel) Theme.ON_GOLD else Theme.WHITE); c.background = rounded(if (i == cv.channel) Theme.GOLD else Theme.MED_GRAY, 8) } }
             val row = FlowLayout(this)
             chans.forEachIndexed { i, n -> row.addView(chip(n) { cv.channel = i; mark() }.also { chips.add(it) }, mlp(0, dp(4), dp(6), 0)) }
             row.addView(chip("Reset") { cv.reset() }, mlp(0, dp(4), dp(6), 0))
@@ -819,8 +843,24 @@ class WorkspaceActivity : AppCompatActivity() {
         add(chip("Invert") { pv.invertSelection() })
         add(chip("Clear pixels") { pv.clearSelected() })
         col.addView(row, lp(MATCH, WRAP))
-        if (pv.selShape == SelShape.WAND)
+        if (pv.selShape == SelShape.WAND) {
             col.addView(slider("Tolerance", 0, 128, pv.fillTolerance) { pv.fillTolerance = it }, lp(MATCH, WRAP))
+            fillOptions(col)
+        }
+    }
+
+    /** Sample source and expand for the fill bucket and the magic wand. */
+    private fun fillOptions(col: LinearLayout) {
+        val row = FlowLayout(this)
+        val samples = FillSample.values()
+        row.addView(chip("Sample: " + samples[pv.fillSample.ordinal].label) {
+            pv.fillSample = samples[(pv.fillSample.ordinal + 1) % samples.size]; refreshQuick()
+        }, mlp(0, dp(4), dp(6), dp(4)))
+        val ex = listOf(0, 1, 2, 3, 4, 6, 8)
+        row.addView(chip("Expand: " + pv.fillExpand + " px") {
+            pv.fillExpand = ex[(ex.indexOf(pv.fillExpand).coerceAtLeast(0) + 1) % ex.size]; refreshQuick()
+        }, mlp(0, dp(4), dp(6), dp(4)))
+        col.addView(row, lp(MATCH, WRAP))
     }
 
     private fun saveBrushes() {
@@ -841,6 +881,23 @@ class WorkspaceActivity : AppCompatActivity() {
     }
 
     private var libCategory = "All"
+    /** Group being exported by the next export (null = all custom brushes). */
+    private var exportGroup: String? = null
+
+    private fun isUserGroup(c: String) = BrushLibrary.userGroups().any { it.equals(c, true) }
+
+    /** Pick a group (or create one) and run [done] with its name. */
+    private fun groupPicker(title: String, current: String?, done: (String) -> Unit) {
+        val groups = BrushLibrary.userGroups()
+        val items = (groups.map { it + " (" + BrushLibrary.brushesIn(it).size + ")" + if (it.equals(current, true)) "  ✓" else "" } + "＋ New group…").toTypedArray()
+        dialog().setTitle(title).setItems(items) { _, i ->
+            if (i < groups.size) done(groups[i])
+            else nameDialog("New group", "") { n ->
+                val err = BrushLibrary.addGroup(n)
+                if (err != null) msg(err) else { saveBrushes(); done(BrushGroups.clean(n)) }
+            }
+        }.show()
+    }
 
     private fun brushLibraryDialog() {
         var dlg: AlertDialog? = null
@@ -848,10 +905,39 @@ class WorkspaceActivity : AppCompatActivity() {
         col.addView(TextView(this).apply { text = "Current: ${pv.brush.name}"; setTextColor(Theme.METAL); textSize = 13f })
         val cats = FlowLayout(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val manage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun fill() {
             list.removeAllViews()
-            val shown = BrushLibrary.presets.filter { libCategory == "All" || it.category == libCategory }
-            if (shown.isEmpty()) list.addView(TextView(this).apply { text = "No brushes in this category"; setTextColor(Theme.WHITE); setPadding(0, dp(12), 0, dp(12)) })
+            if (libCategory != "All" && BrushLibrary.categories.none { it == libCategory } && !isUserGroup(libCategory)) libCategory = "All"
+            val shown = BrushLibrary.presets.filter { libCategory == "All" || it.category.equals(libCategory, true) }
+            manage.removeAllViews()
+            if (isUserGroup(libCategory)) {
+                val g = libCategory
+                manage.addView(TextView(this).apply { text = "Group: $g — ${BrushLibrary.brushesIn(g).size} brush(es)"; setTextColor(Theme.METAL); textSize = 12f }, lp(MATCH, WRAP))
+                val mrow = FlowLayout(this)
+                if (!g.equals(BrushGroups.DEFAULT, true)) {
+                    mrow.addView(chip("Rename group") {
+                        nameDialog("Rename group", g) { n ->
+                            val err = BrushLibrary.renameGroup(g, n)
+                            if (err != null) msg(err) else { libCategory = BrushGroups.clean(n); saveBrushes(); dlg?.dismiss(); brushLibraryDialog() }
+                        }
+                    }, mlp(0, dp(4), dp(6), 0))
+                    mrow.addView(chip("Delete group") {
+                        val n = BrushLibrary.brushesIn(g).size
+                        if (n == 0) { BrushLibrary.deleteGroup(g, false); libCategory = "All"; saveBrushes(); dlg?.dismiss(); brushLibraryDialog() }
+                        else dialog().setTitle("Delete \"$g\"?").setMessage("The group has $n brush(es).")
+                            .setPositiveButton("Move to Custom") { _, _ -> BrushLibrary.deleteGroup(g, false); libCategory = "All"; saveBrushes(); dlg?.dismiss(); brushLibraryDialog() }
+                            .setNeutralButton("Delete brushes too") { _, _ -> BrushLibrary.deleteGroup(g, true); libCategory = "All"; saveBrushes(); dlg?.dismiss(); brushLibraryDialog() }
+                            .setNegativeButton("Cancel", null).show()
+                    }, mlp(0, dp(4), dp(6), 0))
+                }
+                mrow.addView(chip("Export group…") {
+                    if (BrushLibrary.brushesIn(g).isEmpty()) msg("This group is empty")
+                    else { exportGroup = g; dlg?.dismiss(); brushExportLauncher.launch("topz-" + g.replace(Regex("[^A-Za-z0-9_-]+"), "_") + ".topzbrush" to "application/octet-stream") }
+                }, mlp(0, dp(4), dp(6), 0))
+                manage.addView(mrow, lp(MATCH, WRAP))
+            }
+            if (shown.isEmpty()) list.addView(TextView(this).apply { text = "No brushes here"; setTextColor(Theme.WHITE); setPadding(0, dp(12), 0, dp(12)) })
             for (b in shown) {
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -864,8 +950,11 @@ class WorkspaceActivity : AppCompatActivity() {
                 row.addView(prev, lp(dp(120), dp(36)))
                 row.addView(TextView(this).apply {
                     text = b.name + if (!b.builtIn) " ★" else ""
-                    setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(10), 0, 0, 0)
+                    tag = "user"; setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(10), 0, 0, 0)
                 }, lp(0, WRAP, 1f))
+                if (!b.builtIn) row.addView(chip("Move") {
+                    groupPicker("Move \"${b.name}\" to", b.category) { g -> BrushLibrary.moveToGroup(b, g); saveBrushes(); dlg?.dismiss(); brushLibraryDialog() }
+                }, mlp(dp(6), 0, 0, 0))
                 row.addView(chip("Tune") { useBrush(b); dlg?.dismiss(); brushEditor() }, mlp(dp(6), 0, 0, 0))
                 row.setOnClickListener { useBrush(b); dlg?.dismiss() }
                 if (!b.builtIn) row.setOnLongClickListener { customBrushMenu(b) { dlg?.dismiss(); brushLibraryDialog() }; true }
@@ -877,23 +966,33 @@ class WorkspaceActivity : AppCompatActivity() {
                 list.addView(row, lp(MATCH, WRAP).also { it.setMargins(0, dp(3), 0, 0) })
             }
         }
-        for (c in listOf("All") + BrushLibrary.categories) {
-            cats.addView(chip(c) { libCategory = c; fill() }, mlp(0, dp(4), dp(6), 0))
+        val tabs = listOf("All") + BrushLibrary.builtInCategories + BrushLibrary.userGroups()
+        for (c in tabs) {
+            val label = if (isUserGroup(c)) c + " (" + BrushLibrary.brushesIn(c).size + ")" else c
+            cats.addView(chip(label) { libCategory = c; fill() }, mlp(0, dp(4), dp(6), 0))
         }
         col.addView(cats, lp(MATCH, WRAP))
+        col.addView(manage, lp(MATCH, WRAP))
         col.addView(list, lp(MATCH, WRAP).also { it.setMargins(0, dp(8), 0, 0) })
         val acts = FlowLayout(this)
         acts.addView(chip("Edit current") { dlg?.dismiss(); brushEditor() }, mlp(0, dp(10), dp(6), 0))
         acts.addView(chip("Save current as…") {
             nameDialog("Save brush as", pv.brush.name) { n ->
-                BrushLibrary.addUser(pv.brush.copy(name = n, category = "Custom")); saveBrushes()
-                msg("Saved to Custom"); dlg?.dismiss(); brushLibraryDialog()
+                val g = if (isUserGroup(libCategory)) libCategory else BrushGroups.DEFAULT
+                BrushLibrary.addUser(pv.brush.copy(name = n, category = g)); saveBrushes()
+                msg("Saved to $g"); dlg?.dismiss(); brushLibraryDialog()
+            }
+        }, mlp(0, dp(10), dp(6), 0))
+        acts.addView(chip("New group…") {
+            nameDialog("New group", "") { n ->
+                val err = BrushLibrary.addGroup(n)
+                if (err != null) msg(err) else { libCategory = BrushGroups.clean(n); saveBrushes(); dlg?.dismiss(); brushLibraryDialog() }
             }
         }, mlp(0, dp(10), dp(6), 0))
         acts.addView(chip("Import…") { dlg?.dismiss(); brushImportLauncher.launch(arrayOf("*/*")) }, mlp(0, dp(10), dp(6), 0))
         acts.addView(chip("Export custom…") {
             if (BrushLibrary.user.isEmpty()) msg("You have no custom brushes yet")
-            else { dlg?.dismiss(); brushExportLauncher.launch("topz-brushes.topzbrush" to "application/octet-stream") }
+            else { exportGroup = null; dlg?.dismiss(); brushExportLauncher.launch("topz-brushes.topzbrush" to "application/octet-stream") }
         }, mlp(0, dp(10), dp(6), 0))
         col.addView(acts, lp(MATCH, WRAP))
         fill()
@@ -903,10 +1002,11 @@ class WorkspaceActivity : AppCompatActivity() {
     }
 
     private fun customBrushMenu(b: Brush, after: () -> Unit) {
-        dialog().setTitle(b.name).setItems(arrayOf("Rename", "Duplicate", "Delete")) { _, i ->
+        dialog().setTitle(b.name).setItems(arrayOf("Rename", "Duplicate", "Move to group…", "Delete")) { _, i ->
             when (i) {
                 0 -> nameDialog("Brush name", b.name) { n -> b.name = BrushLibrary.uniqueName(n); saveBrushes(); after() }
-                1 -> { BrushLibrary.duplicate(b); saveBrushes(); after() }
+                1 -> { val c = BrushLibrary.duplicate(b); c.category = b.category; saveBrushes(); after() }
+                2 -> groupPicker("Move to", b.category) { g -> BrushLibrary.moveToGroup(b, g); saveBrushes(); after() }
                 else -> { BrushLibrary.delete(b); saveBrushes(); after() }
             }
         }.show()
@@ -937,7 +1037,7 @@ class WorkspaceActivity : AppCompatActivity() {
             for ((st, c) in chips) {
                 val on = st === selected
                 c.text = "${st.label}  ${st.get()}${st.unit}"
-                c.setTextColor(if (on) Theme.BLACK else Theme.WHITE)
+                c.setTextColor(if (on) Theme.ON_GOLD else Theme.WHITE)
                 c.background = rounded(if (on) Theme.GOLD else Theme.MED_GRAY, 8)
             }
         }
@@ -1085,6 +1185,7 @@ class WorkspaceActivity : AppCompatActivity() {
             try {
                 val base = (uri.lastPathSegment ?: "Imported").substringAfterLast('/').substringAfterLast(':').substringBeforeLast('.').ifBlank { "Imported" }
                 var note = ""
+                var fromForeign = true
                 val list: List<Brush> = contentResolver.openInputStream(uri)?.use { ins ->
                     val bi = BufferedInputStream(ins, 65536)
                     bi.mark(16)
@@ -1106,16 +1207,24 @@ class WorkspaceActivity : AppCompatActivity() {
                         val bytes = bi.readBytes()
                         if (bytes.size > 80 * 1024 * 1024) throw IOException("File is too large")
                         when (BrushImporter.sniff(bytes)) {
-                            BrushImporter.Kind.TOPZ -> BrushLibrary.fromJson(String(bytes, Charsets.UTF_8))
+                            BrushImporter.Kind.TOPZ -> { fromForeign = false; BrushLibrary.fromJson(String(bytes, Charsets.UTF_8)) }
                             BrushImporter.Kind.ABR -> BrushImporter.fromAbr(bytes, base)
                             BrushImporter.Kind.PROCREATE -> emptyList()
                         }
                     }
                 } ?: throw IOException("Cannot open the file")
                 runOnUiThread {
-                    for (b in list) BrushLibrary.addUser(b.copy(category = "Custom"))
+                    // Procreate / ABR sets get their own group named after the file; Topz files keep their groups
+                    val foreign = list.isNotEmpty() && list.all { it.category.equals("Custom", true) || BrushLibrary.categories.any { c -> c.equals(it.category, true) } } && fromForeign
+                    var where = "Custom"
+                    val toAdd = if (foreign) {
+                        where = BrushGroups.unique(base, BrushLibrary.userGroups(), BrushLibrary.categories)
+                        BrushLibrary.groups.add(where)
+                        list.map { it.copy(category = where) }
+                    } else BrushLibrary.adoptGroups(list)
+                    for (b in toAdd) BrushLibrary.addUser(b)
                     saveBrushes()
-                    longMsg(if (list.isEmpty()) "No brushes found in this file" else "Imported ${list.size} brush(es) into Custom" + if (note.isNotEmpty()) ". Note: $note" else "")
+                    longMsg(if (list.isEmpty()) "No brushes found in this file" else "Imported ${list.size} brush(es) into " + (if (foreign) "group \"$where\"" else "your groups") + if (note.isNotEmpty()) ". Note: $note" else "")
                 }
             } catch (e: OutOfMemoryError) {
                 longMsg("Not enough memory to import this brush file")
@@ -1128,12 +1237,14 @@ class WorkspaceActivity : AppCompatActivity() {
     }
 
     private fun exportBrushes(uri: Uri) {
-        val text = BrushLibrary.toJson(BrushLibrary.user.toList())
+        val g = exportGroup; exportGroup = null
+        val text = if (g == null) BrushLibrary.toJson(BrushLibrary.user.toList(), true, BrushLibrary.groups.toList())
+                   else BrushLibrary.toJson(BrushLibrary.brushesIn(g), true, listOf(g))
         Thread {
             try {
                 val os = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open the file")
                 os.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-                msg("Exported custom brushes")
+                msg(if (g == null) "Exported custom brushes" else "Exported group \"$g\"")
             } catch (e: Exception) {
                 msg("Export failed: ${e.message}")
             }
@@ -1173,9 +1284,8 @@ class WorkspaceActivity : AppCompatActivity() {
     private fun fileMenu() {
         pv.endTransform(true)
         val items = arrayOf(
-            "New canvas…", "Open project (.topz or .psd)…", "Save", "Save as…", "Export image (PNG / JPEG / WebP)…",
-            "Export SVG (vector layers stay vector)…", "Export PDF…", "Export PSD (Photoshop, with layers)…",
-            "Import image as layer…", "Import SVG as vector layer…", "Adjustments (colour, blur, sharpen)…", "Fit canvas to screen", "Stylus only: ${if (pv.stylusOnly) "on" else "off"}"
+            "New canvas…", "Open project (.topz or .psd)…", "Save", "Save as…", "Export…", "Import…",
+            "Adjustments (colour, blur, sharpen)…", "Fit canvas to screen", "Settings…"
         )
         dialog().setTitle("Topz Studio").setItems(items) { _, i ->
             when (i) {
@@ -1183,17 +1293,168 @@ class WorkspaceActivity : AppCompatActivity() {
                 1 -> openLauncher.launch(arrayOf("*/*"))
                 2 -> { val u = currentUri; if (u != null) saveTo(u) else saveAsLauncher.launch("drawing.topz" to "application/octet-stream") }
                 3 -> saveAsLauncher.launch("drawing.topz" to "application/octet-stream")
-                4 -> exportDialog()
-                5 -> { vecKind = "svg"; vecExportLauncher.launch("topz-drawing.svg" to "image/svg+xml") }
-                6 -> { vecKind = "pdf"; vecExportLauncher.launch("topz-drawing.pdf" to "application/pdf") }
-                7 -> psdExportLauncher.launch("topz-drawing.psd" to "image/vnd.adobe.photoshop")
-                8 -> importLauncher.launch(arrayOf("image/*"))
-                9 -> svgImportLauncher.launch(arrayOf("*/*"))
-                10 -> adjustMenu()
-                11 -> pv.fit()
-                else -> pv.stylusOnly = !pv.stylusOnly
+                4 -> exportMenu()
+                5 -> importMenu()
+                6 -> adjustMenu()
+                7 -> pv.fit()
+                else -> settingsDialog()
             }
         }.show()
+    }
+
+    private fun exportMenu() {
+        val items = arrayOf("Export image (PNG / JPEG / WebP)…", "Export SVG (vector layers stay vector)…", "Export PDF…", "Export PSD (Photoshop, with layers)…")
+        dialog().setTitle("Export").setItems(items) { _, i ->
+            when (i) {
+                0 -> exportDialog()
+                1 -> { vecKind = "svg"; vecExportLauncher.launch("topz-drawing.svg" to "image/svg+xml") }
+                2 -> { vecKind = "pdf"; vecExportLauncher.launch("topz-drawing.pdf" to "application/pdf") }
+                else -> psdExportLauncher.launch("topz-drawing.psd" to "image/vnd.adobe.photoshop")
+            }
+        }.show()
+    }
+
+    private fun importMenu() {
+        dialog().setTitle("Import").setItems(arrayOf("Import image as layer…", "Import SVG as vector layer…")) { _, i ->
+            if (i == 0) importLauncher.launch(arrayOf("image/*")) else svgImportLauncher.launch(arrayOf("*/*"))
+        }.show()
+    }
+
+    // ---- drawing guides (symmetry + grid) ----
+    private fun loadGuides() {
+        val keys = listOf("sym", "segments", "grid", "gridSpacing", "show", "ruler")
+        pv.guides = com.topz.studio.guide.DrawingGuides.fromMap(keys.associateWith { prefs.getString("guide_$it", null) })
+    }
+
+    private fun saveGuides() {
+        val e = prefs.edit(); for ((k, v) in pv.guides.toMap()) e.putString("guide_$k", v); e.apply()
+        pv.guides = pv.guides   // redraw and rebuild the grid
+        refreshQuick()
+    }
+
+    private fun guidesDialog() {
+        var dlg: AlertDialog? = null
+        val g = pv.guides
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(8)) }
+        fun section(t: String) = col.addView(TextView(this).apply {
+            text = t; setTextColor(Theme.METAL); textSize = 12f; setTypeface(typeface, Typeface.BOLD); setPadding(0, dp(14), 0, dp(4))
+        })
+        fun note(t: String) = col.addView(TextView(this).apply { text = t; setTextColor(Theme.MUTED); textSize = 11f; setPadding(0, dp(2), 0, 0) })
+        fun choice(label: String, opts: List<String>, sel: Int, pick: (Int) -> Unit) {
+            col.addView(TextView(this).apply { text = label; setTextColor(Theme.WHITE); textSize = 13f; setPadding(0, dp(8), 0, dp(2)) })
+            val row = FlowLayout(this); val chips = ArrayList<TextView>()
+            fun mark(sel: Int) = chips.forEachIndexed { i, c ->
+                c.setTextColor(if (i == sel) Theme.ON_GOLD else Theme.METAL); c.background = rounded(if (i == sel) Theme.GOLD else Theme.MED_GRAY, 8)
+            }
+            opts.forEachIndexed { i, o -> chips.add(chip(o) { mark(i); pick(i) }); row.addView(chips[i], mlp(0, dp(4), dp(6), 0)) }
+            mark(sel); col.addView(row, lp(MATCH, WRAP))
+        }
+        section("Symmetry")
+        val modes = com.topz.studio.guide.SymMode.values()
+        choice("Mode", modes.map { it.label }, modes.indexOf(g.sym)) { i -> g.sym = modes[i]; saveGuides(); dlg?.dismiss(); guidesDialog() }
+        if (g.sym == com.topz.studio.guide.SymMode.RADIAL || g.sym == com.topz.studio.guide.SymMode.KALEIDO) {
+            val segs = (com.topz.studio.guide.Symmetry.MIN_SEGMENTS..com.topz.studio.guide.Symmetry.MAX_SEGMENTS).toList()
+            choice("Segments", segs.map { it.toString() }, segs.indexOf(g.segments).coerceAtLeast(0)) { i -> g.segments = segs[i]; saveGuides() }
+        }
+        note("The brush and eraser paint mirrored or rotated copies around the middle of the canvas. Smudge is not mirrored.")
+        section("Grid")
+        val types = com.topz.studio.guide.GridType.values()
+        choice("Type", types.map { it.label }, types.indexOf(g.grid)) { i -> g.grid = types[i]; saveGuides() }
+        val sp = com.topz.studio.guide.DrawingGuides.SPACINGS
+        choice("Spacing (px)", sp.map { it.toString() }, sp.indexOf(g.gridSpacing).coerceAtLeast(0)) { i -> g.gridSpacing = sp[i]; saveGuides() }
+        section("Ruler")
+        val rts = com.topz.studio.guide.RulerType.values()
+        choice("Type", rts.map { it.label }, rts.indexOf(g.ruler)) { i ->
+            g.ruler = rts[i]; saveGuides(); pv.rulerEdit = rts[i] != com.topz.studio.guide.RulerType.OFF; refreshQuick(); dlg?.dismiss()
+            if (rts[i] != com.topz.studio.guide.RulerType.OFF) msg("Drag the ruler or its handles to place it, then switch Edit ruler off and draw near it")
+        }
+        note("A stroke that starts close to the ruler is held to it: a straight line, a circle or an ellipse. Strokes that start elsewhere are free. Works with the brush, eraser and smudge, and together with symmetry.")
+        section("Display")
+        choice("Show guide lines", listOf("Yes", "No"), if (g.showLines) 0 else 1) { i -> g.showLines = i == 0; saveGuides() }
+        note("Guide lines are only a help on screen: they are not painted and not exported. Symmetry still works when they are hidden.")
+        dlg = dialog().setTitle("Drawing guides").setView(ScrollView(this).apply { addView(col) })
+            .setNeutralButton("Turn all off") { _, _ -> g.sym = com.topz.studio.guide.SymMode.OFF; g.grid = com.topz.studio.guide.GridType.OFF; g.ruler = com.topz.studio.guide.RulerType.OFF; saveGuides() }
+            .setPositiveButton("Close", null).create()
+        dlg.show()
+    }
+
+    // ---- settings ----
+    private val settings = com.topz.studio.settings.AppSettings()
+
+    private fun loadSettings() {
+        val loaded = com.topz.studio.settings.AppSettings.fromMap(com.topz.studio.settings.AppSettings.KEYS.associateWith { prefs.getString("set_$it", null) })
+        settings.copyFrom(loaded)
+        applySettings()
+    }
+
+    private fun saveSettings() {
+        val e = prefs.edit(); for ((k, v) in settings.toMap()) e.putString("set_$k", v); e.apply()
+        applySettings()
+    }
+
+    private fun applySettings() {
+        pv.stylusOnly = settings.stylusOnly; pv.palmMs = settings.palmMs.toLong()
+        pv.twoTapAction = settings.twoTap; pv.threeTapAction = settings.threeTap; pv.longPressAction = settings.longPress
+        pv.stabiliser = settings.stabiliser; pv.quickShapeMs = settings.quickShapeMs
+    }
+
+    private fun applyAppearance(m: com.topz.studio.theme.ThemePalette.Mode) {
+        Theme.set(this, m); setTheme(Theme.activityStyle()); Theme.applyBars(this)
+        layersPanelBacking = null; build()
+    }
+
+    private fun applyLanguage(l: com.topz.studio.i18n.I18n.Lang) { Lang.set(this, l); layersPanelBacking = null; build() }
+
+    /** One screen for everything that can be set, in sections. */
+    private fun settingsDialog() {
+        var dlg: AlertDialog? = null
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(8)) }
+        fun section(t: String) = col.addView(TextView(this).apply {
+            text = t; setTextColor(Theme.METAL); textSize = 12f; setTypeface(typeface, Typeface.BOLD); setPadding(0, dp(16), 0, dp(4))
+        })
+        fun note(t: String) = col.addView(TextView(this).apply { text = t; setTextColor(Theme.MUTED); textSize = 11f; setPadding(0, dp(2), 0, 0) })
+        fun choice(label: String, opts: List<String>, sel: Int, pick: (Int) -> Unit) {
+            col.addView(TextView(this).apply { text = label; setTextColor(Theme.WHITE); textSize = 13f; setPadding(0, dp(8), 0, dp(2)) })
+            val row = FlowLayout(this); val chips = ArrayList<TextView>()
+            fun mark(sel: Int) = chips.forEachIndexed { i, c ->
+                c.setTextColor(if (i == sel) Theme.ON_GOLD else Theme.METAL); c.background = rounded(if (i == sel) Theme.GOLD else Theme.MED_GRAY, 8)
+            }
+            opts.forEachIndexed { i, o -> chips.add(chip(o) { mark(i); pick(i) }); row.addView(chips[i], mlp(0, dp(4), dp(6), 0)) }
+            mark(sel); col.addView(row, lp(MATCH, WRAP))
+        }
+        section("Appearance")
+        val modes = com.topz.studio.theme.ThemePalette.Mode.values()
+        choice("Theme", modes.map { it.label }, modes.indexOf(Theme.mode)) { i -> dlg?.dismiss(); applyAppearance(modes[i]); settingsDialog() }
+        val langs = com.topz.studio.i18n.I18n.Lang.values()
+        choice("Language", langs.map { it.label }, langs.indexOf(Lang.current)) { i -> dlg?.dismiss(); applyLanguage(langs[i]); settingsDialog() }
+        section("Stylus & touch")
+        choice("Stylus only (fingers do not paint)", listOf("Off", "On"), if (settings.stylusOnly) 1 else 0) { i -> settings.stylusOnly = i == 1; saveSettings() }
+        val po = com.topz.studio.settings.AppSettings.PALM_OPTIONS
+        choice("Ignore fingers after the pen is used", po.map { settings.palmLabel(it) }, po.indexOf(settings.palmMs).coerceAtLeast(0)) { i -> settings.palmMs = po[i]; saveSettings() }
+        section("Gestures")
+        val tapA = com.topz.studio.settings.AppSettings.TAP_ACTIONS
+        choice("Two-finger tap", tapA.map { it.label }, tapA.indexOf(settings.twoTap).coerceAtLeast(0)) { i -> settings.twoTap = tapA[i]; saveSettings() }
+        choice("Three-finger tap", tapA.map { it.label }, tapA.indexOf(settings.threeTap).coerceAtLeast(0)) { i -> settings.threeTap = tapA[i]; saveSettings() }
+        val holdA = com.topz.studio.settings.AppSettings.HOLD_ACTIONS
+        choice("Hold one finger still (brush tool)", holdA.map { it.label }, holdA.indexOf(settings.longPress).coerceAtLeast(0)) { i -> settings.longPress = holdA[i]; saveSettings() }
+        note("Taps work with the brush, eraser, smudge and hand tools. A tap is quick and the fingers do not move.")
+        section("Drawing")
+        val so = com.topz.studio.settings.AppSettings.STABILISER_OPTIONS
+        choice("Stabiliser (smoother lines)", so.map { settings.stabiliserLabel(it) }, so.indexOf(settings.stabiliser).coerceAtLeast(0)) { i -> settings.stabiliser = so[i]; saveSettings() }
+        note("Applies to every brush. A brush's own smoothing is used when it is already higher.")
+        val qo = com.topz.studio.settings.AppSettings.QUICKSHAPE_OPTIONS
+        choice("Hold to snap to a shape (QuickShape)", qo.map { settings.quickShapeLabel(it) }, qo.indexOf(settings.quickShapeMs).coerceAtLeast(0)) { i -> settings.quickShapeMs = qo[i]; saveSettings() }
+        note("Draw a line, circle, ellipse, rectangle or triangle and keep the pen still at the end: it becomes a perfect shape. Touch a second finger while holding to keep it even (45° line, circle, square). Works with the brush and eraser.")
+        section("Files & backup")
+        val ao = com.topz.studio.settings.AppSettings.AUTOSAVE_OPTIONS
+        choice("Autosave after a change", ao.map { settings.autosaveLabel(it) }, ao.indexOf(settings.autosaveSec).coerceAtLeast(0)) { i -> settings.autosaveSec = ao[i]; saveSettings() }
+        note("Your drawing is always saved when you leave the app.")
+        section("About")
+        val ver = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+        col.addView(TextView(this).apply { text = "Topz Studio  v$ver"; setTextColor(Theme.WHITE); textSize = 13f })
+        note("Works fully offline. The app has no internet permission, so nothing leaves your device.")
+        dlg = dialog().setTitle("Settings").setView(ScrollView(this).apply { addView(col) }).setPositiveButton("Close", null).create()
+        dlg.show()
     }
 
     private fun exportDialog() {
@@ -1219,7 +1480,7 @@ class WorkspaceActivity : AppCompatActivity() {
 
     private fun customCanvasDialog() {
         fun field(hint: String) = EditText(this).apply {
-            this.hint = hint; inputType = InputType.TYPE_CLASS_NUMBER; setTextColor(Theme.WHITE); setHintTextColor(Theme.MED_GRAY)
+            this.hint = hint; inputType = InputType.TYPE_CLASS_NUMBER; setTextColor(Theme.WHITE); setHintTextColor(Theme.HINT)
         }
         val w = field("Width (px)"); val h = field("Height (px)")
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), 0) }
@@ -1325,7 +1586,7 @@ class WorkspaceActivity : AppCompatActivity() {
     private fun markChanged() {
         changed = true
         handler.removeCallbacks(autosaveTask)
-        handler.postDelayed(autosaveTask, 20_000L)
+        if (settings.autosaveSec > 0) handler.postDelayed(autosaveTask, settings.autosaveSec * 1000L)
     }
 
     private fun autosave() {
