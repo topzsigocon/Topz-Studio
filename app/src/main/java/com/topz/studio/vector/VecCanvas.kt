@@ -3,7 +3,12 @@ package com.topz.studio.vector
 import com.topz.studio.workspace.Theme
 import com.topz.studio.vecedit.CAnchor
 import com.topz.studio.vecedit.CurvaturePen
+import com.topz.studio.vecedit.Connector
+import com.topz.studio.vecedit.Dimension
 import com.topz.studio.vecedit.FaceSampler
+import com.topz.studio.vecedit.Layout
+import com.topz.studio.vecedit.SmartGuides
+import com.topz.studio.vecedit.Box as VRect
 import com.topz.studio.vecedit.WidthProfile
 import android.content.Context
 import android.graphics.*
@@ -33,6 +38,7 @@ enum class Tool(val label: String, val icon: String) {
     SMART("Smart draw", "M3 18c3-7 6-7 8-3s5 2 8-5|M18 2.5v4 M16 4.5h4"),
     RECT("Rectangle", "~M4 6h16v12H4z|M4 6h16v12H4z"),
     RECT3("3-pt Rect", "~M4 15L9 5l11 4-5 10z|M4 15L9 5l11 4-5 10z|@M2.5 13.5h3v3h-3z|@M7.5 3.5h3v3h-3z|@M13.5 17.5h3v3h-3z"),
+    DIMENSION("Dimension", "M3 17h18|M3 13v8 M21 13v8|M7 10h10|M9.5 8l-2.5 2 2.5 2 M14.5 8l2.5 2-2.5 2"),
     ELLIPSE("Ellipse", "~M3 12a9 6 0 1 0 18 0a9 6 0 1 0-18 0|M3 12a9 6 0 1 0 18 0a9 6 0 1 0-18 0"),
     ELLIPSE3("3-pt Ellipse", "~M5 17a9 5-35 1 0 14-10a9 5-35 1 0-14 10z|M5 17a9 5-35 1 0 14-10a9 5-35 1 0-14 10z|@M3.5 15.5h3v3h-3z|@M17.5 5.5h3v3h-3z"),
     POLYGON("Polygon", "~M12 3l8 4.5v9L12 21l-8-4.5v-9z|M12 3l8 4.5v9L12 21l-8-4.5v-9z"),
@@ -118,6 +124,11 @@ class VecCanvas(ctx: Context) : View(ctx) {
     private val curve = ArrayList<CAnchor>(); private var curveSel = -1; private var curveNew = false
     private var lastToggle = -1; private var lastToggleT = 0L
     private var wIdx = -1; private var wNew = false
+    /** Smart guides: while dragging, snap to the edges / centres of other objects and the page and show the guide lines. */
+    var smartGuides = true
+    private var smartLines: List<SmartGuides.Line> = emptyList()
+    var dimOffset = 6f
+    private val smartP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF2D95.toInt(); style = Paint.Style.STROKE; strokeWidth = 2f }
     /** Shape Builder: false = merge the dragged regions into one shape, true = erase them from the selected shapes. */
     var builderErase = false
     private var p3 = 0; private var b1x = 0f; private var b1y = 0f; private var b2x = 0f; private var b2y = 0f
@@ -346,7 +357,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
         mode == M_LASSO && fh.size > 1 -> Path().apply { moveTo(fh[0].x, fh[0].y); for (i in 1 until fh.size) lineTo(fh[i].x, fh[i].y); close() }
         (mode == M_FH || mode == M_BUILD) && fh.size > 1 -> Path().apply { moveTo(fh[0].x, fh[0].y); for (i in 1 until fh.size) lineTo(fh[i].x, fh[i].y) }
         mode == M_SHAPE && (tool == Tool.CROP || tool == Tool.TEXT) -> Path().apply { addRect(min(sx0, cx), min(sy0, cy), max(sx0, cx), max(sy0, cy), Path.Direction.CW) }
-        mode == M_SHAPE && (tool == Tool.FILL || tool == Tool.TRANS || tool == Tool.KNIFE || tool == Tool.RECT3 || tool == Tool.ELLIPSE3) -> Path().apply { moveTo(sx0, sy0); lineTo(cx, cy) }
+        mode == M_SHAPE && (tool == Tool.FILL || tool == Tool.TRANS || tool == Tool.KNIFE || tool == Tool.DIMENSION || tool == Tool.RECT3 || tool == Tool.ELLIPSE3) -> Path().apply { moveTo(sx0, sy0); lineTo(cx, cy) }
         mode == M_SHAPE -> buildShape()?.path()
         else -> null
     }
@@ -414,6 +425,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
                 c.drawCircle(scrX(fr[0]), scrY(fr[1]), 4f * handleScale, hGold)
             }
         } }
+        for (ln in smartLines) { if (ln.vertical) c.drawLine(scrX(ln.pos), scrY(ln.from), scrX(ln.pos), scrY(ln.to), smartP) else c.drawLine(scrX(ln.from), scrY(ln.pos), scrX(ln.to), scrY(ln.pos), smartP) }
         if (mode == M_MARQ) c.drawRect(scrX(min(ox0, pdx)), scrY(min(oy0, pdy)), scrX(max(ox0, pdx)), scrY(max(oy0, pdy)), selP)
     }
 
@@ -462,7 +474,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
 
     private fun cancelGesture() {
         if (gCk && uStack.isNotEmpty()) { doc.objs = uStack.removeLast().toMutableList(); sel.clear() }
-        mode = M_NONE; gCk = false; fh.clear(); invalidate()
+        mode = M_NONE; gCk = false; fh.clear(); smartLines = emptyList(); invalidate()
     }
 
     private fun down(x: Float, y: Float) {
@@ -508,7 +520,12 @@ class VecCanvas(ctx: Context) : View(ctx) {
             M_MOVE -> if (moved) {
                 ensureCk(); rawDx += rx - pdx; rawDy += ry - pdy
                 val b = selBounds()!!; val t = snapPt(sb.left + rawDx, sb.top + rawDy)
-                transformSel(Matrix().apply { setTranslate(t.x - b.left, t.y - b.top) })
+                var mx = t.x; var my = t.y; smartLines = emptyList()
+                if (smartGuides) {
+                    val r = SmartGuides.snap(VRect(mx, my, mx + b.width(), my + b.height()), smartTargets(), 6f / scale)
+                    mx += r.dx; my += r.dy; smartLines = r.lines
+                }
+                transformSel(Matrix().apply { setTranslate(mx - b.left, my - b.top) })
             }
             M_SCALE -> { ensureCk(); scaleSel(rx, ry) }
             M_ROT -> {
@@ -550,7 +567,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
             M_BUILD -> shapeBuild()
             M_LASSO -> if (moved) finishLasso() else smartFill(ox0, oy0)
         }
-        mode = M_NONE; gCk = false; fh.clear(); invalidate(); onChange()
+        mode = M_NONE; gCk = false; fh.clear(); smartLines = emptyList(); invalidate(); onChange()
     }
 
     // ---------- Pick tool ----------
@@ -782,7 +799,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
     }
 
     private fun curveDown(p: PointF) {
-        val pn = pen ?: newObj().also { it.closed = false; it.fill = null; pen = it }
+        if (pen == null) newObj().also { it.closed = false; it.fill = null; pen = it }
         val tol = 22f * handleScale / scale
         var hit = -1
         for (i in curve.indices.reversed()) if (hypot(curve[i].x - ox0, curve[i].y - oy0) < tol) { hit = i; break }
@@ -972,6 +989,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
                 onText(o, true)
             }
             Tool.KNIFE -> knife(sx0, sy0, cx, cy)
+            Tool.DIMENSION -> dimensionUp()
             Tool.CROP -> cropTo(RectF(min(sx0, cx), min(sy0, cy), max(sx0, cx), max(sy0, cy)))
             Tool.TRANS -> if (sel.isNotEmpty()) {
                 checkpoint()
@@ -1039,12 +1057,80 @@ class VecCanvas(ctx: Context) : View(ctx) {
     fun setStroke(c: Int?) { style.stroke = c; editSel { it.stroke = c } }
     fun setStrokeW(w: Float) { style.strokeW = w; editSel { it.strokeW = w } }
     fun deleteSel() { if (sel.isEmpty()) return; checkpoint(); doc.objs.removeAll(sel.toSet()); sel.clear(); selNode = -1; changed() }
-    fun duplicate() {
+    fun duplicate(dx: Float = 5f, dy: Float = 5f, copies: Int = 1) {
         if (sel.isEmpty()) return; checkpoint()
-        val gmap = HashMap<Int, Int>(); var next = (doc.objs.maxOfOrNull { it.group } ?: 0) + 1
-        val c = doc.objs.filter { it in sel }.map { o -> o.copy().also { d -> d.transform(Matrix().apply { setTranslate(5f, 5f) }); if (d.group != 0) d.group = gmap.getOrPut(d.group) { next++ } } }
-        remapUids(c)
-        doc.objs.addAll(c); sel.clear(); sel.addAll(c); changed()
+        val src = doc.objs.filter { it in sel }; var last: List<VObj> = emptyList()
+        for (k in 1..copies.coerceIn(1, 100)) {
+            val gmap = HashMap<Int, Int>(); var next = (doc.objs.maxOfOrNull { it.group } ?: 0) + 1
+            val c = src.map { o -> o.copy().also { d -> d.transform(Matrix().apply { setTranslate(dx * k, dy * k) }); if (d.group != 0) d.group = gmap.getOrPut(d.group) { next++ } } }
+            remapUids(c); doc.objs.addAll(c); last = c
+        }
+        sel.clear(); sel.addAll(last); changed()
+    }
+
+    // ---------- v0.21.0 helpers: smart guide targets, select next / previous, align to key, equal spacing, dimension, connector ----------
+    private fun smartTargets(): List<VRect> {
+        val out = ArrayList<VRect>(); out.add(VRect(0f, 0f, doc.w, doc.h))
+        for (o in doc.objs) { if (o in sel || !o.visible || !pickable(o)) continue; val b = o.bounds(); if (!b.isEmpty && out.size < 400) out.add(VRect(b.left, b.top, b.right, b.bottom)) }
+        return out
+    }
+
+    /** Select the next (dir > 0) or previous object in stacking order, wrapping round. */
+    fun selectCycle(dir: Int) {
+        val list = doc.objs.filter { pickable(it) }; if (list.isEmpty()) return
+        val cur = if (sel.size >= 1) list.indexOf(sel.first()) else -1
+        val ni = Layout.cycle(list.size, cur, dir); if (ni < 0) return
+        selectOne(list[ni]); zoomIfOffscreen(list[ni])
+    }
+    private fun zoomIfOffscreen(o: VObj) {
+        val b = o.bounds(); val l = scrX(b.centerX()); val t = scrY(b.centerY())
+        if (l < 0 || t < 0 || l > width || t > height) { panX += width / 2f - l; panY += height / 2f - t; invalidate() }
+    }
+
+    /** Align the selection to its key object: the back-most (frontMost = false) or front-most selected object stays put. */
+    fun alignKey(mode: Int, frontMost: Boolean) {
+        val us = units(); if (us.size < 2) { status("Select two or more objects"); return }
+        val order = us.sortedBy { u -> doc.objs.indexOf(u[0]) }; val key = if (frontMost) order.lastIndex else 0
+        val mv = Layout.alignToKey(mode, order.map { u -> unitBounds(u).let { VRect(it.left, it.top, it.right, it.bottom) } }, key)
+        checkpoint(); order.forEachIndexed { i, u -> moveUnit(u, mv[i][0], mv[i][1]) }; changed()
+    }
+
+    /** Fixed gap between neighbouring objects (the left-most / top-most one stays). */
+    fun distributeSpacing(gap: Float, horizontal: Boolean) {
+        val us = units(); if (us.size < 2) { status("Select two or more objects"); return }
+        val mv = Layout.distributeSpacing(us.map { u -> unitBounds(u).let { VRect(it.left, it.top, it.right, it.bottom) } }, gap, horizontal, -1)
+        checkpoint(); us.forEachIndexed { i, u -> moveUnit(u, mv[i][0], mv[i][1]) }; changed()
+    }
+
+    private fun lengthText(mm: Float): String {
+        val v = mm / doc.uf()
+        return java.lang.String.format(java.util.Locale.US, "%.2f", v).trimEnd('0').trimEnd('.') + " " + doc.unit
+    }
+
+    /** Drag from point A to point B: a dimension line with extension lines, end ticks and the measured length (grouped, editable text). */
+    private fun dimensionUp() {
+        val d = Dimension.build(sx0, sy0, cx, cy, dimOffset) ?: return
+        checkpoint(); val gid = (doc.objs.maxOfOrNull { it.group } ?: 0) + 1; val made = ArrayList<VObj>()
+        for (l in d.lines) {
+            val o = VObj(); o.closed = false; o.fill = null; o.fill2 = null; o.stroke = Color.BLACK; o.strokeW = 0.2f; o.cap = 2; o.join = 0
+            o.layer = activeLayer.coerceIn(0, doc.layers.lastIndex); o.group = gid
+            o.nodes = mutableListOf(Node(l[0], l[1]), Node(l[2], l[3])); made.add(o)
+        }
+        val t = VObj(Kind.TEXT); t.text = lengthText(d.length); t.size = 3.5f; t.fill = Color.BLACK; t.stroke = null; t.align = 1
+        t.layer = activeLayer.coerceIn(0, doc.layers.lastIndex); t.group = gid; t.tRot = d.angle
+        val w = t.textW(); val rad = Math.toRadians(d.angle.toDouble())
+        t.tx = d.labelX - (Math.cos(rad) * w / 2.0).toFloat(); t.ty = d.labelY - (Math.sin(rad) * w / 2.0).toFloat()
+        made.add(t); doc.objs.addAll(made); sel.clear(); sel.addAll(made); selNode = -1; changed()
+    }
+
+    /** Join the two selected objects with a line (or an elbow line) between their facing sides. A fixed line: it does not follow the objects when they move later. */
+    fun connect(elbow: Boolean): Boolean {
+        val us = units(); if (us.size != 2) { status("Select exactly two objects"); return false }
+        val a = unitBounds(us[0]).let { VRect(it.left, it.top, it.right, it.bottom) }; val b = unitBounds(us[1]).let { VRect(it.left, it.top, it.right, it.bottom) }
+        val pts = Connector.route(a, b, elbow)
+        val o = newObj(); o.closed = false; o.fill = null; o.fill2 = null; if (o.stroke == null) o.stroke = Color.BLACK; if (o.strokeW < 0.2f) o.strokeW = 0.3f
+        o.nodes = MutableList(pts.size / 2) { Node(pts[it * 2], pts[it * 2 + 1]) }
+        commitNew(o); return true
     }
     /** A temporary document that contains just the selection (page = its bounds + 1 mm), used by "Export selection". */
     fun docOfSelection(): Doc? {
