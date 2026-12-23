@@ -689,3 +689,50 @@ Select two or more overlapping closed shapes first	Pumili muna ng dalawa o higit
 Drag across the shapes	I-drag sa ibabaw ng mga hugis
 Regions erased	Nabura ang mga bahagi
 Regions merged	Napagsama ang mga bahagi
+Dimension	Dimension (sukat)
+Dimension: drag from one point to another to measure it (long-press the tool to change the offset)	Dimension: i-drag mula sa isang punto papunta sa isa pa para sukatin ito (i-long-press ang tool para baguhin ang offset)
+Offset of the dimension line (mm, negative = other side)	Layo ng dimension line (mm, negatibo = kabilang panig)
+Duplicate with offset…	I-duplicate na may offset…
+Select next object	Piliin ang susunod na object
+Select previous object	Piliin ang nakaraang object
+Equal spacing…	Pantay na agwat…
+Connect two objects…	Ikonekta ang dalawang object…
+Connect the two selected objects	Ikonekta ang dalawang napiling object
+Straight line	Tuwid na linya
+Elbow line (right angles)	Elbow na linya (tamang anggulo)
+Equal spacing	Pantay na agwat
+Duplicate with offset	I-duplicate na may offset
+Direction: 1 = horizontal, 2 = vertical	Direksyon: 1 = pahalang, 2 = patayo
+Copies (1-100)	Mga kopya (1-100)
+Select two or more objects	Pumili ng dalawa o higit pang object
+Select exactly two objects	Pumili ng eksaktong dalawang object
+Smart	Smart
+Global colours…	Mga global na kulay…
+Global colours	Mga global na kulay
+Recolor…	Recolor…
+Isolate selection	I-isolate ang napili
+Exit isolation	Lumabas sa isolation
+Isolate	Isolate
+＋ New global colour from the current fill…	＋ Bagong global na kulay mula sa kasalukuyang fill…
+New global colour	Bagong global na kulay
+Name	Pangalan
+Use as fill	Gamitin bilang fill
+Use as outline	Gamitin bilang outline
+Change colour (updates every object tied to it)…	Palitan ang kulay (maa-update ang lahat ng nakakabit)…
+Rename…	Palitan ang pangalan…
+Rename global colour	Palitan ang pangalan ng global na kulay
+Delete (objects keep their colour)	Burahin (mananatili ang kulay ng mga object)
+Recolor (the whole page)	Recolor (buong pahina)
+Recolor (the selection)	Recolor (ang napili)
+Recolor	Recolor
+Hue (-180 to 180°)	Hue (-180 hanggang 180°)
+Saturation (-100 to 100 %)	Saturation (-100 hanggang 100 %)
+Brightness (-100 to 100 %)	Brightness (-100 hanggang 100 %)
+Shift hue / saturation / brightness…	Ilipat ang hue / saturation / brightness…
+Replace one colour…	Palitan ang isang kulay…
+Replace which colour?	Aling kulay ang papalitan?
+Grayscale	Grayscale
+Nothing to recolor	Walang ma-recolor
+Select something to isolate first	Pumili muna ng i-isolate
+Isolation mode: only the selection can be edited	Isolation mode: ang napili lang ang maeedit
+Isolation mode off	Patay na ang isolation mode

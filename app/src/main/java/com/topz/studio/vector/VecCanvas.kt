@@ -2,6 +2,7 @@ package com.topz.studio.vector
 
 import com.topz.studio.workspace.Theme
 import com.topz.studio.vecedit.CAnchor
+import com.topz.studio.vecedit.ColorOps
 import com.topz.studio.vecedit.CurvaturePen
 import com.topz.studio.vecedit.Connector
 import com.topz.studio.vecedit.Dimension
@@ -192,12 +193,12 @@ class VecCanvas(ctx: Context) : View(ctx) {
     // ---------- history ----------
     fun checkpoint() { uStack.addLast(doc.objs.map { it.copy() }); while (uStack.size > undoLimit) uStack.removeFirst(); rStack.clear() }
     private fun ensureCk() { if (!gCk) { checkpoint(); gCk = true } }
-    fun undo() { if (uStack.isEmpty()) return; rStack.addLast(doc.objs.map { it.copy() }); doc.objs = uStack.removeLast().toMutableList(); sel.clear(); selNode = -1; envQ = null; changed() }
-    fun redo() { if (rStack.isEmpty()) return; uStack.addLast(doc.objs.map { it.copy() }); doc.objs = rStack.removeLast().toMutableList(); sel.clear(); selNode = -1; envQ = null; changed() }
+    fun undo() { if (uStack.isEmpty()) return; rStack.addLast(doc.objs.map { it.copy() }); doc.objs = uStack.removeLast().toMutableList(); if (!isolating) doc.objs.forEach { it.dim = false }; sel.clear(); selNode = -1; envQ = null; changed() }
+    fun redo() { if (rStack.isEmpty()) return; uStack.addLast(doc.objs.map { it.copy() }); doc.objs = rStack.removeLast().toMutableList(); if (!isolating) doc.objs.forEach { it.dim = false }; sel.clear(); selNode = -1; envQ = null; changed() }
     fun newDoc(d: Doc) { finishPen(); pages = mutableListOf(d); pageIdx = 0; afterPageChange() }
     fun loadProject(list: List<Doc>, cur: Int) { finishPen(); pages = list.toMutableList(); pageIdx = cur.coerceIn(0, pages.lastIndex); afterPageChange() }
     fun projectJson() = Project.toJson(pages, pageIdx)
-    private fun afterPageChange() { finishPen(); sel.clear(); selNode = -1; uStack.clear(); rStack.clear(); activeLayer = 0; fit(); changed() }
+    private fun afterPageChange() { finishPen(); exitIsolation(false); sel.clear(); selNode = -1; uStack.clear(); rStack.clear(); activeLayer = 0; fit(); changed() }
 
     // ---------- pages (undo history is per visit: it is cleared when you switch page) ----------
     fun setPage(i: Int) { finishPen(); if (i !in pages.indices || i == pageIdx) return; pageIdx = i; afterPageChange() }
@@ -266,7 +267,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
         for (i in 0 until pts.size - 1) if (Geo.segDist(x, y, pts[i], pts[i + 1]) <= t) return true
         return false
     }
-    private fun pickable(o: VObj): Boolean { val l = doc.layers.getOrNull(o.layer) ?: return false; return l.visible && !l.locked && o.visible && !o.locked }
+    private fun pickable(o: VObj): Boolean { val l = doc.layers.getOrNull(o.layer) ?: return false; return l.visible && !l.locked && o.visible && !o.locked && !o.dim }
     fun topHit(x: Float, y: Float): VObj? { for (i in doc.objs.indices.reversed()) { val o = doc.objs[i]; if (pickable(o) && hit(o, x, y, 8f / scale)) return o }; return null }
     fun selBounds(): RectF? { if (sel.isEmpty()) return null; val r = RectF(sel[0].bounds()); for (i in 1 until sel.size) r.union(sel[i].bounds()); return r }
     private fun nodeObj() = sel.firstOrNull { it.kind == Kind.PATH }
@@ -289,7 +290,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
             var x = 0f; while (x <= doc.w + 0.001f) { c.drawLine(x, 0f, x, doc.h, gridPaint); x += doc.grid }
             var y = 0f; while (y <= doc.h + 0.001f) { c.drawLine(0f, y, doc.w, y, gridPaint); y += doc.grid }
         }
-        Render.drawAll(c, doc)
+        Render.drawAll(c, doc, isolating)
         traceCover?.let { tracePaint.style = Paint.Style.FILL; tracePaint.color = Color.WHITE; tracePaint.alpha = 255; c.drawPath(it, tracePaint) }
         for (pi in tracePrev) {
             if (pi.strokeW > 0f) { tracePaint.style = Paint.Style.STROKE; tracePaint.strokeWidth = pi.strokeW; tracePaint.strokeCap = Paint.Cap.ROUND; tracePaint.strokeJoin = Paint.Join.ROUND }
@@ -1046,6 +1047,53 @@ class VecCanvas(ctx: Context) : View(ctx) {
 
     // ---------- public editing API ----------
     fun editSel(ck: Boolean = true, block: (VObj) -> Unit) { if (sel.isNotEmpty()) { if (ck) checkpoint(); sel.forEach(block) }; changed() }
+    // ---------- v0.22.0: global colours, Recolor, isolation mode ----------
+    /** True while a part of the drawing is isolated: everything else is faded and cannot be picked. */
+    var isolating = false; private set
+
+    /** Isolate the selection (and the rest of its groups): all other objects are faded and locked until [exitIsolation]. */
+    fun isolate() {
+        if (sel.isEmpty()) { status("Select something to isolate first"); return }
+        addGroupMates()
+        val keep = sel.toSet(); for (o in doc.objs) o.dim = o !in keep
+        isolating = true; status("Isolation mode: only the selection can be edited"); changed()
+    }
+    fun exitIsolation(redraw: Boolean = true) {
+        if (!isolating && doc.objs.none { it.dim }) return
+        pages.forEach { d -> d.objs.forEach { it.dim = false } }
+        isolating = false; if (redraw) { status("Isolation mode off"); changed() }
+    }
+
+    fun swatchOf(id: Int): GSwatch? = doc.swatches.firstOrNull { it.id == id }
+    fun addSwatch(name: String, color: Int) { val id = (doc.swatches.maxOfOrNull { it.id } ?: 0) + 1; doc.swatches.add(GSwatch(id, name, color or (0xFF shl 24))); changed() }
+    fun renameSwatch(id: Int, name: String) { swatchOf(id)?.name = name; changed() }
+    fun deleteSwatch(id: Int) { checkpoint(); doc.swatches.removeAll { it.id == id }; for (o in doc.objs) { if (o.fillG == id) o.fillG = 0; if (o.strokeG == id) o.strokeG = 0 }; changed() }
+    fun applyGlobal(id: Int, asFill: Boolean) {
+        val sw = swatchOf(id) ?: return
+        if (asFill) { style.fill = sw.color; editSel { it.fill = sw.color; it.fillG = id } } else { style.stroke = sw.color; editSel { it.stroke = sw.color; it.strokeG = id } }
+    }
+    /** Change a global colour: every object tied to it (and still showing its old colour) follows. */
+    fun updateSwatch(id: Int, color: Int): Int {
+        val sw = swatchOf(id) ?: return 0; val old = sw.color; val new = color or (0xFF shl 24); if (old == new) return 0
+        checkpoint(); sw.color = new; var n = 0
+        for (o in doc.objs) {
+            if (o.fillG == id) { val r = ColorOps.retarget(o.fill, o.fillG, id, old, new); if (r.first != o.fill) n++; o.fill = r.first; o.fillG = r.second }
+            if (o.strokeG == id) { val r = ColorOps.retarget(o.stroke, o.strokeG, id, old, new); if (r.first != o.stroke) n++; o.stroke = r.first; o.strokeG = r.second }
+        }
+        changed(); return n
+    }
+
+    private fun recolorScope(): List<VObj> = (if (sel.isNotEmpty()) sel.toList() else doc.objs.filter { pickable(it) }).filter { it.kind != Kind.IMAGE }
+    /** The colours used by the selection (or the whole page when nothing is selected), most used first. */
+    fun usedColours(): List<Int> = ColorOps.distinct(recolorScope().flatMap { o -> listOfNotNull(o.fill, o.fill2, o.stroke) + (o.mesh?.toList() ?: emptyList()) }, 24)
+    /** Apply [fn] to every colour of the selection (or the whole page). Returns how many objects were touched. */
+    fun recolor(fn: (Int) -> Int): Int {
+        val objs = recolorScope(); if (objs.isEmpty()) return 0
+        checkpoint()
+        for (o in objs) { o.fill = o.fill?.let(fn); o.fill2 = o.fill2?.let(fn); o.stroke = o.stroke?.let(fn); o.mesh?.let { m -> for (i in m.indices) m[i] = fn(m[i]) } }
+        changed(); return objs.size
+    }
+
     fun setFill(c: Int?) {
         if (tool == Tool.MESH && c != null) {
             val o = meshObj()

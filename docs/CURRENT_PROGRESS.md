@@ -1,4 +1,21 @@
-# Current progress — v0.20.0
+# Current progress — v0.22.0
+Batch V3 (Tips Plan package 7, first part: global colours, Recolor, isolation). Owner's CI run of 0.21.1 passed. Already present before: Styles, custom palette, Blend, Contour, Put inside shape (PowerClip). New:
+- Core `vecedit/ColorOps.kt` (pure): hsv / fromHsv (exact round trip on a 17^3 colour grid), `shift` (hue degrees, saturation and brightness added), `gray`, `invert`, `distinct` (most used first), `retarget` (a global colour changed: tied objects still showing the old colour follow, the others lose the tie).
+- Model: `GSwatch`, `Doc.swatches` (saved as "sw"), `VObj.fillG / strokeG` (saved as "fg" / "sg"), `VObj.dim` (isolation flag, copied for undo, never saved). Old files load unchanged.
+- `Render.drawAll(c, doc, fadeIsolated)`: faded to 25 % only on screen; exports pass false.
+- VecCanvas: `isolate / exitIsolation / isolating` (pickable() ignores dimmed objects; undo / redo clear stale flags when not isolating; page change exits isolation), `addSwatch / renameSwatch / deleteSwatch / applyGlobal / updateSwatch`, `usedColours`, `recolor`.
+- MainActivity: Edit menu: Global colours…, Recolor…, Isolate selection, Exit isolation; status-bar chip "Isolate"; Filipino strings (737 keys, no duplicates).
+- JUnit `ColorOpsTest` (28 checks) for CI.
+Next in package 7: Appearance panel (several fills and strokes per object) and Object / Colour style upgrades.
+Status: written, syntax-checked, pure logic tested on JVM; the app part has not run on a device.
+Earlier batch (v0.21.0 / 0.21.1):
+Batch V2 (Tips Plan package 8, vector helpers). Already present before: Align (selection / page), Distribute, Step and repeat, Duplicate (fixed 5 mm). New:
+- Core `vecedit/Layout.kt` (pure): `SmartGuides.snap` (three anchors per axis of the moving rectangle against left / centre / right and top / centre / bottom of every other rectangle, nearest within tolerance wins, guide lines merged per position), `Layout.alignToKey`, `Layout.distributeSpacing` (fixed gap, key or first unit stays), `Layout.cycle`, `Dimension.build` (dimension line, two extension lines, two 45° ticks, label position and a readable angle in (-90, 90]), `Connector.route` (straight or elbow between facing sides, centre to centre when overlapping).
+- VecCanvas: smart guides inside the Move drag (page edges and up to 400 objects as targets, 6 screen px tolerance, pink lines), `selectCycle`, `alignKey`, `distributeSpacing`, `duplicate(dx, dy, copies)`, tool DIMENSION (`dimensionUp`: grouped lines + text with the length in the document unit), `connect(elbow)` (a normal path, not live).
+- MainActivity: status-bar chip "Smart" (saved), Align menu cycles selection / page / key (back-most) / key (front-most), Edit menu: Duplicate with offset…, Select next / previous object; Arrange menu: Equal spacing…, Connect two objects…; Dimension tool hint and offset dialog; Filipino strings.
+- JUnit test `LayoutTest` (45 checks) added for CI.
+Status: written, syntax-checked, pure logic tested on JVM; NOT run on Android.
+Earlier batch (v0.20.0):
 Batch V1 (Tips Plan package 7, vector shaping, Vec.Draw editor). New:
 - Core `vecedit/CurvaturePen.kt` (pure): anchors (smooth / corner) -> Bezier handles. Smooth anchor tangent = bisector of the unit directions in and out, handles a third of the chord on each side (no overshoot with uneven spacing); the two ends of an open path mirror the neighbour's handle across the chord's bisector (arc-like); a corner has no handles; closed paths are smooth all round.
 - Core `vecedit/WidthProfile.kt` (pure): flatten a node path, width points (fraction along the path + full width, eased with smoothstep, no overshoot, ends stay at the base width unless a point sits on them, circular for closed paths), put / remove / nearest / frame, and `outline` = filled loops of the stroke (round / square / butt caps, round or bevel joins).

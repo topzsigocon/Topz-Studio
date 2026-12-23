@@ -261,12 +261,14 @@ object Render {
     /** The shape an object is clipped to ("put inside"), if any. */
     fun clipOf(doc: Doc, o: VObj): VObj? = if (o.clipUid == 0) null else doc.objs.firstOrNull { it.uid == o.clipUid && it !== o }
 
-    fun drawAll(c: Canvas, doc: Doc) {
+    /** [fadeIsolated]: on screen only, objects outside an isolation are drawn faded. Exports never fade. */
+    fun drawAll(c: Canvas, doc: Doc, fadeIsolated: Boolean = false) {
         for (o in doc.objs) {
             val l = doc.layers.getOrNull(o.layer) ?: continue
             if (!(l.visible && o.visible)) continue
             val cont = clipOf(doc, o)
-            if (cont != null) { c.save(); c.clipPath(cont.path()); drawObj(c, o, l.opacity); c.restore() } else drawObj(c, o, l.opacity)
+            val la = if (fadeIsolated && o.dim) l.opacity * 0.25f else l.opacity
+            if (cont != null) { c.save(); c.clipPath(cont.path()); drawObj(c, o, la); c.restore() } else drawObj(c, o, la)
         }
     }
 }

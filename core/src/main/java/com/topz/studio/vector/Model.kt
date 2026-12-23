@@ -31,6 +31,9 @@ private fun nodeFromJson(a: JSONArray): Node = Node(a.getDouble(0).toFloat(), a.
 
 enum class Kind { PATH, TEXT, IMAGE }
 
+/** A global colour: objects tied to it follow when its colour is changed. */
+class GSwatch(val id: Int, var name: String, var color: Int)
+
 class Layer(var name: String, var visible: Boolean = true, var locked: Boolean = false, var opacity: Float = 1f)
 
 /** All coordinates are in millimetres (document space). */
@@ -47,6 +50,8 @@ class VObj(var kind: Kind = Kind.PATH) {
     var strokeW = 0.3f
     var cap = 0; var join = 0; var dash = 0
     var arrow = false
+    var fillG = 0; var strokeG = 0  // id of the global colour the fill / outline is tied to (0 = none)
+    var dim = false                 // isolation mode: shown faded and locked while another object is isolated (never saved)
     var wpos: FloatArray? = null    // Width tool: width points along the outline (fraction 0..1) ...
     var wval: FloatArray? = null    // ... and the full stroke width at each; null = uniform stroke
     var mesh: IntArray? = null      // mesh fill vertex colours (row-major), spread evenly over the bounds
@@ -164,6 +169,7 @@ class VObj(var kind: Kind = Kind.PATH) {
         o.fill = fill; o.fill2 = fill2; o.gradAngle = gradAngle; o.stroke = stroke; o.strokeW = strokeW
         o.cap = cap; o.join = join; o.dash = dash; o.arrow = arrow; o.alpha = alpha; o.shadow = shadow
         o.wpos = wpos?.copyOf(); o.wval = wval?.copyOf()
+        o.fillG = fillG; o.strokeG = strokeG; o.dim = dim
         o.layer = layer; o.visible = visible; o.locked = locked
         o.text = text; o.size = size; o.bold = bold; o.italic = italic; o.align = align; o.spacing = spacing
         o.leading = leading; o.tx = tx; o.ty = ty; o.frameW = frameW; o.onPath = onPath
@@ -186,6 +192,7 @@ class VObj(var kind: Kind = Kind.PATH) {
         if (clipUid != 0) put("cu", clipUid)
         if (holes.isNotEmpty()) put("holes", JSONArray().also { ha -> holes.forEach { h -> ha.put(JSONObject().put("c", h.closed).put("n", JSONArray().also { arr -> h.nodes.forEach { arr.put(nodeToJson(it)) } })) } })
         if (fRot != 0f) put("fr", fRot.toDouble())
+        if (fillG != 0) put("fg", fillG); if (strokeG != 0) put("sg", strokeG)
         val wp = wpos; val wv = wval
         if (wp != null && wv != null && wp.isNotEmpty() && wp.size == wv.size) put("wp", JSONArray(wp.map { it.toDouble() })).put("wv", JSONArray(wv.map { it.toDouble() }))
         if (font.isNotEmpty()) put("fn", font)
@@ -235,6 +242,7 @@ class VObj(var kind: Kind = Kind.PATH) {
                 }
             }
             o.fRot = j.optDouble("fr", 0.0).toFloat()
+            o.fillG = j.optInt("fg", 0); o.strokeG = j.optInt("sg", 0)
             val wpa = j.optJSONArray("wp"); val wva = j.optJSONArray("wv")
             if (wpa != null && wva != null && wpa.length() > 0 && wpa.length() == wva.length()) { o.wpos = FloatArray(wpa.length()) { wpa.getDouble(it).toFloat() }; o.wval = FloatArray(wva.length()) { wva.getDouble(it).toFloat() } }
             o.font = j.optString("fn"); o.tRot = j.optDouble("trot", 0.0).toFloat(); o.gradType = j.optInt("gt"); o.fillMid = if (j.has("fm")) j.getInt("fm") else null
@@ -268,6 +276,7 @@ class Doc {
     var objs = mutableListOf<VObj>()
     val hg = mutableListOf<Float>()   // horizontal guides (y, mm)
     val vg = mutableListOf<Float>()   // vertical guides (x, mm)
+    val swatches = mutableListOf<GSwatch>()   // global colours of this page
 
     /** millimetres per current unit */
     fun uf() = when (unit) { "cm" -> 10f; "in" -> 25.4f; "px" -> 25.4f / 96f; else -> 1f }
@@ -276,6 +285,7 @@ class Doc {
         put("app", "Topz Studio"); put("v", 1); put("w", w.toDouble()); put("h", h.toDouble()); put("unit", unit); put("grid", grid.toDouble())
         put("layers", JSONArray().also { a -> layers.forEach { a.put(JSONObject().put("n", it.name).put("v", it.visible).put("l", it.locked).put("o", it.opacity.toDouble())) } })
         put("hg", JSONArray(hg.map { it.toDouble() })); put("vg", JSONArray(vg.map { it.toDouble() }))
+        if (swatches.isNotEmpty()) put("sw", JSONArray().also { a -> swatches.forEach { a.put(JSONObject().put("i", it.id).put("n", it.name).put("c", it.color)) } })
         put("objs", JSONArray().also { a -> objs.forEach { a.put(it.toJson()) } })
     }
 
@@ -289,6 +299,7 @@ class Doc {
             if (d.layers.isEmpty()) d.layers.add(Layer("Layer 1"))
             j.optJSONArray("hg")?.let { for (i in 0 until it.length()) d.hg.add(it.getDouble(i).toFloat()) }
             j.optJSONArray("vg")?.let { for (i in 0 until it.length()) d.vg.add(it.getDouble(i).toFloat()) }
+            j.optJSONArray("sw")?.let { for (i in 0 until it.length()) { val w = it.getJSONObject(i); d.swatches.add(GSwatch(w.getInt("i"), w.optString("n", "Colour"), w.getInt("c"))) } }
             val os = j.getJSONArray("objs")
             for (i in 0 until os.length()) d.objs.add(VObj.fromJson(os.getJSONObject(i)))
         }

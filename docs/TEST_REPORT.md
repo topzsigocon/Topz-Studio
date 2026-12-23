@@ -1,3 +1,11 @@
+# Test report — v0.22.0 (real results only)
+CI: the owner reported that the v0.21.1 build passed (Dec 23): the R-class fix worked and all unit tests (VecEditTest, LayoutTest and the earlier ones) passed on the real runner.
+v0.22.0 batch (JVM, Kotlin 2.0.21):
+- ColorOps (ColorOpsTest, 28 checks): hsv of red / green / blue / grey / black; rgb -> hsv -> rgb exact over a 17x17x17 grid; hue +120 / +240 / -120 / +360; saturation -1 gives grey; brightness -1 gives black; brightness +1 gives full value; grey has no hue to shift; alpha kept by shift, gray and invert; gray of white / black / red; invert twice is the identity; distinct (most used first, capped, empty, ties); retarget (follows when tied and unchanged, tie dropped when recoloured since, other swatch and untied slots untouched, empty fill): ALL PASS. All three JUnit classes also re-run through a JUnit shim: PASS.
+- Filipino dictionary: 737 keys, no duplicates.
+- Kotlin syntax check over VecCanvas, MainActivity (vector), Model, Render: no syntax errors (does not detect missing imports or type errors; CI will).
+- NOT tested: the Edit-menu dialogs, applying and editing a global colour on real objects, saving and loading "sw" / "fg" / "sg", isolation (fade, locking, undo while isolated, drawing while isolated), Recolor on gradients and mesh fills.
+Earlier results (v0.21.1 report):
 # Test report — v0.21.1 (real results only)
 First real CI run (GitHub Actions, `./gradlew testDebugUnitTest`, owner's log of Dec 23): the whole project, including the 0.12.0 – 0.21.0 code, COMPILED (`:core:compileDebugKotlin`, `:app:compileDebugKotlin`: only warnings). 5 unit tests ran, 4 passed (including VecEditTest, 63 checks) and LayoutTest failed with NoClassDefFoundError: the Android library build removes classes named `R` and my rectangle class was called `R`. Fixed in 0.21.1 by renaming it `Box`; the same 45 checks re-run on the JVM: PASS. Not yet confirmed by CI.
 Earlier results (v0.21.0 report):

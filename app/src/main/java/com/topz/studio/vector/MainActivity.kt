@@ -26,6 +26,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.PathParser
 import androidx.core.view.doOnLayout
 import com.topz.studio.workspace.Theme
+import com.topz.studio.vecedit.ColorOps
 import com.topz.studio.workspace.Lang
 import com.topz.studio.workspace.trBuilder
 import org.json.JSONArray
@@ -325,7 +326,7 @@ class MainActivity : AppCompatActivity() {
     private fun saveUi() {
         if (!::cv.isInitialized || root.width == 0) return
         val e = getSharedPreferences("vd", MODE_PRIVATE).edit(); val st = cv.style
-        e.putBoolean("snapGrid", cv.snapGrid).putBoolean("snapGuides", cv.snapGuides).putBoolean("snapObjs", cv.snapObjs)
+        e.putBoolean("snapGrid", cv.snapGrid).putBoolean("snapGuides", cv.snapGuides).putBoolean("snapObjs", cv.snapObjs).putBoolean("smartGuides", cv.smartGuides)
             .putBoolean("showGrid", cv.showGrid).putBoolean("lockRatio", cv.lockRatio)
             .putInt("meshRows", cv.meshRows).putInt("meshCols", cv.meshCols).putInt("polySides", cv.polySides).putInt("starPts", cv.starPts)
             .putInt("palMode", palMode).putString("tool", cv.tool.name)
@@ -348,7 +349,7 @@ class MainActivity : AppCompatActivity() {
     private fun restoreSettings() {
         val sp = getSharedPreferences("vd", MODE_PRIVATE); val st = cv.style
         fun col(key: String, def: Int?): Int? = if (!sp.contains(key)) def else sp.getString(key, "none")?.toIntOrNull()
-        cv.snapGrid = sp.getBoolean("snapGrid", true); cv.snapGuides = sp.getBoolean("snapGuides", true); cv.snapObjs = sp.getBoolean("snapObjs", false)
+        cv.snapGrid = sp.getBoolean("snapGrid", true); cv.snapGuides = sp.getBoolean("snapGuides", true); cv.snapObjs = sp.getBoolean("snapObjs", false); cv.smartGuides = sp.getBoolean("smartGuides", true)
         cv.showGrid = sp.getBoolean("showGrid", true); cv.lockRatio = sp.getBoolean("lockRatio", true)
         cv.meshRows = sp.getInt("meshRows", 3).coerceIn(2, 8); cv.meshCols = sp.getInt("meshCols", 3).coerceIn(2, 8)
         cv.polySides = sp.getInt("polySides", 6).coerceIn(3, 30); cv.starPts = sp.getInt("starPts", 5).coerceIn(3, 30)
@@ -786,7 +787,7 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = GridLayout.LayoutParams().apply { width = dp(46); height = dp(46); setMargins(dp(2), dp(2), dp(2), dp(2)) }
                 background = GradientDrawable().apply { setColor(Theme.OVERLAY); cornerRadius = dp(8).toFloat() }
                 addView(IconView(context, t.icon), FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER))
-                setOnClickListener { cv.tool = t; toast(when (t) { Tool.MESH -> "Mesh: drag points; select a point, then drag its handles to curve edges; tap a colour to paint"; Tool.LASSO -> "Lasso: tap a region to fill it, or drag a loop (long-press the tool for modes)"; Tool.CURVATURE -> "Curvature pen: tap points, the curve follows. Tap a point to switch smooth/corner, tap the first point to close, double-tap to finish"; Tool.WIDTH -> "Width: tap the selected path to add a width point, drag it sideways to widen, tap a point to remove it"; Tool.BUILDER -> "Shape Builder: select 2 or more overlapping shapes, then drag across the parts to merge them (long-press the tool for Erase)"; else -> t.label }) }
+                setOnClickListener { cv.tool = t; toast(when (t) { Tool.MESH -> "Mesh: drag points; select a point, then drag its handles to curve edges; tap a colour to paint"; Tool.LASSO -> "Lasso: tap a region to fill it, or drag a loop (long-press the tool for modes)"; Tool.CURVATURE -> "Curvature pen: tap points, the curve follows. Tap a point to switch smooth/corner, tap the first point to close, double-tap to finish"; Tool.WIDTH -> "Width: tap the selected path to add a width point, drag it sideways to widen, tap a point to remove it"; Tool.DIMENSION -> "Dimension: drag from one point to another to measure it (long-press the tool to change the offset)"; Tool.BUILDER -> "Shape Builder: select 2 or more overlapping shapes, then drag across the parts to merge them (long-press the tool for Erase)"; else -> t.label }) }
                 setOnLongClickListener { toolOptions(t); true }
             }
             icons[t] = cell; grid.addView(cell)
@@ -824,6 +825,7 @@ class MainActivity : AppCompatActivity() {
                 "Straighten edges (reset handles)" to { cv.meshStraighten() },
                 "Remove mesh" to { cv.meshClear() }))
             Tool.PEN, Tool.BEZIER, Tool.POLYLINE, Tool.BSPLINE, Tool.CURVATURE -> cv.finishPen()
+            Tool.DIMENSION -> numDialog("Dimension", listOf("Offset of the dimension line (mm, negative = other side)"), listOf(cv.dimOffset)) { cv.dimOffset = it[0] }
             Tool.WIDTH -> menu("Width profile", listOf(
                 "Taper both ends" to { cv.widthPreset(0) }, "Taper the end" to { cv.widthPreset(1) }, "Taper the start" to { cv.widthPreset(2) },
                 "Bulge in the middle" to { cv.widthPreset(3) }, "Back to uniform width" to { cv.widthPreset(4) }))
@@ -1015,7 +1017,7 @@ class MainActivity : AppCompatActivity() {
         }
         row.addView(statusTv)
         toggle("Grid⌗", { cv.showGrid }, { cv.showGrid = it }); toggle("⊞Snap", { cv.snapGrid }, { cv.snapGrid = it })
-        toggle("Guides", { cv.snapGuides }, { cv.snapGuides = it }); toggle("Objects", { cv.snapObjs }, { cv.snapObjs = it }); toggle("Rulers", { cv.showRulers }, { cv.showRulers = it; cv.fit() })
+        toggle("Guides", { cv.snapGuides }, { cv.snapGuides = it }); toggle("Objects", { cv.snapObjs }, { cv.snapObjs = it }); toggle("Smart", { cv.smartGuides }, { cv.smartGuides = it }); toggle("Isolate", { cv.isolating }, { if (it) cv.isolate() else cv.exitIsolation() }); toggle("Rulers", { cv.showRulers }, { cv.showRulers = it; cv.fit() })
         return hscroll(row)
     }
 
@@ -1070,16 +1072,16 @@ class MainActivity : AppCompatActivity() {
     })
 
     private fun editMenu() = menu("Edit", listOf(
-        "Undo" to { cv.undo() }, "Redo" to { cv.redo() }, "Copy" to { cv.copySel() }, "Cut" to { cv.cutSel() }, "Paste" to { cv.paste(false) }, "Paste in place" to { cv.paste(true) }, "Styles…" to { stylesMenu() }, "Symbols…" to { symbolsMenu() },
+        "Undo" to { cv.undo() }, "Redo" to { cv.redo() }, "Copy" to { cv.copySel() }, "Cut" to { cv.cutSel() }, "Paste" to { cv.paste(false) }, "Paste in place" to { cv.paste(true) }, "Styles…" to { stylesMenu() }, "Symbols…" to { symbolsMenu() }, "Global colours…" to { globalsMenu() }, "Recolor…" to { recolorMenu() }, "Isolate selection" to { cv.isolate() }, "Exit isolation" to { cv.exitIsolation() },
         "Convert text to curves" to { if (!cv.textToCurves()) toast("Select a text first (text on a path can't be converted)") },
-        "Import font (.ttf / .otf)…" to { openFont.launch(arrayOf("*/*")) }, "Select all" to { cv.selectAll() }, "Duplicate" to { cv.duplicate() }, "Delete" to { cv.deleteSel() },
+        "Import font (.ttf / .otf)…" to { openFont.launch(arrayOf("*/*")) }, "Select all" to { cv.selectAll() }, "Duplicate" to { cv.duplicate() }, "Duplicate with offset…" to { duplicateOffsetDialog() }, "Select next object" to { cv.selectCycle(1) }, "Select previous object" to { cv.selectCycle(-1) }, "Delete" to { cv.deleteSel() },
         "Edit text…" to { cv.sel.firstOrNull { it.kind == Kind.TEXT }?.let { textDialog(it, false) } },
         "Fit text to selected path" to { cv.attachTextToPath() }, "Detach text from path" to { cv.detachText() }))
 
     private fun arrangeMenu() = menu("Arrange / Transform", listOf(
         "Put inside shape (clip)" to { if (!cv.putInside()) toast("Select the contents plus a closed shape to use as the frame") }, "Release from shape" to { cv.releaseClip() },
         "Step and repeat…" to { stepRepeatDialog() }, "Group" to { cv.group() }, "Ungroup" to { cv.ungroup() }, "Combine (makes holes)" to { cv.combine() }, "Break apart" to { cv.breakApart() },
-        "Shape operations…" to { shapeOpsMenu() }, "Align…" to { alignMenu() }, "Distribute…" to { distributeMenu() },
+        "Shape operations…" to { shapeOpsMenu() }, "Align…" to { alignMenu() }, "Distribute…" to { distributeMenu() }, "Equal spacing…" to { spacingDialog() }, "Connect two objects…" to { connectMenu() },
         "Bring to front" to { cv.order(true, false) }, "Send to back" to { cv.order(false, false) },
         "Flip horizontal" to { cv.flipH() }, "Flip vertical" to { cv.flipV() }, "Rotate 90°" to { cv.rotate(90f) },
         "Rotate…" to { numDialog("Rotate", listOf("Degrees"), listOf(15f)) { cv.rotate(it[0]) } },
@@ -1166,7 +1168,7 @@ class MainActivity : AppCompatActivity() {
     private val fadeHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun hasOptions(t: Tool) = t == Tool.POLYGON || t == Tool.STAR || t == Tool.BASIC || t == Tool.NODE || t == Tool.PEN || t == Tool.BEZIER ||
-        t == Tool.POLYLINE || t == Tool.BSPLINE || t == Tool.LASSO || t == Tool.TRANS || t == Tool.MESH || t == Tool.CURVATURE || t == Tool.WIDTH || t == Tool.BUILDER
+        t == Tool.POLYLINE || t == Tool.BSPLINE || t == Tool.LASSO || t == Tool.TRANS || t == Tool.MESH || t == Tool.CURVATURE || t == Tool.WIDTH || t == Tool.BUILDER || t == Tool.DIMENSION
 
     private fun toolNodes(): List<MNode> = Tool.values().map { t ->
         MNode(t.label, icon = t.icon, selected = cv.tool == t, action = { cv.tool = t }, more = if (hasOptions(t)) ({ toolOptions(t) }) else null)
@@ -1555,6 +1557,43 @@ class MainActivity : AppCompatActivity() {
         it.dash = j.optInt("ds"); it.arrow = j.optBoolean("ar"); it.alpha = j.optDouble("a", 1.0).toFloat(); it.shadow = j.optBoolean("sh")
     }
 
+    // ---------- Global colours and Recolor ----------
+    private fun hexOf(c: Int) = String.format("#%06X", c and 0xFFFFFF)
+
+    private fun askText(title: String, hint: String, initial: String, ok: (String) -> Unit) {
+        val et = EditText(this).apply { this.hint = hint; setSingleLine(); setText(initial) }
+        trBuilder(this).setTitle(title).setView(FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(et) })
+            .setPositiveButton("OK") { _, _ -> ok(et.text.toString().trim()) }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun globalsMenu() {
+        val items = mutableListOf<Pair<String, () -> Unit>>("＋ New global colour from the current fill…" to {
+            askText("New global colour", "Name", "Colour ${cv.doc.swatches.size + 1}") { n -> cv.addSwatch(n.ifEmpty { "Colour" }, obj().fill ?: Color.BLACK); globalsMenu() } })
+        for (sw in cv.doc.swatches.toList()) items.add("● ${sw.name}  ${hexOf(sw.color)}" to { swatchActions(sw.id) })
+        menu("Global colours", items)
+    }
+
+    private fun swatchActions(id: Int) {
+        val sw = cv.swatchOf(id) ?: return
+        menu(sw.name, listOf(
+            "Use as fill" to { cv.applyGlobal(id, true) }, "Use as outline" to { cv.applyGlobal(id, false) },
+            "Change colour (updates every object tied to it)…" to { pickColor(sw.color) { c -> val n = cv.updateSwatch(id, c); toast("$n colour(s) updated") } },
+            "Rename…" to { askText("Rename global colour", "Name", sw.name) { n -> if (n.isNotEmpty()) cv.renameSwatch(id, n) } },
+            "Delete (objects keep their colour)" to { cv.deleteSwatch(id) }))
+    }
+
+    private fun recolorMenu() {
+        menu(if (cv.sel.isEmpty()) "Recolor (the whole page)" else "Recolor (the selection)", listOf(
+            "Shift hue / saturation / brightness…" to { numDialog("Recolor", listOf("Hue (-180 to 180°)", "Saturation (-100 to 100 %)", "Brightness (-100 to 100 %)"), listOf(0f, 0f, 0f)) { v -> cv.recolor { ColorOps.shift(it, v[0], v[1] / 100f, v[2] / 100f) } } },
+            "Replace one colour…" to { replaceColourMenu() },
+            "Grayscale" to { cv.recolor { ColorOps.gray(it) } }, "Invert colours" to { cv.recolor { ColorOps.invert(it) } }))
+    }
+
+    private fun replaceColourMenu() {
+        val used = cv.usedColours(); if (used.isEmpty()) { toast("Nothing to recolor"); return }
+        menu("Replace which colour?", used.map { c -> "● ${hexOf(c)}" to { pickColor(c) { n -> val nc = (c and 0xFF000000.toInt()) or (n and 0xFFFFFF); cv.recolor { if (it == c) nc else it } } } })
+    }
+
     private fun stylesMenu() {
         val items = mutableListOf<Pair<String, () -> Unit>>("＋ Save current style…" to { saveStyleDialog() })
         for ((i, j) in styleList().withIndex()) items.add("▸ ${j.optString("n")}" to { styleActions(i) })
@@ -1578,14 +1617,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- align / distribute / shape operations ----------
-    private var alignToPage = false
+    private var alignTarget = 0   // 0 selection, 1 page, 2 key object (back-most selected), 3 key object (front-most selected)
+
+    private fun doAlign(m: Int) { when (alignTarget) { 0 -> cv.align(m, false); 1 -> cv.align(m, true); else -> cv.alignKey(m, alignTarget == 3) } }
 
     private fun alignMenu() {
+        val names = listOf("selection", "page", "key object: back-most selected", "key object: front-most selected")
         menu("Align", listOf(
-            (if (alignToPage) "Aligning to: page  (tap to use selection)" else "Aligning to: selection  (tap to use page)") to { alignToPage = !alignToPage; alignMenu() },
-            "Left" to { cv.align(0, alignToPage) }, "Centre horizontally" to { cv.align(1, alignToPage) }, "Right" to { cv.align(2, alignToPage) },
-            "Top" to { cv.align(3, alignToPage) }, "Centre vertically" to { cv.align(4, alignToPage) }, "Bottom" to { cv.align(5, alignToPage) }))
+            "Aligning to: ${names[alignTarget]}  (tap to change)" to { alignTarget = (alignTarget + 1) % 4; alignMenu() },
+            "Left" to { doAlign(0) }, "Centre horizontally" to { doAlign(1) }, "Right" to { doAlign(2) },
+            "Top" to { doAlign(3) }, "Centre vertically" to { doAlign(4) }, "Bottom" to { doAlign(5) }))
     }
+
+    private fun spacingDialog() {
+        val u = cv.doc.unit; val f = cv.doc.uf()
+        numDialog("Equal spacing", listOf("Gap ($u)", "Direction: 1 = horizontal, 2 = vertical"), listOf(5f / f, 1f)) { cv.distributeSpacing(it[0] * f, it[1].toInt() != 2) }
+    }
+
+    private fun duplicateOffsetDialog() {
+        val u = cv.doc.unit; val f = cv.doc.uf()
+        numDialog("Duplicate with offset", listOf("Offset X ($u)", "Offset Y ($u)", "Copies (1-100)"), listOf(10f / f, 0f, 1f)) { cv.duplicate(it[0] * f, it[1] * f, it[2].toInt()) }
+    }
+
+    private fun connectMenu() = menu("Connect the two selected objects", listOf(
+        "Straight line" to { cv.connect(false) }, "Elbow line (right angles)" to { cv.connect(true) }))
 
     private fun distributeMenu() {
         menu("Distribute (3+ objects)", listOf("Equal horizontal gaps" to { cv.distribute(0) }, "Equal vertical gaps" to { cv.distribute(1) },

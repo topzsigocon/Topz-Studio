@@ -41,3 +41,13 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 - Width tool: miter joins, widths on holes, widths that follow node edits exactly, dashes / arrows with a width profile (LIMITED). Idea: store width points per segment (segment index + t) instead of whole-path fractions; add a profile library (save / apply).
 - Curvature pen: live rubber-band preview toward the finger, true curvature-continuous spline (LIMITED). Idea: solve a small tridiagonal system for C2 continuity, add a hover-less preview using the last move point.
 - Shape Builder: works on filled shapes only, no stroke splitting, edge-grazing drags can miss a region (LIMITED). Idea: build a real planar arrangement of all selected outlines (same idea as Live Paint) and let the user tap faces and edges.
+
+## Y. Vector helpers (0.21.0)
+- Live connectors and live dimensions that follow their objects (OPEN). Idea: store the two uids on the line object and recompute its nodes whenever either object changes (a small "link" list in the Doc, saved in the vector JSON).
+- Smart guides: equal-spacing and angle guides, guides while scaling / rotating / drawing, tap-to-choose key object (LIMITED). Idea: extend `SmartGuides.snap` with gap matching between three objects; use a second tap on a selected object to mark it as the key.
+- Dimension styles (arrows, text size, precision, angle and radius dimensions) (LIMITED).
+
+## X. Styling (0.22.0)
+- Global colours shared by the whole project (all pages), with tints (a global colour at 50 %) and spot-colour names (LIMITED). Idea: move the swatch list to the Project object and keep a per-page cache.
+- Recolor: reduce to N colours, recolor by colour groups with a live preview, harmony rules (LIMITED). Idea: k-means on the used colours, then a mapping table the user can edit before applying.
+- Isolation mode: nested levels, tap a breadcrumb to go up, double-tap a group to enter it (LIMITED).
