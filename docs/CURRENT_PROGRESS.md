@@ -1,4 +1,7 @@
-# Current progress — v0.22.0
+# Current progress — v0.23.0
+Batch V4 (Tips Plan package 7, second part: Appearance). New: core `vecedit/Appearance.kt` (pure `AppItem`, `Appearance.move/below/above/label`); `VObj.ap` (saved as "ap", copied for undo); `Render.itemPaint` and draw order (below items, base fill, base stroke, above items, arrowhead); SVG `itemSvg`; `copyStyle`, Styles JSON, Recolor and `usedColours` include the extras; Edit → Appearance… menu in MainActivity (add fill/stroke below/above, colour, width, opacity, move, duplicate, delete, clear). 15 new Filipino strings (752 keys, no duplicates). Not run on a device.
+
+# Previous batch — v0.22.0
 Batch V3 (Tips Plan package 7, first part: global colours, Recolor, isolation). Owner's CI run of 0.21.1 passed. Already present before: Styles, custom palette, Blend, Contour, Put inside shape (PowerClip). New:
 - Core `vecedit/ColorOps.kt` (pure): hsv / fromHsv (exact round trip on a 17^3 colour grid), `shift` (hue degrees, saturation and brightness added), `gray`, `invert`, `distinct` (most used first), `retarget` (a global colour changed: tied objects still showing the old colour follow, the others lose the tie).
 - Model: `GSwatch`, `Doc.swatches` (saved as "sw"), `VObj.fillG / strokeG` (saved as "fg" / "sg"), `VObj.dim` (isolation flag, copied for undo, never saved). Old files load unchanged.

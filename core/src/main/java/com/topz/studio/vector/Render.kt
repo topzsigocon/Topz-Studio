@@ -1,6 +1,7 @@
 package com.topz.studio.vector
 
 import android.graphics.*
+import com.topz.studio.vecedit.AppItem
 import android.graphics.pdf.PdfDocument
 import android.util.Base64
 import java.io.OutputStream
@@ -51,6 +52,17 @@ object Render {
             dashArr(o)?.let { pathEffect = DashPathEffect(it, 0f) }
             alpha = a255(o, la)
         }
+    }
+
+    /** Paint for an extra Appearance item; fills use the even-odd rule through the object's own path. */
+    fun itemPaint(o: VObj, it: AppItem, la: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = it.color
+        if (it.isStroke) {
+            style = Paint.Style.STROKE; strokeWidth = it.width
+            strokeCap = CAPS[o.cap]; strokeJoin = JOINS[o.join]; strokeMiter = 4f
+            dashArr(o)?.let { d -> pathEffect = DashPathEffect(d, 0f) }
+        } else style = Paint.Style.FILL
+        alpha = (255 * o.alpha * it.alpha * la).toInt().coerceIn(0, 255)
     }
 
     /** Arrowhead triangle (tip, left, right) at the end of an open path. */
@@ -233,10 +245,12 @@ object Render {
                     }
                     c.drawPath(p, sp); c.restore()
                 }
+                for (it in o.ap) if (it.below && (it.isStroke || o.closed)) c.drawPath(p, itemPaint(o, it, la))
                 if (o.mesh != null && o.closed) drawMesh(c, o, la, p) else fillPaint(o, la)?.let { c.drawPath(p, it) }
                 val wp = widthPath(o)
                 if (wp != null) c.drawPath(wp, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = o.stroke ?: Color.BLACK; alpha = a255(o, la) })
                 else strokePaint(o, la)?.let { c.drawPath(p, it) }
+                for (it in o.ap) if (!it.below && (it.isStroke || o.closed)) c.drawPath(p, itemPaint(o, it, la))
                 arrowPts(o)?.let { a ->
                     val ap = Path().apply { moveTo(a[0], a[1]); lineTo(a[2], a[3]); lineTo(a[4], a[5]); close() }
                     c.drawPath(ap, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = o.stroke ?: Color.BLACK; alpha = a255(o, la) })
@@ -315,12 +329,27 @@ object Export {
         return sb.append("</g>\n").toString()
     }
 
+    private fun itemSvg(o: VObj, d: String, below: Boolean, op: Float): String {
+        val sb = StringBuilder()
+        for (it in o.ap) {
+            if (it.below != below || (!it.isStroke && !o.closed)) continue
+            val ia = op * it.alpha; val oa = if (ia < 0.999f) " opacity=\"${f(ia)}\"" else ""
+            if (it.isStroke) {
+                sb.append("<path d=\"$d\" fill=\"none\" stroke=\"${hex(it.color)}\" stroke-width=\"${f(it.width)}\" stroke-linecap=\"${arrayOf("round", "square", "butt")[o.cap]}\" stroke-linejoin=\"${arrayOf("round", "bevel", "miter")[o.join]}\"")
+                Render.dashArr(o)?.let { dd -> sb.append(" stroke-dasharray=\"${dd.joinToString(" ") { f(it) }}\"") }
+                sb.append("$oa/>\n")
+            } else sb.append("<path d=\"$d\" fill=\"${hex(it.color)}\"${if (o.holes.isNotEmpty()) " fill-rule=\"evenodd\"" else ""} stroke=\"none\"$oa/>\n")
+        }
+        return sb.toString()
+    }
+
     private fun obj(o: VObj, la: Float, id: Int): String {
         val sb = StringBuilder(); val op = o.alpha * la
         when (o.kind) {
             Kind.PATH -> {
                 val d = pathData(o)
                 if (o.shadow) sb.append("<path d=\"$d\" transform=\"translate(1.5 1.5)\" fill=\"${if (o.fill != null) "#000000" else "none"}\" stroke=\"${if (o.stroke != null) "#000000" else "none"}\" stroke-width=\"${f(o.strokeW)}\" opacity=\"${f(0.27f * op)}\"/>\n")
+                sb.append(itemSvg(o, d, true, op))
                 var fillRef = "none"
                 val f1 = o.fill; val f2 = o.fill2
                 if (o.mesh != null && o.closed) sb.append(meshSvg(o, d, id, op))
@@ -339,6 +368,7 @@ object Export {
                     for (l in wl) { if (l.size < 6) continue; wd.append("M${f(l[0])} ${f(l[1])}"); var i = 2; while (i < l.size) { wd.append("L${f(l[i])} ${f(l[i + 1])}"); i += 2 }; wd.append("Z") }
                     sb.append("<path d=\"$wd\" fill=\"${hex(o.stroke ?: 0)}\" stroke=\"none\"${if (op < 0.999f) " opacity=\"${f(op)}\"" else ""}/>\n")
                 } else sb.append("<path d=\"$d\" fill=\"$fillRef\"${if (o.holes.isNotEmpty()) " fill-rule=\"evenodd\"" else ""}${strokeAttrs(o, op)}$fo/>\n")
+                sb.append(itemSvg(o, d, false, op))
                 Render.arrowPts(o)?.let { a -> sb.append("<path d=\"M${f(a[0])} ${f(a[1])}L${f(a[2])} ${f(a[3])}L${f(a[4])} ${f(a[5])}Z\" fill=\"${hex(o.stroke ?: 0)}\"/>\n") }
             }
             Kind.TEXT -> {

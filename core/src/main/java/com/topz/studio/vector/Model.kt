@@ -5,6 +5,7 @@ import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import com.topz.studio.vecedit.AppItem
 
 /** Bezier node: anchor (x,y), in-handle (ix,iy), out-handle (ox,oy). Handle == anchor means "no handle" (line). */
 class Node(var x: Float, var y: Float) {
@@ -51,6 +52,7 @@ class VObj(var kind: Kind = Kind.PATH) {
     var cap = 0; var join = 0; var dash = 0
     var arrow = false
     var fillG = 0; var strokeG = 0  // id of the global colour the fill / outline is tied to (0 = none)
+    var ap = mutableListOf<AppItem>()   // extra fills / strokes (Appearance stack), painted below or above the base fill + stroke
     var dim = false                 // isolation mode: shown faded and locked while another object is isolated (never saved)
     var wpos: FloatArray? = null    // Width tool: width points along the outline (fraction 0..1) ...
     var wval: FloatArray? = null    // ... and the full stroke width at each; null = uniform stroke
@@ -170,6 +172,7 @@ class VObj(var kind: Kind = Kind.PATH) {
         o.cap = cap; o.join = join; o.dash = dash; o.arrow = arrow; o.alpha = alpha; o.shadow = shadow
         o.wpos = wpos?.copyOf(); o.wval = wval?.copyOf()
         o.fillG = fillG; o.strokeG = strokeG; o.dim = dim
+        o.ap = ap.map { it.copy() }.toMutableList()
         o.layer = layer; o.visible = visible; o.locked = locked
         o.text = text; o.size = size; o.bold = bold; o.italic = italic; o.align = align; o.spacing = spacing
         o.leading = leading; o.tx = tx; o.ty = ty; o.frameW = frameW; o.onPath = onPath
@@ -193,6 +196,7 @@ class VObj(var kind: Kind = Kind.PATH) {
         if (holes.isNotEmpty()) put("holes", JSONArray().also { ha -> holes.forEach { h -> ha.put(JSONObject().put("c", h.closed).put("n", JSONArray().also { arr -> h.nodes.forEach { arr.put(nodeToJson(it)) } })) } })
         if (fRot != 0f) put("fr", fRot.toDouble())
         if (fillG != 0) put("fg", fillG); if (strokeG != 0) put("sg", strokeG)
+        if (ap.isNotEmpty()) put("ap", JSONArray().also { arr -> ap.forEach { a -> arr.put(JSONObject().put("s", a.isStroke).put("c", a.color).put("w", a.width.toDouble()).put("a", a.alpha.toDouble()).put("b", a.below)) } })
         val wp = wpos; val wv = wval
         if (wp != null && wv != null && wp.isNotEmpty() && wp.size == wv.size) put("wp", JSONArray(wp.map { it.toDouble() })).put("wv", JSONArray(wv.map { it.toDouble() }))
         if (font.isNotEmpty()) put("fn", font)
@@ -243,6 +247,7 @@ class VObj(var kind: Kind = Kind.PATH) {
             }
             o.fRot = j.optDouble("fr", 0.0).toFloat()
             o.fillG = j.optInt("fg", 0); o.strokeG = j.optInt("sg", 0)
+            j.optJSONArray("ap")?.let { arr -> for (i in 0 until arr.length()) { val a = arr.getJSONObject(i); o.ap.add(AppItem(a.optBoolean("s"), a.getInt("c"), a.optDouble("w", 0.3).toFloat(), a.optDouble("a", 1.0).toFloat(), a.optBoolean("b"))) } }
             val wpa = j.optJSONArray("wp"); val wva = j.optJSONArray("wv")
             if (wpa != null && wva != null && wpa.length() > 0 && wpa.length() == wva.length()) { o.wpos = FloatArray(wpa.length()) { wpa.getDouble(it).toFloat() }; o.wval = FloatArray(wva.length()) { wva.getDouble(it).toFloat() } }
             o.font = j.optString("fn"); o.tRot = j.optDouble("trot", 0.0).toFloat(); o.gradType = j.optInt("gt"); o.fillMid = if (j.has("fm")) j.getInt("fm") else null

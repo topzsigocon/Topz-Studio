@@ -736,3 +736,18 @@ Nothing to recolor	Walang ma-recolor
 Select something to isolate first	Pumili muna ng i-isolate
 Isolation mode: only the selection can be edited	Isolation mode: ang napili lang ang maeedit
 Isolation mode off	Patay na ang isolation mode
+Select an object first	Pumili muna ng object
+Appearance works on shapes and paths	Gumagana ang Itsura sa mga hugis at path
+＋ Add fill (below)	＋ Magdagdag ng fill (sa ilalim)
+＋ Add stroke (below)	＋ Magdagdag ng stroke (sa ilalim)
+＋ Add stroke (above)	＋ Magdagdag ng stroke (sa ibabaw)
+＋ Add fill (above, translucent)	＋ Magdagdag ng fill (sa ibabaw, malabo)
+Clear all extra fills and strokes	Alisin ang lahat ng dagdag na fill at stroke
+The base fill and stroke are edited in the Colour and Stroke panels	Ang base na fill at stroke ay ine-edit sa mga panel ng Kulay at Stroke
+Colour…	Kulay…
+Width…	Lapad…
+Opacity…	Opacity…
+Stroke width	Lapad ng stroke
+Opacity %	Opacity %
+Move up (towards the top)	Itaas (papunta sa tuktok)
+Move down	Ibaba

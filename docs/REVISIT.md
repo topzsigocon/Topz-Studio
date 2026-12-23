@@ -47,6 +47,11 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 - Smart guides: equal-spacing and angle guides, guides while scaling / rotating / drawing, tap-to-choose key object (LIMITED). Idea: extend `SmartGuides.snap` with gap matching between three objects; use a second tap on a selected object to mark it as the key.
 - Dimension styles (arrows, text size, precision, angle and radius dimensions) (LIMITED).
 
+## W. Appearance (0.23.0)
+- Gradient / mesh / pattern fills and own dash, cap and join per extra item; per-item blend mode, offset path and live effects (LIMITED). Idea: make AppItem a small style object (fill spec + stroke spec) and reuse the base painter for it.
+- Appearance for text, pictures and groups; editing the base fill and stroke inside the same list; applying one edit to every selected object (LIMITED).
+- Width-tool strokes and arrowheads for extra strokes (LIMITED).
+
 ## X. Styling (0.22.0)
 - Global colours shared by the whole project (all pages), with tints (a global colour at 50 %) and spot-colour names (LIMITED). Idea: move the swatch list to the Project object and keep a per-page cache.
 - Recolor: reduce to N colours, recolor by colour groups with a live preview, harmony rules (LIMITED). Idea: k-means on the used colours, then a mapping table the user can edit before applying.

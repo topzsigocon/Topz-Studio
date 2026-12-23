@@ -27,6 +27,8 @@ import androidx.core.graphics.PathParser
 import androidx.core.view.doOnLayout
 import com.topz.studio.workspace.Theme
 import com.topz.studio.vecedit.ColorOps
+import com.topz.studio.vecedit.AppItem
+import com.topz.studio.vecedit.Appearance
 import com.topz.studio.workspace.Lang
 import com.topz.studio.workspace.trBuilder
 import org.json.JSONArray
@@ -1072,7 +1074,7 @@ class MainActivity : AppCompatActivity() {
     })
 
     private fun editMenu() = menu("Edit", listOf(
-        "Undo" to { cv.undo() }, "Redo" to { cv.redo() }, "Copy" to { cv.copySel() }, "Cut" to { cv.cutSel() }, "Paste" to { cv.paste(false) }, "Paste in place" to { cv.paste(true) }, "Styles…" to { stylesMenu() }, "Symbols…" to { symbolsMenu() }, "Global colours…" to { globalsMenu() }, "Recolor…" to { recolorMenu() }, "Isolate selection" to { cv.isolate() }, "Exit isolation" to { cv.exitIsolation() },
+        "Undo" to { cv.undo() }, "Redo" to { cv.redo() }, "Copy" to { cv.copySel() }, "Cut" to { cv.cutSel() }, "Paste" to { cv.paste(false) }, "Paste in place" to { cv.paste(true) }, "Styles…" to { stylesMenu() }, "Symbols…" to { symbolsMenu() }, "Appearance…" to { appearanceMenu() }, "Global colours…" to { globalsMenu() }, "Recolor…" to { recolorMenu() }, "Isolate selection" to { cv.isolate() }, "Exit isolation" to { cv.exitIsolation() },
         "Convert text to curves" to { if (!cv.textToCurves()) toast("Select a text first (text on a path can't be converted)") },
         "Import font (.ttf / .otf)…" to { openFont.launch(arrayOf("*/*")) }, "Select all" to { cv.selectAll() }, "Duplicate" to { cv.duplicate() }, "Duplicate with offset…" to { duplicateOffsetDialog() }, "Select next object" to { cv.selectCycle(1) }, "Select previous object" to { cv.selectCycle(-1) }, "Delete" to { cv.deleteSel() },
         "Edit text…" to { cv.sel.firstOrNull { it.kind == Kind.TEXT }?.let { textDialog(it, false) } },
@@ -1550,11 +1552,53 @@ class MainActivity : AppCompatActivity() {
     private fun styleToJson(o: VObj, name: String) = JSONObject().put("n", name).put("f", colStr(o.fill)).put("f2", colStr(o.fill2)).put("ga", o.gradAngle.toDouble())
         .put("s", colStr(o.stroke)).put("sw", o.strokeW.toDouble()).put("cap", o.cap).put("jn", o.join).put("ds", o.dash).put("ar", o.arrow)
         .put("a", o.alpha.toDouble()).put("sh", o.shadow)
+        .also { j -> if (o.ap.isNotEmpty()) j.put("ap", JSONArray().also { arr -> o.ap.forEach { a -> arr.put(JSONObject().put("s", a.isStroke).put("c", a.color).put("w", a.width.toDouble()).put("a", a.alpha.toDouble()).put("b", a.below)) } }) }
 
     private fun jsonToStyle(j: JSONObject) = VObj().also {
         it.fill = j.optString("f", "none").toIntOrNull(); it.fill2 = j.optString("f2", "none").toIntOrNull(); it.gradAngle = j.optDouble("ga", 0.0).toFloat()
         it.stroke = j.optString("s", "none").toIntOrNull(); it.strokeW = j.optDouble("sw", 0.3).toFloat(); it.cap = j.optInt("cap"); it.join = j.optInt("jn")
         it.dash = j.optInt("ds"); it.arrow = j.optBoolean("ar"); it.alpha = j.optDouble("a", 1.0).toFloat(); it.shadow = j.optBoolean("sh")
+        j.optJSONArray("ap")?.let { arr -> for (i in 0 until arr.length()) { val a = arr.getJSONObject(i); it.ap.add(AppItem(a.optBoolean("s"), a.getInt("c"), a.optDouble("w", 0.3).toFloat(), a.optDouble("a", 1.0).toFloat(), a.optBoolean("b"))) } }
+    }
+
+    // ---------- Appearance (extra fills and strokes) ----------
+    private fun appearanceMenu() {
+        val o = cv.sel.firstOrNull() ?: run { toast("Select an object first"); return }
+        if (o.kind != Kind.PATH) { toast("Appearance works on shapes and paths"); return }
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        items.add("＋ Add fill (below)" to { addAppearance(AppItem(false, o.fill ?: Color.LTGRAY, 0f, 1f, true)) })
+        items.add("＋ Add stroke (below)" to { addAppearance(AppItem(true, o.stroke ?: Color.BLACK, o.strokeW * 2f, 1f, true)) })
+        items.add("＋ Add stroke (above)" to { addAppearance(AppItem(true, o.stroke ?: Color.WHITE, (o.strokeW / 2f).coerceAtLeast(0.05f), 1f, false)) })
+        items.add("＋ Add fill (above, translucent)" to { addAppearance(AppItem(false, o.fill ?: Color.WHITE, 0f, 0.5f, false)) })
+        // listed top-most first: above items (last = top), the base, then below items
+        val idx = o.ap.indices.toList()
+        for (i in idx.filter { !o.ap[it].below }.reversed()) items.add(appearanceRow(o.ap[i], i))
+        items.add("◆ Base: fill ${o.fill?.let { hexOf(it) } ?: "none"}, stroke ${o.stroke?.let { hexOf(it) } ?: "none"} ${fmt(o.strokeW)}   (edit with the normal panels)" to { toast("The base fill and stroke are edited in the Colour and Stroke panels") })
+        for (i in idx.filter { o.ap[it].below }.reversed()) items.add(appearanceRow(o.ap[i], i))
+        if (o.ap.isNotEmpty()) items.add("Clear all extra fills and strokes" to { cv.checkpoint(); o.ap.clear(); cv.changed(); appearanceMenu() })
+        menu("Appearance", items)
+    }
+
+    private fun appearanceRow(a: AppItem, i: Int): Pair<String, () -> Unit> =
+        "${if (a.isStroke) "▭" else "■"} ${Appearance.label(a)}  ${hexOf(a.color)}  ${(a.alpha * 100).toInt()}%" to { appearanceItemMenu(i) }
+
+    private fun addAppearance(it: AppItem) {
+        val o = cv.sel.firstOrNull() ?: return
+        cv.checkpoint(); o.ap.add(it); cv.changed(); appearanceMenu()
+    }
+
+    private fun appearanceItemMenu(i: Int) {
+        val o = cv.sel.firstOrNull() ?: return
+        val a = o.ap.getOrNull(i) ?: run { appearanceMenu(); return }
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        items.add("Colour…" to { pickColor(a.color) { c -> cv.checkpoint(); a.color = c; cv.changed(); appearanceItemMenu(i) } })
+        if (a.isStroke) items.add("Width…" to { numDialog("Stroke width", listOf("Width"), listOf(a.width)) { v -> cv.checkpoint(); a.width = v[0].coerceAtLeast(0.01f); cv.changed(); appearanceItemMenu(i) } })
+        items.add("Opacity…" to { numDialog("Opacity %", listOf("Opacity"), listOf(a.alpha * 100f)) { v -> cv.checkpoint(); a.alpha = (v[0] / 100f).coerceIn(0f, 1f); cv.changed(); appearanceItemMenu(i) } })
+        items.add("Move up (towards the top)" to { cv.checkpoint(); Appearance.move(o.ap, i, true); cv.changed(); appearanceMenu() })
+        items.add("Move down" to { cv.checkpoint(); Appearance.move(o.ap, i, false); cv.changed(); appearanceMenu() })
+        items.add("Duplicate" to { cv.checkpoint(); o.ap.add(i + 1, a.copy()); cv.changed(); appearanceMenu() })
+        items.add("Delete" to { cv.checkpoint(); o.ap.removeAt(i); cv.changed(); appearanceMenu() })
+        menu(Appearance.label(a), items)
     }
 
     // ---------- Global colours and Recolor ----------

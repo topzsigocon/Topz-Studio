@@ -220,6 +220,7 @@ class VecCanvas(ctx: Context) : View(ctx) {
         d.fill = s.fill; d.fill2 = s.fill2; d.gradAngle = s.gradAngle; d.stroke = s.stroke; d.strokeW = s.strokeW
         d.cap = s.cap; d.join = s.join; d.dash = s.dash; d.arrow = s.arrow; d.alpha = s.alpha; d.shadow = s.shadow
         d.gradType = s.gradType; d.fillMid = s.fillMid
+        d.ap = s.ap.map { it.copy() }.toMutableList()
     }
     private fun newObj() = VObj().also { copyStyle(style, it); it.layer = activeLayer.coerceIn(0, doc.layers.lastIndex) }
     private fun commitNew(o: VObj) { checkpoint(); doc.objs.add(o); sel.clear(); sel.add(o); selNode = -1; changed() }
@@ -1085,12 +1086,12 @@ class VecCanvas(ctx: Context) : View(ctx) {
 
     private fun recolorScope(): List<VObj> = (if (sel.isNotEmpty()) sel.toList() else doc.objs.filter { pickable(it) }).filter { it.kind != Kind.IMAGE }
     /** The colours used by the selection (or the whole page when nothing is selected), most used first. */
-    fun usedColours(): List<Int> = ColorOps.distinct(recolorScope().flatMap { o -> listOfNotNull(o.fill, o.fill2, o.stroke) + (o.mesh?.toList() ?: emptyList()) }, 24)
+    fun usedColours(): List<Int> = ColorOps.distinct(recolorScope().flatMap { o -> listOfNotNull(o.fill, o.fill2, o.stroke) + o.ap.map { it.color } + (o.mesh?.toList() ?: emptyList()) }, 24)
     /** Apply [fn] to every colour of the selection (or the whole page). Returns how many objects were touched. */
     fun recolor(fn: (Int) -> Int): Int {
         val objs = recolorScope(); if (objs.isEmpty()) return 0
         checkpoint()
-        for (o in objs) { o.fill = o.fill?.let(fn); o.fill2 = o.fill2?.let(fn); o.stroke = o.stroke?.let(fn); o.mesh?.let { m -> for (i in m.indices) m[i] = fn(m[i]) } }
+        for (o in objs) { o.fill = o.fill?.let(fn); o.fill2 = o.fill2?.let(fn); o.stroke = o.stroke?.let(fn); o.ap.forEach { it.color = fn(it.color) }; o.mesh?.let { m -> for (i in m.indices) m[i] = fn(m[i]) } }
         changed(); return objs.size
     }
 
