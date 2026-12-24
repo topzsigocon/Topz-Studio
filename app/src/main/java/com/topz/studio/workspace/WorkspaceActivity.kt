@@ -14,6 +14,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -38,6 +39,8 @@ import com.topz.studio.drawing.BrushGroups
 import com.topz.studio.drawing.BrushLibrary
 import com.topz.studio.drawing.BrushPreview
 import com.topz.studio.drawing.BrushImporter
+import com.topz.studio.drawing.Fx
+import com.topz.studio.drawing.FxSpec
 import com.topz.studio.drawing.GrainKind
 import com.topz.studio.drawing.MaskInit
 import com.topz.studio.drawing.TipStore
@@ -493,6 +496,67 @@ class WorkspaceActivity : AppCompatActivity() {
         Lang.view(layerList); Lang.view(layerProps)
     }
 
+    // ---- live (non-destructive) adjustments ----
+    private fun fxSet(l: PaintLayer, list: List<FxSpec>) { val b = l.state(); l.fx = list; pv.doc.pushProp(l, b); afterLayerEdit() }
+
+    private fun fxDialog(l: PaintLayer) {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
+        var dlg: AlertDialog? = null
+        fun next(f: () -> Unit) { dlg?.dismiss(); f() }
+        col.addView(TextView(this).apply {
+            text = if (l.fx.isEmpty()) "Live adjustments change how this layer looks without touching its pixels. Edit, switch off, reorder or remove them any time."
+                   else "Applied from the first to the last. Tap one to edit it."
+            setTextColor(Theme.METAL); textSize = 12f; setPadding(0, 0, 0, dp(8))
+        })
+        l.fx.forEachIndexed { i, s -> col.addView(chip(Fx.label(s)) { next { fxEdit(l, i) } }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) }) }
+        col.addView(chip("＋ Add adjustment…") { next { fxAddMenu(l) } }, lp(MATCH, WRAP).also { it.setMargins(0, dp(8), 0, dp(2)) })
+        if (Fx.active(l.fx)) col.addView(chip("Apply to the layer pixels (permanent)") {
+            next {
+                when {
+                    l.vec != null -> msg("Rasterize the vector layer first")
+                    l.locked -> msg("The layer is locked")
+                    pv.doc.bakeFx(l) -> afterLayerEdit()
+                }
+            }
+        }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) })
+        if (l.fx.isNotEmpty()) col.addView(chip("Remove all adjustments") { next { fxSet(l, emptyList()) } }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) })
+        dlg = dialog().setTitle("Adjustments - ${l.name}").setView(ScrollView(this).apply { addView(col) }).setPositiveButton("Done", null).show()
+    }
+
+    private fun fxAddMenu(l: PaintLayer) {
+        val names = Fx.TYPES.map { Fx.name(it) }.toTypedArray()
+        dialog().setTitle("Add adjustment").setItems(names) { _, which ->
+            val b = l.state(); l.fx = l.fx + Fx.default(Fx.TYPES[which]); pv.doc.pushProp(l, b); afterLayerEdit()
+            fxEdit(l, l.fx.lastIndex)
+        }.setNegativeButton("Cancel") { _, _ -> fxDialog(l) }.show()
+    }
+
+    private fun fxEdit(l: PaintLayer, idx: Int) {
+        val spec0 = l.fx.getOrNull(idx) ?: return
+        val defs = Fx.params(spec0.type) ?: return
+        val before = l.state()
+        var cur = spec0
+        fun put(s: FxSpec) { cur = s; l.fx = l.fx.toMutableList().also { it[idx] = s }; pv.redraw() }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
+        if (defs.isEmpty()) col.addView(TextView(this).apply { text = "No settings."; setTextColor(Theme.METAL); textSize = 12f })
+        defs.forEachIndexed { k, pr ->
+            col.addView(slider(pr.name, pr.lo, pr.hi, cur.p[k]) { v -> put(cur.copy(p = cur.p.toMutableList().also { it[k] = v })) }, lp(MATCH, WRAP))
+        }
+        col.addView(CheckBox(this).apply { text = "Enabled"; isChecked = cur.on; setTextColor(Theme.WHITE); setOnCheckedChangeListener { _, v -> put(cur.copy(on = v)) } })
+        var dlg: AlertDialog? = null
+        fun finish(then: () -> Unit) { pv.doc.pushProp(l, before); dlg?.dismiss(); afterLayerEdit(); then() }
+        val row = FlowLayout(this)
+        if (idx > 0) row.addView(chip("Earlier") { finish { val m = l.fx.toMutableList(); java.util.Collections.swap(m, idx, idx - 1); fxSet(l, m); fxDialog(l) } }, mlp(0, dp(4), dp(6), 0))
+        if (idx < l.fx.lastIndex) row.addView(chip("Later") { finish { val m = l.fx.toMutableList(); java.util.Collections.swap(m, idx, idx + 1); fxSet(l, m); fxDialog(l) } }, mlp(0, dp(4), dp(6), 0))
+        row.addView(chip("Remove") { dlg?.dismiss(); l.fx = before.fx; fxSet(l, before.fx.filterIndexed { i, _ -> i != idx }); fxDialog(l) }, mlp(0, dp(4), dp(6), 0))
+        col.addView(row, lp(MATCH, WRAP))
+        dlg = dialog().setTitle(Fx.name(spec0.type)).setView(ScrollView(this).apply { addView(col) })
+            .setPositiveButton("OK") { _, _ -> pv.doc.pushProp(l, before); afterLayerEdit(); fxDialog(l) }
+            .setNegativeButton("Cancel") { _, _ -> l.restore(before); pv.redraw(); afterLayerEdit(); fxDialog(l) }
+            .setOnCancelListener { l.restore(before); pv.redraw(); afterLayerEdit() }
+            .show()
+    }
+
     private fun refreshProps() {
         layerProps.removeAllViews()
         val d = pv.doc; val l = d.activeLayer()
@@ -517,6 +581,7 @@ class WorkspaceActivity : AppCompatActivity() {
                 .apply { if (on) { setTextColor(Theme.ON_GOLD); background = rounded(Theme.GOLD, 8) } }, mlp(0, dp(4), dp(6), 0))
             row.addView(chip("Mask…") { maskMenu(l) }, mlp(0, dp(4), dp(6), 0))
         }
+        row.addView(chip(if (l.fx.isEmpty()) "Adjustments…" else "Adjustments (${l.fx.size})…") { fxDialog(l) }, mlp(0, dp(4), dp(6), 0))
         if (l.vec != null) {
             row.addView(chip("Edit vector") { editVector() }.apply { setTextColor(Theme.ON_GOLD); background = rounded(Theme.GOLD, 8) }, mlp(0, dp(4), dp(6), 0))
             row.addView(chip("Rasterize") {

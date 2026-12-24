@@ -3,6 +3,7 @@ package com.topz.studio.document
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.topz.studio.drawing.Blends
+import com.topz.studio.drawing.Fx
 import com.topz.studio.drawing.PaintDocument
 import com.topz.studio.drawing.PaintLayer
 import java.io.IOException
@@ -24,6 +25,7 @@ object PsdFile {
             PsdLayerOut(
                 l.name, l.visible, (l.opacity.coerceIn(0f, 1f) * 255f).roundToInt(), PsdFormat.keyOf(Blends.nameOf(l.blend)), l.clip, l.alphaLock
             ) { val a = IntArray(w * h); l.bmp.getPixels(a, 0, w, 0, 0, w, h)
+                Fx.apply(l.fx, a)        // live adjustments are baked into the exported pixels
                 // the layer mask is baked into the alpha channel (PSD layer masks are not written)
                 l.mask?.let { mk -> val m = IntArray(w * h); mk.getPixels(m, 0, w, 0, 0, w, h)
                     for (i in a.indices) { val al = (a[i] ushr 24) * (m[i] ushr 24) / 255; a[i] = (al shl 24) or (a[i] and 0xFFFFFF) } }

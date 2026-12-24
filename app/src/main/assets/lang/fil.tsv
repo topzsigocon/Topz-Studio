@@ -769,3 +769,25 @@ Nothing matches	Walang tumutugma
 1 object selected	1 object ang napili
 Colour tolerance %	Tolerance ng kulay %
 Tolerance (0 = exact colour)	Tolerance (0 = eksaktong kulay)
+Adjustments…	Mga adjustment…
+Live adjustments change how this layer looks without touching its pixels. Edit, switch off, reorder or remove them any time.	Binabago ng live adjustments ang itsura ng layer nang hindi ginagalaw ang mga pixel nito. Maaari mo itong i-edit, i-off, ayusin ang pagkakasunod o alisin anumang oras.
+Applied from the first to the last. Tap one to edit it.	Isinasagawa mula una hanggang huli. I-tap ang isa para i-edit.
+＋ Add adjustment…	＋ Magdagdag ng adjustment…
+Apply to the layer pixels (permanent)	Ilapat sa mga pixel ng layer (permanente)
+Remove all adjustments	Alisin ang lahat ng adjustment
+Add adjustment	Magdagdag ng adjustment
+No settings.	Walang settings.
+Enabled	Naka-on
+Earlier	Mas maaga
+Later	Mas huli
+Remove	Alisin
+The layer is locked	Naka-lock ang layer
+Hue / Saturation	Hue / Saturation
+Vibrance	Vibrance
+Warm / Cool	Mainit / Malamig
+Black & white	Itim at puti
+Sepia	Sepia
+Posterize	Posterize
+Threshold	Threshold
+Level	Antas
+Warm (+) / Cool (-)	Mainit (+) / Malamig (-)

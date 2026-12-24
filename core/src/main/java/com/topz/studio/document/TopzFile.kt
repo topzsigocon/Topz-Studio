@@ -3,6 +3,7 @@ package com.topz.studio.document
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.topz.studio.drawing.Blends
+import com.topz.studio.drawing.FxSpec
 import com.topz.studio.drawing.PaintDocument
 import com.topz.studio.drawing.PaintLayer
 import com.topz.studio.drawing.VectorLayers
@@ -46,6 +47,7 @@ object TopzFile {
                 .put("blend", Blends.nameOf(l.blend)).put("file", "layers/$i.png").put("clip", l.clip).put("reference", l.reference)
             if (l.vec != null) o.put("vector", "vector/$i.json")
             if (l.mask != null) o.put("mask", "masks/$i.png")
+            if (l.fx.isNotEmpty()) o.put("fx", JSONArray().also { a -> l.fx.forEach { a.put(it.encode()) } })
             layers.put(o)
         }
         val m = JSONObject().put("format", "topz").put("version", VERSION).put("app", "Topz Studio")
@@ -76,7 +78,8 @@ object TopzFile {
 
     private class Spec(
         val name: String, val visible: Boolean, val locked: Boolean, val alphaLock: Boolean,
-        val opacity: Float, val blend: String, val file: String, val vector: String = "", val clip: Boolean = false, val mask: String = "", val reference: Boolean = false
+        val opacity: Float, val blend: String, val file: String, val vector: String = "", val clip: Boolean = false, val mask: String = "", val reference: Boolean = false,
+        val fx: List<String> = emptyList()
     )
 
     private fun readLimited(z: InputStream, limit: Long): ByteArray {
@@ -122,7 +125,8 @@ object TopzFile {
                         Spec(
                             o.optString("name", "Layer ${i + 1}"), o.optBoolean("visible", true), o.optBoolean("locked", false),
                             o.optBoolean("alphaLock", false), o.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f),
-                            o.optString("blend", "Normal"), o.optString("file"), o.optString("vector", ""), o.optBoolean("clip", false), o.optString("mask", ""), o.optBoolean("reference", false)
+                            o.optString("blend", "Normal"), o.optString("file"), o.optString("vector", ""), o.optBoolean("clip", false), o.optString("mask", ""), o.optBoolean("reference", false),
+                            o.optJSONArray("fx")?.let { a -> (0 until a.length()).map { k -> a.optString(k) } } ?: emptyList()
                         )
                     }
                 } else if (LAYER_NAME.matches(name)) {
@@ -162,6 +166,7 @@ object TopzFile {
                 l.reference = s.reference && doc.layers.none { it.reference }   // only one reference layer
                 l.blend = Blends.all.firstOrNull { it.first == s.blend }?.second ?: Blends.all[0].second
                 if (s.mask.isNotEmpty()) l.mask = masks.remove(s.mask)
+                l.fx = s.fx.mapNotNull { FxSpec.decode(it) }
                 if (s.vector.isNotEmpty()) {
                     // a damaged vector entry is not fatal: the layer simply opens as a painted layer
                     try {

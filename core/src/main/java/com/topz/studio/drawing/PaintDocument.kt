@@ -30,7 +30,8 @@ object Blends {
 
 data class LayerState(
     val name: String, val visible: Boolean, val locked: Boolean, val alphaLock: Boolean,
-    val opacity: Float, val blend: BlendMode, val clip: Boolean = false, val reference: Boolean = false
+    val opacity: Float, val blend: BlendMode, val clip: Boolean = false, val reference: Boolean = false,
+    val fx: List<FxSpec> = emptyList()
 )
 
 class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = null) {
@@ -48,14 +49,16 @@ class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = nul
     var vec: Doc? = null
     /** Layer mask: a canvas-sized bitmap, white with alpha = visibility (255 shows the layer, 0 hides it). */
     var mask: Bitmap? = null
+    /** Live (non-destructive) adjustments, applied from the first to the last each time the layer is composited. */
+    var fx: List<FxSpec> = emptyList()
 
     val byteSize: Long get() = w.toLong() * h * 4
 
-    fun state() = LayerState(name, visible, locked, alphaLock, opacity, blend, clip, reference)
+    fun state() = LayerState(name, visible, locked, alphaLock, opacity, blend, clip, reference, fx)
 
     fun restore(s: LayerState) {
         name = s.name; visible = s.visible; locked = s.locked
-        alphaLock = s.alphaLock; opacity = s.opacity; blend = s.blend; clip = s.clip; reference = s.reference
+        alphaLock = s.alphaLock; opacity = s.opacity; blend = s.blend; clip = s.clip; reference = s.reference; fx = s.fx
     }
 
     fun duplicate(): PaintLayer {
@@ -88,6 +91,7 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
     private val clipSrc = Paint().apply { blendMode = BlendMode.SRC }
     private val maskP = Paint().apply { blendMode = BlendMode.DST_IN }
     private var clipTmp: Bitmap? = null
+    private var fxTmp: Bitmap? = null
 
     companion object { const val BUFFER_MAX_PIXELS = 16_000_000L }
 
@@ -111,6 +115,42 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         return t
     }
 
+    /** The pixels of [r] with the layer's live adjustments applied, in a temporary bitmap (valid until the next call); draw it from (0, 0, r.width, r.height). */
+    private fun fxRegion(l: PaintLayer, r: Rect): Bitmap {
+        val rw = r.width(); val rh = r.height()
+        var t = fxTmp
+        if (t == null || t.width < rw || t.height < rh) {
+            t?.recycle()
+            t = Bitmap.createBitmap(max(rw, 64), max(rh, 64), Bitmap.Config.ARGB_8888)
+            fxTmp = t
+        }
+        val px = IntArray(rw * rh)
+        l.bmp.getPixels(px, 0, rw, r.left, r.top, rw, rh)
+        Fx.apply(l.fx, px)
+        t.setPixels(px, 0, rw, 0, 0, rw, rh)
+        return t
+    }
+
+    /** A copy of the whole layer bitmap with its live adjustments applied (the layer itself is not changed). */
+    fun bakedCopy(l: PaintLayer): Bitmap {
+        val px = IntArray(w * h)
+        l.bmp.getPixels(px, 0, w, 0, 0, w, h)
+        Fx.apply(l.fx, px)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        out.setPixels(px, 0, w, 0, 0, w, h)
+        return out
+    }
+
+    /** Make the live adjustments of [l] permanent (the pixels change, the list empties) as one undo step. False when there is nothing to apply. */
+    fun bakeFx(l: PaintLayer): Boolean {
+        if (!Fx.active(l.fx) || l.vec != null) return false
+        val baked = bakedCopy(l)
+        val entry = BakeEntry(l, l.bmp, l.fx)
+        l.bmp = baked; l.fx = emptyList()
+        history.push(entry)
+        return true
+    }
+
     /** Composite paper + visible layers (with opacity, mask and blend mode) into [c], optionally only inside [dirty]. */
     fun composite(c: Canvas, dirty: Rect?) {
         val r = dirty ?: Rect(0, 0, w, h)
@@ -125,13 +165,16 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
                 lp.alpha = (255 * l.opacity).roundToInt().coerceIn(0, 255)
                 lp.blendMode = l.blend
                 val m = l.mask
+                val fxOn = Fx.active(l.fx)
+                val sb = if (fxOn) fxRegion(l, r) else l.bmp
+                val sr = if (fxOn) Rect(0, 0, r.width(), r.height()) else r
                 if (m == null) {
-                    c.drawBitmap(l.bmp, r, r, lp)
+                    c.drawBitmap(sb, sr, r, lp)
                 } else {
                     val t = tmpFor(r)
                     val to = Rect(0, 0, r.width(), r.height())
                     val tc = Canvas(t)
-                    tc.drawBitmap(l.bmp, r, to, clipSrc)
+                    tc.drawBitmap(sb, sr, to, clipSrc)
                     tc.drawBitmap(m, r, to, maskP)
                     c.drawBitmap(t, to, r, lp)
                 }
@@ -141,7 +184,7 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
                 val t = tmpFor(r)
                 val to = Rect(0, 0, r.width(), r.height())
                 val tc = Canvas(t)
-                tc.drawBitmap(l.bmp, r, to, clipSrc)
+                if (Fx.active(l.fx)) tc.drawBitmap(fxRegion(l, r), Rect(0, 0, r.width(), r.height()), to, clipSrc) else tc.drawBitmap(l.bmp, r, to, clipSrc)
                 l.mask?.let { tc.drawBitmap(it, r, to, maskP) }
                 clipMask.alpha = (255 * b.opacity).roundToInt().coerceIn(0, 255)
                 tc.drawBitmap(b.bmp, r, to, clipMask)
@@ -173,6 +216,7 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         layers.clear(); history.clear(); selection.clear()
         strokeBuf?.recycle(); strokeBuf = null
         clipTmp?.recycle(); clipTmp = null
+        fxTmp?.recycle(); fxTmp = null
     }
 
     // ---- structural edits -------------------------------------------------
@@ -280,19 +324,22 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         val upper = layers[upIdx]; val lower = layers[upIdx - 1]
         if (!upper.visible) return false
         if (lower.mask != null) return false                   // the mask of the lower layer would hide part of the merge
+        if (Fx.active(lower.fx)) return false                  // the lower layer's live adjustments would also change the merged pixels: apply them first
         val backup = lower.bmp.copy(Bitmap.Config.ARGB_8888, true)
         val p = Paint()
         p.alpha = (255 * upper.opacity).roundToInt().coerceIn(0, 255)
         p.blendMode = upper.blend
         val um = upper.mask
+        val upBmp = if (Fx.active(upper.fx)) bakedCopy(upper) else null
         if (um == null) {
-            Canvas(lower.bmp).drawBitmap(upper.bmp, 0f, 0f, p)
+            Canvas(lower.bmp).drawBitmap(upBmp ?: upper.bmp, 0f, 0f, p)
         } else {
-            val tmp = upper.bmp.copy(Bitmap.Config.ARGB_8888, true)
+            val tmp = (upBmp ?: upper.bmp).copy(Bitmap.Config.ARGB_8888, true)
             Canvas(tmp).drawBitmap(um, 0f, 0f, maskP)
             Canvas(lower.bmp).drawBitmap(tmp, 0f, 0f, p)
             tmp.recycle()
         }
+        upBmp?.recycle()
         layers.removeAt(upIdx); active = upIdx - 1
         history.push(MergeEntry(this, upper, lower, backup, upIdx))
         return true
@@ -440,6 +487,13 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         private fun swap() { val cur = lower.bmp; lower.bmp = saved; saved = cur }
         override fun undo() { swap(); d.layers.add(upIdx, upper); d.active = upIdx }
         override fun redo() { swap(); d.layers.remove(upper); d.active = upIdx - 1 }
+    }
+
+    private class BakeEntry(val l: PaintLayer, var saved: Bitmap, var fx: List<FxSpec>) : HistoryEntry {
+        override val bytes: Long get() = l.byteSize
+        private fun swap() { val cb = l.bmp; l.bmp = saved; saved = cb; val cf = l.fx; l.fx = fx; fx = cf }
+        override fun undo() = swap()
+        override fun redo() = swap()
     }
 
     private class GroupEntry(val list: List<HistoryEntry>) : HistoryEntry {

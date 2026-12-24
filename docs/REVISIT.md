@@ -47,6 +47,10 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 - Smart guides: equal-spacing and angle guides, guides while scaling / rotating / drawing, tap-to-choose key object (LIMITED). Idea: extend `SmartGuides.snap` with gap matching between three objects; use a second tap on a selected object to mark it as the key.
 - Dimension styles (arrows, text size, precision, angle and radius dimensions) (LIMITED).
 
+## T. Live adjustments (0.26.0)
+- Adjustment layers that affect everything below (like Photoshop), per-adjustment masks and selection-limited adjustments, live Curves, Selective colour, Gradient map, Colour balance, LUT presets, smart objects / non-destructive filters (blur, sharpen) (NOT BUILT). Idea: a layer kind with only `fx` and a mask, composited with the canvas below as input.
+- GPU path (RenderEffect / shader) so large canvases stay fast; PSD adjustment layers on export (LIMITED).
+
 ## U. Selection (0.25.0)
 - Select Subject and other selections on pictures / paint layers (offline AI model with a classical fallback), Select Similar region on a bitmap, Select Sky / background, feather and refine edge (NOT BUILT; package 16). Idea: reuse the Magic wand sampler for the classical fallback and add the model import menu for AI.
 - Add / subtract / intersect modes for every select command, compare gradient and Appearance colours, save selections (LIMITED).

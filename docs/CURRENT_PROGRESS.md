@@ -1,4 +1,7 @@
-# Current progress — v0.25.0
+# Current progress — v0.26.0
+Batch P1 (Tips Plan package 10, live adjustments). New: core `drawing/Fx.kt` (pure: `FxSpec` data class with encode / decode, `Fx` with 10 adjustment types, parameter ranges, `map`, `apply` over an IntArray, labels); `PaintLayer.fx` (part of `LayerState`, so undo and duplicate carry it); `PaintDocument.composite` applies the stack through a temporary region bitmap (`fxRegion`), `bakedCopy`, `bakeFx` with `BakeEntry` (undoable), `mergeDown` uses the baked upper layer and refuses a lower layer with live adjustments; `TopzFile` writes / reads "fx" (old files and old apps ignore it); `PsdFile` bakes the stack into the exported pixels; WorkspaceActivity: Adjustments… chip, list dialog, add menu, edit dialog with live sliders. 21 new Filipino strings (792 keys, no duplicates). Not run on a device.
+
+# Previous batch — v0.25.0
 Batch V6 (Tips Plan package 9, second part: selection tools). New: core `vecedit/SelectOps.kt` (pure: redmean colour distance, `same`, `matches` for 7 modes, `selectSame`, `selectByColour`, `invert`); VecCanvas `selectSame / selectByColour / invertSelection / selectActiveLayer`; Edit → Select… menu with a remembered colour tolerance. 15 new Filipino strings (770 keys). Not run on a device. Select Subject (offline AI / classical) belongs to the painting editor and is still open.
 
 # Previous batch — v0.24.0
