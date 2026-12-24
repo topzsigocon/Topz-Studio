@@ -1,4 +1,7 @@
-# Current progress — v0.23.0
+# Current progress — v0.24.0
+Batch V5 (Tips Plan package 9, first part: full-colour trace). The v0.23.0 build passed (owner, Dec 24). New: core `vecedit/ColorQuant.kt` (pure k-means: deterministic farthest-point start, palette sorted by frequency, transparent pixels excluded, `stackMask`), `Trace.runColors` (stacked layers, optional skip of the main colour), `VecCanvas.traceColors` + shared `commitLevels`, Trace panel: Full colour checkbox, Colours slider 2–16, Leave out the main colour. 3 new Filipino strings (755 keys). Not run on a device.
+
+# Previous batch — v0.23.0
 Batch V4 (Tips Plan package 7, second part: Appearance). New: core `vecedit/Appearance.kt` (pure `AppItem`, `Appearance.move/below/above/label`); `VObj.ap` (saved as "ap", copied for undo); `Render.itemPaint` and draw order (below items, base fill, base stroke, above items, arrowhead); SVG `itemSvg`; `copyStyle`, Styles JSON, Recolor and `usedColours` include the extras; Edit → Appearance… menu in MainActivity (add fill/stroke below/above, colour, width, opacity, move, duplicate, delete, clear). 15 new Filipino strings (752 keys, no duplicates). Not run on a device.
 
 # Previous batch — v0.22.0

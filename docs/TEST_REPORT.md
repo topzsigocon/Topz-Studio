@@ -1,3 +1,8 @@
+# Test report — v0.24.0 (real results only)
+CI: the owner reported that the v0.23.0 build passed (Dec 24).
+v0.24.0 batch (JVM, Kotlin 2.0.21): ColorQuantTest (3 test methods, 15 checks): three-colour image with noise and transparent pixels gives 3 colours sorted by frequency, red first, counts add up to the opaque pixels, same colour same index, deterministic; fewer colours than asked collapses (2 colours when asked for 8), k=1, all-transparent input; stacked masks for rank 0, 1, 2 — all pass via the JUnit shim. Filipino dictionary: 755 keys, no duplicates. Syntax check over Trace, VecCanvas, MainActivity: no syntax errors (CI will find type errors). NOT tested: `Trace.runColors` on real bitmaps (needs Android), the preview, the dialog, the result on photos and logos, speed on large pictures.
+
+Previous batch:
 # Test report — v0.23.0 (real results only)
 v0.23.0 batch (JVM, Kotlin 2.0.21): AppearanceTest (2 test methods, 13 checks): below / above split, move within a group, move stops at the ends, crossing the base in both directions, bad index, deep copy of an item, label text — all pass via the JUnit shim. Filipino dictionary: 752 keys, no duplicates. Kotlin syntax check over Model, Render, VecCanvas, MainActivity: no syntax errors (missing imports and type errors are only found by CI). The v0.22.0 CI result has not been reported yet. NOT tested: the Appearance menus, drawing and SVG of the extra items, saving and loading "ap", undo, Styles and Recolor with extras.
 

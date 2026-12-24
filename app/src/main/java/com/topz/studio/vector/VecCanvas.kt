@@ -1631,7 +1631,16 @@ class VecCanvas(ctx: Context) : View(ctx) {
     /** Trace the selected image (or the top-most image in the document) into vector shapes. Returns the shape count, -1 if there is no image. */
     fun traceImage(thresholdPct: Int, levels: Int, detail: Int, eps: Float, minArea: Float, smooth: Boolean, invert: Boolean): Int {
         val img = traceTarget() ?: return -1
-        val res = Trace.run(img.bmp!!, img.rect, img.tRot, thresholdPct, levels, eps, minArea, invert, detail)
+        return commitLevels(Trace.run(img.bmp!!, img.rect, img.tRot, thresholdPct, levels, eps, minArea, invert, detail), smooth)
+    }
+
+    /** Full-colour trace of the selected image into stacked coloured shapes. Returns the shape count, -1 if there is no image. */
+    fun traceColors(colors: Int, detail: Int, eps: Float, minArea: Float, smooth: Boolean, skipMain: Boolean): Int {
+        val img = traceTarget() ?: return -1
+        return commitLevels(Trace.runColors(img.bmp!!, img.rect, img.tRot, colors, eps, minArea, skipMain, detail), smooth)
+    }
+
+    private fun commitLevels(res: List<Trace.Level>, smooth: Boolean): Int {
         val made = ArrayList<VObj>(); val gid = (doc.objs.maxOfOrNull { it.group } ?: 0) + 1
         fun nodesOf(p: List<PointF>) = if (smooth) Geo.smooth(p, true) else p.map { Node(it.x, it.y) }.toMutableList()
         for (lv in res) for (sh in lv.shapes) {

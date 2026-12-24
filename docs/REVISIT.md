@@ -47,6 +47,9 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 - Smart guides: equal-spacing and angle guides, guides while scaling / rotating / drawing, tap-to-choose key object (LIMITED). Idea: extend `SmartGuides.snap` with gap matching between three objects; use a second tap on a selected object to mark it as the key.
 - Dimension styles (arrows, text size, precision, angle and radius dimensions) (LIMITED).
 
+## V. Trace (0.24.0)
+- Trace presets (logo, photo, sketch, line art), a palette picker (choose or merge the colours before tracing), gradient and shading detection, corner detection, cut-out (non-overlapping) layers (LIMITED). Idea: quantise in Lab space, show the palette as chips and let the user tap to merge or remove colours.
+
 ## W. Appearance (0.23.0)
 - Gradient / mesh / pattern fills and own dash, cap and join per extra item; per-item blend mode, offset path and live effects (LIMITED). Idea: make AppItem a small style object (fill spec + stroke spec) and reuse the base painter for it.
 - Appearance for text, pictures and groups; editing the base fill and stroke inside the same list; applying one edit to every selected object (LIMITED).

@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.PointF
 import android.graphics.RectF
+import com.topz.studio.vecedit.ColorQuant
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -46,6 +47,30 @@ object Trace {
             val col = if (n == 1) Color.BLACK else Color.rgb((sumR[k] / cnt[k]).toInt(), (sumG[k] / cnt[k]).toInt(), (sumB[k] / cnt[k]).toInt())
             val shapes = shapesOf(mask, w, h, eps, minArea0, m)
             if (shapes.isNotEmpty()) out.add(Level(col, shapes))
+        }
+        return out
+    }
+
+    /**
+     * Full-colour trace: the picture is reduced to [colors] colours and each colour becomes a stacked layer
+     * (the main colour first, every later layer covers all the pixels of its own and the rarer colours), so there are no gaps.
+     * [skipMain] leaves the most frequent colour out (a plain background).
+     */
+    fun runColors(src: Bitmap, rect: RectF, rot: Float, colors: Int, eps: Float, minArea0: Float, skipMain: Boolean, detail: Int): List<Level> {
+        val sc = min(1f, detail.coerceIn(100, 1200).toFloat() / max(src.width, src.height))
+        val w = max(4, (src.width * sc).toInt()); val h = max(4, (src.height * sc).toInt())
+        val bmp = if (w == src.width && h == src.height) src else Bitmap.createScaledBitmap(src, w, h, true)
+        val px = IntArray(w * h); bmp.getPixels(px, 0, w, 0, 0, w, h)
+        val q = ColorQuant.quantize(px, colors)
+        if (q.palette.isEmpty()) return emptyList()
+        val m = Matrix().apply {
+            setRectToRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), rect, Matrix.ScaleToFit.FILL)
+            if (rot != 0f) postRotate(rot, rect.centerX(), rect.centerY())
+        }
+        val out = ArrayList<Level>()
+        for (rank in (if (skipMain && q.palette.size > 1) 1 else 0) until q.palette.size) {
+            val shapes = shapesOf(ColorQuant.stackMask(q.index, rank), w, h, eps, minArea0, m)
+            if (shapes.isNotEmpty()) out.add(Level(q.palette[rank], shapes))
         }
         return out
     }
