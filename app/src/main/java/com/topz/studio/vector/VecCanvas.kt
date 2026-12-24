@@ -3,6 +3,7 @@ package com.topz.studio.vector
 import com.topz.studio.workspace.Theme
 import com.topz.studio.vecedit.CAnchor
 import com.topz.studio.vecedit.ColorOps
+import com.topz.studio.vecedit.SelectOps
 import com.topz.studio.vecedit.CurvaturePen
 import com.topz.studio.vecedit.Connector
 import com.topz.studio.vecedit.Dimension
@@ -1385,6 +1386,25 @@ class VecCanvas(ctx: Context) : View(ctx) {
     }
 
     fun selectAll() { sel.clear(); sel.addAll(doc.objs.filter { pickable(it) }); changed() }
+    private fun sigOf(o: VObj) = SelectOps.Sig(o.fill, o.stroke, o.strokeW, o.alpha, o.kind.ordinal, o.layer)
+    private fun setSelection(list: List<VObj>): Int { sel.clear(); sel.addAll(list); selNode = -1; changed(); return list.size }
+    /** Select every object that matches the first selected one under [mode]. [tolPct] is the colour tolerance in percent. Returns the count, -1 if nothing is selected. */
+    fun selectSame(mode: SelectOps.Mode, tolPct: Float): Int {
+        val ref = sel.firstOrNull() ?: return -1
+        val pool = doc.objs.filter { pickable(it) }
+        val hits = SelectOps.selectSame(pool.map { sigOf(it) }, sigOf(ref), mode, tolPct / 100f)
+        return setSelection(hits.map { pool[it] })
+    }
+    /** Select every object whose fill or outline is within [tolPct] percent of [colour]. */
+    fun selectByColour(colour: Int, tolPct: Float): Int {
+        val pool = doc.objs.filter { pickable(it) }
+        return setSelection(SelectOps.selectByColour(pool.map { sigOf(it) }, colour, tolPct / 100f).map { pool[it] })
+    }
+    fun invertSelection(): Int {
+        val pool = doc.objs.filter { pickable(it) }
+        return setSelection(SelectOps.invert(pool.size, pool.indices.filter { pool[it] in sel }).map { pool[it] })
+    }
+    fun selectActiveLayer(): Int = setSelection(doc.objs.filter { pickable(it) && it.layer == activeLayer })
     fun matrixSel(build: (RectF) -> Matrix) { val b = selBounds() ?: return; checkpoint(); transformSel(build(b)); changed() }
     fun flipH() = matrixSel { Matrix().apply { setScale(-1f, 1f, it.centerX(), it.centerY()) } }
     fun flipV() = matrixSel { Matrix().apply { setScale(1f, -1f, it.centerX(), it.centerY()) } }

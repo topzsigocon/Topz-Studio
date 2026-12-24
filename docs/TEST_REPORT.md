@@ -1,3 +1,8 @@
+# Test report — v0.25.0 (real results only)
+CI: the v0.24.0 build result has not been reported yet.
+v0.25.0 batch (JVM, Kotlin 2.0.21): SelectOpsTest (3 test methods, 21 checks): colour distance (identical, black-white, near and far colours, symmetry), same with none values and tolerance, all seven select-same modes on a five-object set, select by colour (fill or outline, strict and tolerant), invert (normal, empty, all) — all pass via the JUnit shim. Filipino dictionary: 770 keys, no duplicates. Syntax check over VecCanvas and MainActivity: no syntax errors. NOT tested: the Select menu, the tolerance dialog, behaviour with groups, hidden or locked objects, undo.
+
+Previous batch:
 # Test report — v0.24.0 (real results only)
 CI: the owner reported that the v0.23.0 build passed (Dec 24).
 v0.24.0 batch (JVM, Kotlin 2.0.21): ColorQuantTest (3 test methods, 15 checks): three-colour image with noise and transparent pixels gives 3 colours sorted by frequency, red first, counts add up to the opaque pixels, same colour same index, deterministic; fewer colours than asked collapses (2 colours when asked for 8), k=1, all-transparent input; stacked masks for rank 0, 1, 2 — all pass via the JUnit shim. Filipino dictionary: 755 keys, no duplicates. Syntax check over Trace, VecCanvas, MainActivity: no syntax errors (CI will find type errors). NOT tested: `Trace.runColors` on real bitmaps (needs Android), the preview, the dialog, the result on photos and logos, speed on large pictures.

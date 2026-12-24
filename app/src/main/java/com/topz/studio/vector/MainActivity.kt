@@ -27,6 +27,7 @@ import androidx.core.graphics.PathParser
 import androidx.core.view.doOnLayout
 import com.topz.studio.workspace.Theme
 import com.topz.studio.vecedit.ColorOps
+import com.topz.studio.vecedit.SelectOps
 import com.topz.studio.vecedit.AppItem
 import com.topz.studio.vecedit.Appearance
 import com.topz.studio.workspace.Lang
@@ -1076,7 +1077,7 @@ class MainActivity : AppCompatActivity() {
     private fun editMenu() = menu("Edit", listOf(
         "Undo" to { cv.undo() }, "Redo" to { cv.redo() }, "Copy" to { cv.copySel() }, "Cut" to { cv.cutSel() }, "Paste" to { cv.paste(false) }, "Paste in place" to { cv.paste(true) }, "Styles…" to { stylesMenu() }, "Symbols…" to { symbolsMenu() }, "Appearance…" to { appearanceMenu() }, "Global colours…" to { globalsMenu() }, "Recolor…" to { recolorMenu() }, "Isolate selection" to { cv.isolate() }, "Exit isolation" to { cv.exitIsolation() },
         "Convert text to curves" to { if (!cv.textToCurves()) toast("Select a text first (text on a path can't be converted)") },
-        "Import font (.ttf / .otf)…" to { openFont.launch(arrayOf("*/*")) }, "Select all" to { cv.selectAll() }, "Duplicate" to { cv.duplicate() }, "Duplicate with offset…" to { duplicateOffsetDialog() }, "Select next object" to { cv.selectCycle(1) }, "Select previous object" to { cv.selectCycle(-1) }, "Delete" to { cv.deleteSel() },
+        "Import font (.ttf / .otf)…" to { openFont.launch(arrayOf("*/*")) }, "Select all" to { cv.selectAll() }, "Select…" to { selectMenu() }, "Duplicate" to { cv.duplicate() }, "Duplicate with offset…" to { duplicateOffsetDialog() }, "Select next object" to { cv.selectCycle(1) }, "Select previous object" to { cv.selectCycle(-1) }, "Delete" to { cv.deleteSel() },
         "Edit text…" to { cv.sel.firstOrNull { it.kind == Kind.TEXT }?.let { textDialog(it, false) } },
         "Fit text to selected path" to { cv.attachTextToPath() }, "Detach text from path" to { cv.detachText() }))
 
@@ -1565,6 +1566,26 @@ class MainActivity : AppCompatActivity() {
         it.stroke = j.optString("s", "none").toIntOrNull(); it.strokeW = j.optDouble("sw", 0.3).toFloat(); it.cap = j.optInt("cap"); it.join = j.optInt("jn")
         it.dash = j.optInt("ds"); it.arrow = j.optBoolean("ar"); it.alpha = j.optDouble("a", 1.0).toFloat(); it.shadow = j.optBoolean("sh")
         j.optJSONArray("ap")?.let { arr -> for (i in 0 until arr.length()) { val a = arr.getJSONObject(i); it.ap.add(AppItem(a.optBoolean("s"), a.getInt("c"), a.optDouble("w", 0.3).toFloat(), a.optDouble("a", 1.0).toFloat(), a.optBoolean("b"))) } }
+    }
+
+    // ---------- Select same / by colour / invert ----------
+    private var selTol = 5f
+    private fun selectMenu() {
+        fun report(n: Int) = toast(when { n < 0 -> "Select an object first"; n == 0 -> "Nothing matches"; n == 1 -> "1 object selected"; else -> "$n objects selected" })
+        fun same(m: SelectOps.Mode) = { report(cv.selectSame(m, selTol)) }
+        menu("Select", listOf(
+            "Same fill colour" to same(SelectOps.Mode.FILL),
+            "Same outline colour" to same(SelectOps.Mode.STROKE),
+            "Same fill and outline" to same(SelectOps.Mode.FILL_AND_STROKE),
+            "Same outline width" to same(SelectOps.Mode.STROKE_WIDTH),
+            "Same opacity" to same(SelectOps.Mode.OPACITY),
+            "Same kind (shape / text / picture)" to same(SelectOps.Mode.KIND),
+            "Same layer" to same(SelectOps.Mode.LAYER),
+            "By colour…" to { pickColor(obj().fill ?: Color.BLACK) { c -> report(cv.selectByColour(c, selTol)) } },
+            "Everything on the active layer" to { report(cv.selectActiveLayer()) },
+            "Invert selection" to { report(cv.invertSelection()) },
+            "Colour tolerance: ${fmt(selTol).trimEnd('0').trimEnd('.')} %…" to {
+                numDialog("Colour tolerance %", listOf("Tolerance (0 = exact colour)"), listOf(selTol)) { v -> selTol = v[0].coerceIn(0f, 100f); selectMenu() } }))
     }
 
     // ---------- Appearance (extra fills and strokes) ----------

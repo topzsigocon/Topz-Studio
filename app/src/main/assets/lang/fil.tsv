@@ -754,3 +754,18 @@ Move down	Ibaba
 Full colour (reduce the picture to a few colours, one shape layer each)	Buong kulay (paliitin ang larawan sa ilang kulay, isang layer ng hugis bawat kulay)
 Colours (full colour mode)	Dami ng kulay (buong kulay)
 Leave out the main colour (plain background)	Huwag isama ang pangunahing kulay (payak na background)
+Select…	Pumili…
+Same fill colour	Parehong kulay ng fill
+Same outline colour	Parehong kulay ng outline
+Same fill and outline	Parehong fill at outline
+Same outline width	Parehong lapad ng outline
+Same opacity	Parehong opacity
+Same kind (shape / text / picture)	Parehong uri (hugis / teksto / larawan)
+Same layer	Parehong layer
+By colour…	Ayon sa kulay…
+Everything on the active layer	Lahat sa aktibong layer
+Invert selection	Baliktarin ang napili
+Nothing matches	Walang tumutugma
+1 object selected	1 object ang napili
+Colour tolerance %	Tolerance ng kulay %
+Tolerance (0 = exact colour)	Tolerance (0 = eksaktong kulay)

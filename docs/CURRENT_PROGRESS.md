@@ -1,4 +1,7 @@
-# Current progress — v0.24.0
+# Current progress — v0.25.0
+Batch V6 (Tips Plan package 9, second part: selection tools). New: core `vecedit/SelectOps.kt` (pure: redmean colour distance, `same`, `matches` for 7 modes, `selectSame`, `selectByColour`, `invert`); VecCanvas `selectSame / selectByColour / invertSelection / selectActiveLayer`; Edit → Select… menu with a remembered colour tolerance. 15 new Filipino strings (770 keys). Not run on a device. Select Subject (offline AI / classical) belongs to the painting editor and is still open.
+
+# Previous batch — v0.24.0
 Batch V5 (Tips Plan package 9, first part: full-colour trace). The v0.23.0 build passed (owner, Dec 24). New: core `vecedit/ColorQuant.kt` (pure k-means: deterministic farthest-point start, palette sorted by frequency, transparent pixels excluded, `stackMask`), `Trace.runColors` (stacked layers, optional skip of the main colour), `VecCanvas.traceColors` + shared `commitLevels`, Trace panel: Full colour checkbox, Colours slider 2–16, Leave out the main colour. 3 new Filipino strings (755 keys). Not run on a device.
 
 # Previous batch — v0.23.0
