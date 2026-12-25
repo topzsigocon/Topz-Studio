@@ -47,6 +47,13 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 - Smart guides: equal-spacing and angle guides, guides while scaling / rotating / drawing, tap-to-choose key object (LIMITED). Idea: extend `SmartGuides.snap` with gap matching between three objects; use a second tap on a selected object to mark it as the key.
 - Dimension styles (arrows, text size, precision, angle and radius dimensions) (LIMITED).
 
+## R. Time-lapse (0.28.0)
+- MP4 / H.264 export with MediaCodec (better colours, smaller, sound-free but shareable), real stroke replay from the history with speed control, in-app player, per-document recordings stored with the .topz file, selectable older recordings, canvas-size output option, watermark / intro frame, canvas zoom recording (NOT BUILT / LIMITED).
+- Actions and batch processing (record a list of steps and replay them on other files or layers) — package 13 is still open.
+
+## S. Retouch (0.27.0)
+- Healing brush and spot heal (texture-matched blending, e.g. Poisson / gradient-domain), content-aware fill, patch tool, red-eye, liquify / warp, clone from all layers or from another layer, non-aligned clone, dodge / burn range, history brush, frequency separation helper (NOT BUILT / LIMITED). Idea: start with a Poisson-style heal built on the existing clone source, then a patch tool using selections.
+
 ## T. Live adjustments (0.26.0)
 - Adjustment layers that affect everything below (like Photoshop), per-adjustment masks and selection-limited adjustments, live Curves, Selective colour, Gradient map, Colour balance, LUT presets, smart objects / non-destructive filters (blur, sharpen) (NOT BUILT). Idea: a layer kind with only `fx` and a mask, composited with the canvas below as input.
 - GPU path (RenderEffect / shader) so large canvases stay fast; PSD adjustment layers on export (LIMITED).

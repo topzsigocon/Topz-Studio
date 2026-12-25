@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import com.topz.studio.drawing.Retouch
 import com.topz.studio.drawing.Brush
 import com.topz.studio.drawing.BrushLibrary
 import com.topz.studio.drawing.FloodFill
@@ -42,7 +43,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-enum class Tool { BRUSH, SMUDGE, ERASER, FILL, SELECT, PICKER, HAND, TRANSFORM }
+enum class Tool { BRUSH, SMUDGE, ERASER, FILL, SELECT, PICKER, HAND, TRANSFORM, RETOUCH }
 enum class SelShape { RECT, ELLIPSE, LASSO, WAND }
 /** Where the fill bucket and magic wand read colours from. */
 enum class FillSample(val label: String) { LAYER("Current layer"), REFERENCE("Reference layer"), ALL("All layers") }
@@ -59,6 +60,13 @@ class PaintView(ctx: Context) : View(ctx) {
     private lateinit var dc: Canvas
 
     var tool = Tool.BRUSH
+    /** Retouch tool: which [com.topz.studio.drawing.Retouch] mode is active, and the clone stamp's source point / offset. */
+    var retouchMode = com.topz.studio.drawing.Retouch.DODGE
+    var cloneSrc: android.graphics.PointF? = null
+    private var cloneOff: android.graphics.PointF? = null     // destination minus source, fixed by the first stroke after the source is set (aligned clone)
+    private var cloneNow: android.graphics.PointF? = null     // where the stamp is reading from right now (for the marker)
+    var settingSource = false
+    fun clearCloneSource() { cloneSrc = null; cloneOff = null; cloneNow = null; settingSource = false; invalidate() }
     /** True while painting on the active layer's mask instead of its pixels (only effective when it has a mask). */
     var editMask = false
     fun maskEditing(): Boolean = editMask && doc.activeLayer().mask != null
@@ -323,6 +331,22 @@ class PaintView(ctx: Context) : View(ctx) {
     /** A copy of the flattened image (paper included) for export. */
     fun snapshot(): Bitmap = display.copy(Bitmap.Config.ARGB_8888, false)
 
+    /** A small copy of the canvas for the time-lapse (longest side at most [maxSide]); the caller owns and recycles it. */
+    fun thumb(maxSide: Int): Bitmap {
+        val (tw, th) = com.topz.studio.timelapse.TimelapseMath.fit(doc.w, doc.h, maxSide)
+        var b = display
+        var own = false
+        while (b.width / 2 >= tw && b.height / 2 >= th) {          // halve step by step so big canvases are not left jagged
+            val n = Bitmap.createScaledBitmap(b, b.width / 2, b.height / 2, true)
+            if (own) b.recycle()
+            b = n; own = true
+        }
+        if (b.width == tw && b.height == th) return if (own) b else b.copy(Bitmap.Config.ARGB_8888, false)
+        val out = Bitmap.createScaledBitmap(b, tw, th, true)
+        if (own) b.recycle()
+        return if (out === display) out.copy(Bitmap.Config.ARGB_8888, false) else out
+    }
+
     // ---- selection commands (used by the workspace buttons) ----
     fun selectAll() { guardSelection { doc.selectionEdit { doc.selection.selectAll() } } }
     fun selectNone() { if (doc.selection.active) guardSelection { doc.selectionEdit { doc.selection.clear() } } }
@@ -383,6 +407,11 @@ class PaintView(ctx: Context) : View(ctx) {
             ants(c, p)
         }
         if (guides.active) drawGuides(c)
+        if (tool == Tool.RETOUCH && retouchMode == Retouch.CLONE) cloneNow?.let { q ->
+            val r = 10f / scale
+            framePaint.strokeWidth = 2f / scale
+            c.drawCircle(q.x, q.y, r, framePaint); c.drawLine(q.x - r * 1.6f, q.y, q.x + r * 1.6f, q.y, framePaint); c.drawLine(q.x, q.y - r * 1.6f, q.x, q.y + r * 1.6f, framePaint)
+        }
         c.restore()
     }
 
@@ -497,7 +526,7 @@ class PaintView(ctx: Context) : View(ctx) {
     }
 
     // ---- quick gestures: two / three finger tap and long-press ----
-    private fun tapTool() = tool == Tool.BRUSH || tool == Tool.ERASER || tool == Tool.SMUDGE || tool == Tool.HAND
+    private fun tapTool() = tool == Tool.BRUSH || tool == Tool.ERASER || tool == Tool.SMUDGE || tool == Tool.RETOUCH || tool == Tool.HAND
 
     private fun feedTaps(e: MotionEvent) {
         val t = e.eventTime
@@ -547,6 +576,11 @@ class PaintView(ctx: Context) : View(ctx) {
         if (e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && (stylusOnly || (palmMs > 0 && e.eventTime - lastStylus < palmMs))) { ignoring = true; return }
         val x = dx(e.x, e.y); val y = dy(e.x, e.y)
         if (rulerEdit && ruler != null && (tool == Tool.BRUSH || tool == Tool.ERASER || tool == Tool.SMUDGE)) { rulerDown(x, y); return }
+        if (tool == Tool.RETOUCH && settingSource) {
+            cloneSrc = android.graphics.PointF(x, y); cloneOff = null; cloneNow = android.graphics.PointF(x, y); settingSource = false
+            onMessage("Clone source set: now paint where the copy should go")
+            invalidate(); ignoring = true; return
+        }
         when (tool) {
             Tool.PICKER -> pick(x, y)
             Tool.HAND -> { hx = e.x; hy = e.y }
@@ -580,6 +614,7 @@ class PaintView(ctx: Context) : View(ctx) {
         val base = when (tool) {
             Tool.ERASER -> brush.copy(eraser = true, smudge = false)
             Tool.SMUDGE -> brush.copy(smudge = true, eraser = false)
+            Tool.RETOUCH -> brush.copy(retouch = retouchMode, smudge = false, eraser = false)
             else -> if (brush.smudge || brush.eraser) brush.copy(smudge = false, eraser = false) else brush
         }
         val b = when {
@@ -587,15 +622,23 @@ class PaintView(ctx: Context) : View(ctx) {
             stabiliser > 0 -> base.copy(smoothing = AppSettings.smoothing(base.smoothing, stabiliser))
             else -> base
         }
-        val buffer = if (b.smudge) null else doc.buffer()
+        val buffer = if (b.smudge || b.retouch > 0) null else doc.buffer()
         val msg = checkLayer() ?: when {
             b.eraser && l.alphaLock && !editingMask -> "Alpha lock is on: the eraser is disabled"
-            doc.selection.active && !b.smudge && buffer == null -> "Selections need a canvas of 16 megapixels or less"
+            doc.selection.active && !b.smudge && b.retouch == 0 && buffer == null -> "Selections need a canvas of 16 megapixels or less"
+            editingMask && b.retouch > 0 -> "Retouch tools work on the layer, not on its mask"
+            b.retouch == Retouch.CLONE && cloneSrc == null -> "Clone stamp: tap 'Set source', then tap the spot to copy from"
             else -> null
         }
         if (msg != null) { onMessage(msg); ignoring = true; return }
+        var cdx = 0f; var cdy = 0f
+        if (b.retouch == Retouch.CLONE) {
+            val src = cloneSrc!!
+            val off = cloneOff ?: android.graphics.PointF(x - src.x, y - src.y).also { cloneOff = it }   // the first stroke fixes the offset; later strokes keep it
+            cdx = off.x; cdy = off.y; cloneNow = android.graphics.PointF(x - off.x, y - off.y)
+        }
         val symm = if (!b.smudge && (tool == Tool.BRUSH || tool == Tool.ERASER)) guides.symmetry(doc.w, doc.h) else null
-        val s = StrokeRenderer(l, b, if (editingMask) 0xFFFFFFFF.toInt() else color, StrokeSurface(buffer, doc.selection), symm)
+        val s = StrokeRenderer(l, b, if (editingMask) 0xFFFFFFFF.toInt() else color, StrokeSurface(buffer, doc.selection), symm, cdx, cdy)
         stroke = s
         s.begin(x, y, p, t, az)
         flush(s)
@@ -753,6 +796,7 @@ class PaintView(ctx: Context) : View(ctx) {
                 val cq = rulerPt(dx(e.x, e.y), dy(e.x, e.y)); val cp = pr(e, e.pressure)
                 s.move(cq.x, cq.y, cp, tiltOf(e, -1), azOf(e, -1)); rec(cq.x, cq.y, cp)
                 flush(s)
+                cloneOff?.let { o -> if (tool == Tool.RETOUCH && retouchMode == Retouch.CLONE) { cloneNow = android.graphics.PointF(cq.x - o.x, cq.y - o.y); invalidate() } }
                 // restart the hold timer only when the pen really moved (a resting pen jitters a little)
                 val slop = resources.displayMetrics.density * 4f
                 if (kotlin.math.hypot(e.x - anchorX, e.y - anchorY) > slop) { anchorX = e.x; anchorY = e.y; scheduleShapeHold(false) }

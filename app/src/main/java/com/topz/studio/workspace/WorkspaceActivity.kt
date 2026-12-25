@@ -42,6 +42,7 @@ import com.topz.studio.drawing.BrushImporter
 import com.topz.studio.drawing.Fx
 import com.topz.studio.drawing.FxSpec
 import com.topz.studio.drawing.GrainKind
+import com.topz.studio.drawing.Retouch
 import com.topz.studio.drawing.MaskInit
 import com.topz.studio.drawing.TipStore
 import com.topz.studio.drawing.Selection
@@ -92,6 +93,11 @@ class WorkspaceActivity : AppCompatActivity() {
     @Volatile private var changed = false
     private val saving = AtomicBoolean(false)
     private val handler = Handler(Looper.getMainLooper())
+    private val timelapse by lazy { Timelapse(java.io.File(filesDir, "timelapse")) }
+    private var tlSeconds = 12
+    private val tlTask = Runnable { if (timelapse.enabled) timelapse.add(pv.thumb(480)) }
+    /** Ask for a frame of the time-lapse; at most one every 0.7 s, taken after the change has been drawn. */
+    private fun timelapseTick() { if (timelapse.enabled && !handler.hasCallbacks(tlTask)) handler.postDelayed(tlTask, 700) }
     private val autosaveTask = Runnable { autosave() }
     private var exportFmt = ImageIO.Format.PNG
     private val prefs by lazy { getSharedPreferences("topz", MODE_PRIVATE) }
@@ -102,6 +108,7 @@ class WorkspaceActivity : AppCompatActivity() {
     private val exportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportTo(uri) }
     private val brushImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importBrushes(uri) }
     private val brushExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportBrushes(uri) }
+    private val gifExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportGif(uri) }
     private val psdExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportPsd(uri) }
     private val svgImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importSvg(uri) }
     private var vecKind = "svg"
@@ -116,6 +123,7 @@ class WorkspaceActivity : AppCompatActivity() {
         const val ERASER = "M5 14l8-8 6 6-6 6H8z|M13 18h7"
         const val FILL = "~M5 12l7-7 7 7-7 7z|M5 12l7-7 7 7-7 7z|M19.5 15c1 1.4 1.8 2.4 1.8 3.4a1.8 1.8 0 0 1-3.6 0c0-1 .8-2 1.8-3.4z"
         const val PICKER = "M15 4l5 5-2 2-5-5z|M13 8l-8 8v3h3l8-8"
+        const val RETOUCH = "M9 3h6v6l2.5 3.5V15h-11v-2.5L9 9z|M5 18h14v3H5z"
         const val SMUDGE = "M4 18c3-1 4-4 6-7l3-4 4 4-4 3c-3 2-6 3-9 4z|M15 18h5"
         const val TRANSFORM = "M12 3v18|M3 12h18|M8 7l4-4 4 4|M8 17l4 4 4-4|M7 8l-4 4 4 4|M17 8l4 4-4 4"
         const val SELECT = "M5 5h4|M15 5h4|M19 9v4|M19 15v4|M15 19h4|M9 19H5|M5 15v-4|M5 9V5"
@@ -146,7 +154,9 @@ class WorkspaceActivity : AppCompatActivity() {
         try { BrushLibrary.loadUser(brushFile) } catch (e: Exception) { }
         pv = PaintView(this)
         pv.onColorPicked = { c -> setColor(c) }
-        pv.onDocChanged = { markChanged(); refreshLayers(); updateUndoState() }
+        timelapse.enabled = getSharedPreferences("topz_timelapse", MODE_PRIVATE).getBoolean("on", true)
+        timelapse.resume()
+        pv.onDocChanged = { markChanged(); refreshLayers(); updateUndoState(); timelapseTick() }
         pv.onMessage = { m -> Toast.makeText(this, Lang.tr(m), Toast.LENGTH_SHORT).show() }
         build()
         loadSettings()
@@ -319,6 +329,7 @@ class WorkspaceActivity : AppCompatActivity() {
         }
         tool(Ic.BRUSH, "Brush", Tool.BRUSH)
         tool(Ic.SMUDGE, "Smudge", Tool.SMUDGE)
+        tool(Ic.RETOUCH, "Retouch", Tool.RETOUCH)
         tool(Ic.ERASER, "Eraser", Tool.ERASER)
         tool(Ic.FILL, "Fill", Tool.FILL)
         tool(Ic.SELECT, "Select", Tool.SELECT)
@@ -382,6 +393,28 @@ class WorkspaceActivity : AppCompatActivity() {
                 col.addView(slider("Tolerance", 0, 128, pv.fillTolerance) { pv.fillTolerance = it }, lp(MATCH, WRAP))
                 fillOptions(col)
                 hint("Tip: put colours on a layer below your line art, mark the line art as Reference (layer options), set Sample to Reference layer and Expand to 1-2 px.")
+            }
+            Tool.RETOUCH -> {
+                val b = pv.brush
+                col.addView(slider("Size", 1, 300, b.size.roundToInt().coerceIn(1, 300)) { b.size = it.toFloat() }, lp(MATCH, WRAP))
+                col.addView(slider(if (pv.retouchMode == Retouch.CLONE) "Opacity" else "Strength", 1, 100, (b.opacity * 100).roundToInt().coerceIn(1, 100)) { b.opacity = it / 100f }, lp(MATCH, WRAP))
+                col.addView(slider("Softness", 0, 100, ((1f - b.hardness) * 100).roundToInt().coerceIn(0, 100)) { b.hardness = 1f - it / 100f }, lp(MATCH, WRAP))
+                val modes = FlowLayout(this)
+                for (m in Retouch.MODES) {
+                    val on = m == pv.retouchMode
+                    modes.addView(chip(Retouch.name(m)) { pv.retouchMode = m; pv.settingSource = false; refreshQuick() }
+                        .apply { if (on) { setTextColor(Theme.ON_GOLD); background = rounded(Theme.GOLD, 8) } }, mlp(0, dp(4), dp(6), dp(4)))
+                }
+                col.addView(modes, lp(MATCH, WRAP))
+                if (pv.retouchMode == Retouch.CLONE) {
+                    val r = FlowLayout(this)
+                    r.addView(chip(if (pv.settingSource) "Tap the picture to set the source…" else if (pv.cloneSrc == null) "Set source" else "Set new source") {
+                        pv.settingSource = !pv.settingSource; refreshQuick()
+                    }.apply { if (pv.settingSource) { setTextColor(Theme.ON_GOLD); background = rounded(Theme.GOLD, 8) } }, mlp(0, dp(4), dp(6), dp(4)))
+                    if (pv.cloneSrc != null) r.addView(chip("Clear source") { pv.clearCloneSource(); refreshQuick() }, mlp(0, dp(4), dp(6), dp(4)))
+                    col.addView(r, lp(MATCH, WRAP))
+                    hint("Tap 'Set source', tap the spot to copy from, then paint where the copy should go. The distance stays the same for the next strokes. It copies from the same layer.")
+                } else hint("Paint over the area. The effect builds up with every pass. Use a selection to limit it.")
             }
             Tool.SELECT -> selectBar(col)
             Tool.PICKER -> hint("Touch the canvas to pick a colour")
@@ -660,6 +693,46 @@ class WorkspaceActivity : AppCompatActivity() {
                 msg("Not enough memory to import this SVG")
             } catch (e: Exception) {
                 msg("SVG import failed: ${e.message}")
+            }
+        }.start()
+    }
+
+    // ---- time-lapse ----
+    private fun timelapseDialog() {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
+        var dlg: AlertDialog? = null
+        col.addView(CheckBox(this).apply {
+            text = "Record while I draw"; isChecked = timelapse.enabled; setTextColor(Theme.WHITE)
+            setOnCheckedChangeListener { _, v ->
+                timelapse.enabled = v
+                getSharedPreferences("topz_timelapse", MODE_PRIVATE).edit().putBoolean("on", v).apply()
+                if (v) timelapseTick()
+            }
+        })
+        col.addView(TextView(this).apply {
+            text = "This recording: ${timelapse.frames} frame(s). Small pictures of the canvas are kept on this device only; the app keeps the last 3 recordings. Export makes an animated GIF."
+            setTextColor(Theme.METAL); textSize = 12f; setPadding(0, dp(6), 0, dp(8))
+        })
+        fun export(sec: Int) { if (timelapse.frames < 2) { msg("Draw a little more first: there are not enough frames yet"); return }; tlSeconds = sec; dlg?.dismiss(); gifExportLauncher.launch("topz-timelapse.gif" to "image/gif") }
+        col.addView(chip("Export GIF - short (about 6 s)") { export(6) }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) })
+        col.addView(chip("Export GIF - standard (about 12 s)") { export(12) }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) })
+        col.addView(chip("Export GIF - long (about 25 s)") { export(25) }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) })
+        col.addView(chip("Clear this recording") { dlg?.dismiss(); timelapse.clearCurrent(); msg("Recording cleared") }, lp(MATCH, WRAP).also { it.setMargins(0, dp(10), 0, dp(2)) })
+        dlg = dialog().setTitle("Time-lapse").setView(ScrollView(this).apply { addView(col) }).setPositiveButton("Done", null).show()
+    }
+
+    private fun exportGif(uri: Uri) {
+        msg("Making the GIF…")
+        val sec = tlSeconds
+        Thread {
+            try {
+                val os = contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open the file")
+                val n = BufferedOutputStream(os, 65536).use { timelapse.exportGif(it, sec) }
+                msg(if (n > 0) "Exported the time-lapse ($n frames)" else "Nothing to export yet")
+            } catch (e: OutOfMemoryError) {
+                msg("Not enough memory to export")
+            } catch (e: Exception) {
+                msg("Export failed: ${e.message}")
             }
         }.start()
     }
@@ -1350,7 +1423,7 @@ class WorkspaceActivity : AppCompatActivity() {
         pv.endTransform(true)
         val items = arrayOf(
             "New canvas…", "Open project (.topz or .psd)…", "Save", "Save as…", "Export…", "Import…",
-            "Adjustments (colour, blur, sharpen)…", "Fit canvas to screen", "Settings…"
+            "Adjustments (colour, blur, sharpen)…", "Time-lapse recording…", "Fit canvas to screen", "Settings…"
         )
         dialog().setTitle("Topz Studio").setItems(items) { _, i ->
             when (i) {
@@ -1361,7 +1434,8 @@ class WorkspaceActivity : AppCompatActivity() {
                 4 -> exportMenu()
                 5 -> importMenu()
                 6 -> adjustMenu()
-                7 -> pv.fit()
+                7 -> timelapseDialog()
+                8 -> pv.fit()
                 else -> settingsDialog()
             }
         }.show()
@@ -1560,7 +1634,7 @@ class WorkspaceActivity : AppCompatActivity() {
         if (w !in 64..8192 || h !in 64..8192) { msg("Size must be between 64 and 8192 px"); return }
         if (w.toLong() * h * 4 * 3 > Runtime.getRuntime().maxMemory() * 7 / 10) { msg("Not enough memory for that canvas size"); return }
         try {
-            pv.setDocument(PaintDocument(w, h))
+            pv.setDocument(PaintDocument(w, h)); timelapse.startSession(); timelapseTick()
             currentUri = null
             refreshLayers(); updateUndoState(); markChanged()
         } catch (e: OutOfMemoryError) {
@@ -1598,7 +1672,7 @@ class WorkspaceActivity : AppCompatActivity() {
                     if (PsdFile.isPsd(head)) { psd = true; PsdFile.read(bi) } else TopzFile.read(bi)
                 } ?: throw IOException("Cannot open the file")
                 runOnUiThread {
-                    pv.setDocument(d); currentUri = if (psd) null else uri
+                    pv.setDocument(d); currentUri = if (psd) null else uri; timelapse.startSession(); timelapseTick()
                     refreshLayers(); updateUndoState(); markChanged()
                     msg("Opened")
                 }

@@ -46,6 +46,7 @@ data class Brush(
     var smudge: Boolean = false,
     var pixel: Boolean = false,
     var eraser: Boolean = false,
+    var retouch: Int = 0,                // Retouch mode (dodge, burn, sponge, blur, sharpen, clone); set by the Retouch tool, never saved
     var builtIn: Boolean = false
 )
 

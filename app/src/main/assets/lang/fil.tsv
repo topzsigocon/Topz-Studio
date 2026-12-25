@@ -791,3 +791,30 @@ Posterize	Posterize
 Threshold	Threshold
 Level	Antas
 Warm (+) / Cool (-)	Mainit (+) / Malamig (-)
+Retouch	Retouch
+Dodge (lighten)	Dodge (pagpapaliwanag)
+Burn (darken)	Burn (pagpapadilim)
+Sponge: saturate	Sponge: dagdagan ang kulay
+Sponge: desaturate	Sponge: bawasan ang kulay
+Clone stamp	Clone stamp
+Softness	Lambot
+Set source	Itakda ang source
+Set new source	Magtakda ng bagong source
+Tap the picture to set the source…	I-tap ang larawan para itakda ang source…
+Clear source	Alisin ang source
+Tap 'Set source', tap the spot to copy from, then paint where the copy should go. The distance stays the same for the next strokes. It copies from the same layer.	I-tap ang 'Itakda ang source', i-tap ang lugar na kokopyahin, tapos magpinta kung saan ilalagay ang kopya. Nananatili ang layo sa mga susunod na guhit. Kumokopya ito mula sa parehong layer.
+Paint over the area. The effect builds up with every pass. Use a selection to limit it.	Magpinta sa ibabaw ng bahagi. Lumalakas ang epekto sa bawat daan. Gumamit ng selection para limitahan ito.
+Clone source set: now paint where the copy should go	Naitakda na ang clone source: magpinta na kung saan ilalagay ang kopya
+Retouch tools work on the layer, not on its mask	Gumagana ang retouch sa layer, hindi sa mask nito
+Clone stamp: tap 'Set source', then tap the spot to copy from	Clone stamp: i-tap ang 'Itakda ang source', tapos i-tap ang lugar na kokopyahin
+Time-lapse recording…	Time-lapse recording…
+Time-lapse	Time-lapse
+Record while I draw	Mag-record habang gumuguhit ako
+Export GIF - short (about 6 s)	I-export bilang GIF - maikli (mga 6 s)
+Export GIF - standard (about 12 s)	I-export bilang GIF - karaniwan (mga 12 s)
+Export GIF - long (about 25 s)	I-export bilang GIF - mahaba (mga 25 s)
+Clear this recording	Burahin ang recording na ito
+Recording cleared	Nabura na ang recording
+Making the GIF…	Ginagawa ang GIF…
+Nothing to export yet	Wala pang maie-export
+Draw a little more first: there are not enough frames yet	Gumuhit pa ng kaunti: kulang pa ang mga frame

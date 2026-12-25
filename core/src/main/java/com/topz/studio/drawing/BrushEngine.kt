@@ -113,11 +113,16 @@ class StrokeRenderer(
     color: Int,
     surface: StrokeSurface = StrokeSurface(null, null),
     /** Paint mirrored / rotated copies of every dab (not for smudge). */
-    private val symmetry: Symmetry? = null
+    private val symmetry: Symmetry? = null,
+    /** Clone stamp: the source is this far from where the dab lands (canvas pixels). */
+    private val cloneDx: Float = 0f,
+    private val cloneDy: Float = 0f
 ) {
     private val rec = TileRecorder(layer)
     private val sel: Selection? = surface.selection?.takeIf { it.active }
-    private val buf: Bitmap? = if (brush.smudge) null else surface.buffer
+    /** Smudge and retouch dabs work directly on the layer pixels (no stroke buffer, no tip image). */
+    private val direct = brush.smudge || brush.retouch > 0
+    private val buf: Bitmap? = if (direct) null else surface.buffer
     private val layerCanvas = Canvas(layer.bmp)
     private val dst: Canvas = Canvas(buf ?: layer.bmp)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -129,10 +134,10 @@ class StrokeRenderer(
     private var filterColor = 0
     private var hasFilter = false
     private val hd = brush.hardness.coerceIn(0f, 0.98f)
-    private val tipBmp: Bitmap? = if (!brush.pixel && !brush.smudge) TipStore.get(brush.tipId) else null
+    private val tipBmp: Bitmap? = if (!brush.pixel && !direct) TipStore.get(brush.tipId) else null
     private val tipRect = RectF(-1f, -1f, 1f, 1f)
     private val soft: RadialGradient? =
-        if (tipBmp == null && brush.hardness < 0.98f && !brush.pixel && !brush.smudge)
+        if (tipBmp == null && brush.hardness < 0.98f && !brush.pixel && !direct)
             RadialGradient(0f, 0f, 1f, intArrayOf(Color.WHITE, Color.WHITE, 0x00FFFFFF), floatArrayOf(0f, hd, 1f), Shader.TileMode.CLAMP)
         else null
 
@@ -225,7 +230,7 @@ class StrokeRenderer(
     /** One placed dab, kept so the end of the stroke can be redrawn smaller (end taper). */
     private class Placed(val x: Float, val y: Float, val d: Float, val round: Float, val ang: Float, val a: Float, val color: Int, val travel: Float)
     private val placed = ArrayList<Placed>()
-    private val recordDabs = brush.taperEnd > 0f && buf != null && !brush.pixel && !brush.smudge
+    private val recordDabs = brush.taperEnd > 0f && buf != null && !brush.pixel && !direct
 
     private fun drawDab(x: Float, y: Float, d: Float, round: Float, ang: Float, a: Float, color: Int) {
         val r = d / 2f
@@ -326,6 +331,7 @@ class StrokeRenderer(
             x += (rnd.nextFloat() - 0.5f) * 2f * brush.scatter * d
             y += (rnd.nextFloat() - 0.5f) * 2f * brush.scatter * d
         }
+        if (brush.retouch > 0) { retouchDab(x, y, d, p); return }
         if (brush.smudge) { smudgeDab(x, y, d, round, ang, p); return }
         val symm = symmetry?.takeIf { it.count > 1 }
         if (brush.pixel) {
@@ -351,6 +357,43 @@ class StrokeRenderer(
         rec.touch(gx, gy, gx + s, gy + s)
         dst.drawRect(gx, gy, gx + s, gy + s, paint)
         mark(gx, gy, gx + s, gy + s)
+    }
+
+    private var cloneSnap: Bitmap? = null
+
+    /** One retouch dab: read the pixels under the dab, change them with [Retouch.apply], write them back. */
+    private fun retouchDab(x: Float, y: Float, d: Float, p: Float) {
+        val r = max(1f, d / 2f)
+        val bw = layer.bmp.width; val bh = layer.bmp.height
+        val x0 = max(0, floor(x - r).toInt()); val y0 = max(0, floor(y - r).toInt())
+        val x1 = min(bw, ceil(x + r).toInt() + 1); val y1 = min(bh, ceil(y + r).toInt() + 1)
+        val w = x1 - x0; val h = y1 - y0
+        if (w <= 0 || h <= 0) return
+        rec.touch(x0.toFloat(), y0.toFloat(), x1.toFloat(), y1.toFloat())
+        val px = IntArray(w * h)
+        layer.bmp.getPixels(px, 0, w, x0, y0, w, h)
+        val selPx = sel?.mask?.let { m -> IntArray(w * h).also { m.getPixels(it, 0, w, x0, y0, w, h) } }
+        var src: IntArray? = null
+        if (brush.retouch == Retouch.CLONE) {
+            // the source is read from a copy of the layer taken when the first dab lands, so the stroke never clones itself
+            val snap = cloneSnap ?: layer.bmp.copy(Bitmap.Config.ARGB_8888, false).also { cloneSnap = it }
+            val ox = Math.round(x0 - cloneDx); val oy = Math.round(y0 - cloneDy)
+            src = IntArray(w * h)
+            val sx0 = max(0, ox); val sy0 = max(0, oy); val sx1 = min(bw, ox + w); val sy1 = min(bh, oy + h)
+            if (sx1 > sx0 && sy1 > sy0) {
+                val row = IntArray(sx1 - sx0)
+                for (yy in sy0 until sy1) {
+                    snap.getPixels(row, 0, row.size, sx0, yy, row.size, 1)
+                    System.arraycopy(row, 0, src, (yy - oy) * w + (sx0 - ox), row.size)
+                }
+            }
+        }
+        val strength = (brush.opacity.coerceIn(0.02f, 1f) * (if (brush.pressureOpacity) p else 1f)).let {
+            if (brush.retouch == Retouch.CLONE) it else it * 0.35f   // the tone tools build up over many dabs
+        }
+        Retouch.apply(brush.retouch, px, w, h, x - x0, y - y0, r, brush.hardness, strength, selPx, src, layer.alphaLock)
+        layer.bmp.setPixels(px, 0, w, x0, y0, w, h)
+        mark(x0.toFloat(), y0.toFloat(), x1.toFloat(), y1.toFloat())
     }
 
     private fun smudgeDab(x: Float, y: Float, d0: Float, round: Float, ang: Float, p: Float) {
@@ -467,6 +510,7 @@ class StrokeRenderer(
         placed.clear()
         pick?.recycle(); next?.recycle(); curB?.recycle(); stamp?.recycle()
         pick = null; next = null; curB = null; stamp = null
+        cloneSnap?.recycle(); cloneSnap = null
         return rec.finish()
     }
 

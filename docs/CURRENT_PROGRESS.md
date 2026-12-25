@@ -1,4 +1,13 @@
-# Current progress — v0.26.0
+# Current progress — v0.28.1
+Fix batch. The CI log of the 0.28.0 upload showed two causes: (1) GifWriterTest used javax.imageio (not on the Android unit-test classpath) — replaced by an in-test GIF decoder (LZW, palette, delays, loop extension); (2) Retouch / Brush.retouch / StrokeRenderer clone parameters unresolved because 0.27.0 had not been uploaded (the update.zip files are incremental). This package is cumulative from 0.26.0. Lesson recorded in docs/NEXT_STEPS.md: unit tests must use only APIs that exist on Android (no javax.*, java.awt).
+
+# Previous batch — v0.28.0
+Batch P3 (Tips Plan package 14, first part: time-lapse). The builds of v0.24.0–v0.27.0 all passed (owner, Dec 25). New: core `timelapse/GifWriter.kt` (pure GIF89a encoder: looping, 3-3-2 palette with ordered dithering, own LZW with table reset) and `TimelapseMath` (sample / fit / thin / framesFor); app `workspace/Timelapse.kt` (session folders in private storage, JPEG frames, thinning at 900, GIF export); `PaintView.thumb`; WorkspaceActivity: debounce-free throttle `timelapseTick`, File → Time-lapse recording… dialog, GIF export through the file picker. 11 new Filipino strings (819 keys). Not run on a device.
+
+# Previous batch — v0.27.0
+Batch P2 (Tips Plan package 11, retouching). New: core `drawing/Retouch.kt` (pure: dab weight, alpha-weighted separable box blur, `apply` for 7 modes with selection mask, clone source and alpha lock); `Brush.retouch` (runtime only, not saved); `StrokeRenderer` retouch mode (`direct` layer painting like smudge, `retouchDab`, clone reads a snapshot of the layer taken at the first dab, offset passed as `cloneDx / cloneDy`); `PaintView` Tool.RETOUCH (mode, clone source, aligned offset, marker, messages); WorkspaceActivity Retouch tool button, panel with sliders, mode chips, Set / Clear source. 26 new Filipino strings (808 keys, no duplicates). Not run on a device.
+
+# Previous batch — v0.26.0
 Batch P1 (Tips Plan package 10, live adjustments). New: core `drawing/Fx.kt` (pure: `FxSpec` data class with encode / decode, `Fx` with 10 adjustment types, parameter ranges, `map`, `apply` over an IntArray, labels); `PaintLayer.fx` (part of `LayerState`, so undo and duplicate carry it); `PaintDocument.composite` applies the stack through a temporary region bitmap (`fxRegion`), `bakedCopy`, `bakeFx` with `BakeEntry` (undoable), `mergeDown` uses the baked upper layer and refuses a lower layer with live adjustments; `TopzFile` writes / reads "fx" (old files and old apps ignore it); `PsdFile` bakes the stack into the exported pixels; WorkspaceActivity: Adjustments… chip, list dialog, add menu, edit dialog with live sliders. 21 new Filipino strings (792 keys, no duplicates). Not run on a device.
 
 # Previous batch — v0.25.0
