@@ -1041,7 +1041,6 @@ class WorkspaceActivity : AppCompatActivity() {
         var dlg: AlertDialog? = null
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
         col.addView(TextView(this).apply { text = "Current: ${pv.brush.name}"; setTextColor(Theme.METAL); textSize = 13f })
-        val cats = FlowLayout(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val manage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun fill() {
@@ -1051,7 +1050,7 @@ class WorkspaceActivity : AppCompatActivity() {
             manage.removeAllViews()
             if (isUserGroup(libCategory)) {
                 val g = libCategory
-                manage.addView(TextView(this).apply { text = "Group: $g — ${BrushLibrary.brushesIn(g).size} brush(es)"; setTextColor(Theme.METAL); textSize = 12f }, lp(MATCH, WRAP))
+                manage.addView(TextView(this).apply { text = "Group: ${g.replace('_', ' ')} — ${BrushLibrary.brushesIn(g).size} brush(es)"; setTextColor(Theme.METAL); textSize = 12f }, lp(MATCH, WRAP))
                 val mrow = FlowLayout(this)
                 if (!g.equals(BrushGroups.DEFAULT, true)) {
                     mrow.addView(chip("Rename group") {
@@ -1104,12 +1103,41 @@ class WorkspaceActivity : AppCompatActivity() {
                 list.addView(row, lp(MATCH, WRAP).also { it.setMargins(0, dp(3), 0, 0) })
             }
         }
-        val tabs = listOf("All") + BrushLibrary.builtInCategories + BrushLibrary.userGroups()
-        for (c in tabs) {
-            val label = if (isUserGroup(c)) c + " (" + BrushLibrary.brushesIn(c).size + ")" else c
-            cats.addView(chip(label) { libCategory = c; fill() }, mlp(0, dp(4), dp(6), 0))
+        // Categories: one scrolling row for the built-in ones (+ Custom), and one button for all the imported / own groups,
+        // so a long list of imported sets no longer pushes the brushes off the screen.
+        val tabViews = LinkedHashMap<String, TextView>()
+        val others = BrushLibrary.userGroups().filter { !it.equals(BrushGroups.DEFAULT, true) }
+        val groupBtn = chip("") { }
+        fun groupLabel() = if (others.any { it.equals(libCategory, true) }) "Group: " + libCategory.replace('_', ' ') + " ▾" else "Imported sets and my groups (" + others.size + ") ▾"
+        fun markTabs() {
+            for ((k, v) in tabViews) {
+                val on = k.equals(libCategory, true)
+                v.setTextColor(if (on) Theme.ON_GOLD else Theme.METAL); v.background = rounded(if (on) Theme.GOLD else Theme.MED_GRAY, 8)
+            }
+            val g = others.any { it.equals(libCategory, true) }
+            groupBtn.text = Lang.tr(groupLabel())
+            groupBtn.setTextColor(if (g) Theme.ON_GOLD else Theme.METAL); groupBtn.background = rounded(if (g) Theme.GOLD else Theme.MED_GRAY, 8)
         }
-        col.addView(cats, lp(MATCH, WRAP))
+        val scrollRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val builtTabs = listOf("All") + BrushLibrary.builtInCategories + BrushLibrary.userGroups().filter { it.equals(BrushGroups.DEFAULT, true) }
+        for (c in builtTabs) {
+            val label = if (isUserGroup(c)) c + " (" + BrushLibrary.brushesIn(c).size + ")" else c
+            val v = chip(label) { libCategory = c; fill(); markTabs() }
+            tabViews[c] = v
+            scrollRow.addView(v, mlp(0, dp(4), dp(6), 0))
+        }
+        col.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; setFadingEdgeLength(dp(28)); overScrollMode = View.OVER_SCROLL_NEVER
+            addView(scrollRow)
+        }, lp(MATCH, WRAP))
+        if (others.isNotEmpty()) {
+            groupBtn.setOnClickListener {
+                val names = others.map { it.replace('_', ' ') + " (" + BrushLibrary.brushesIn(it).size + ")" }.toTypedArray()
+                dialog().setTitle("Brush groups").setItems(names) { _, i -> libCategory = others[i]; fill(); markTabs() }.setNegativeButton("Cancel", null).show()
+            }
+            col.addView(groupBtn, lp(MATCH, WRAP).also { it.setMargins(0, dp(6), 0, 0) })
+        }
+        markTabs()
         col.addView(manage, lp(MATCH, WRAP))
         col.addView(list, lp(MATCH, WRAP).also { it.setMargins(0, dp(8), 0, 0) })
         val acts = FlowLayout(this)

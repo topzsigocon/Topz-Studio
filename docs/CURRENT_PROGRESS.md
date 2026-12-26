@@ -1,4 +1,10 @@
-# Current progress — v0.28.1
+# Current progress — v0.28.3
+Panel batch (owner screenshots, Dec 26): Toolbox / Palette width-following content and bottom height grip (Dockable.enableBottomGrip, toolbox fitCells, palette auto columns, Settings width sliders). Not run on a device. v0.28.2 notes follow.
+
+# Previous batch — v0.28.2
+UI polish batch (owner screenshots, Dec 25): brush library tabs (scrolling built-in row, highlight, groups button) and fading edges on the vector editor panels. Not run on a device. Version 0.28.1 notes follow.
+
+# Previous batch — v0.28.1
 Fix batch. The CI log of the 0.28.0 upload showed two causes: (1) GifWriterTest used javax.imageio (not on the Android unit-test classpath) — replaced by an in-test GIF decoder (LZW, palette, delays, loop extension); (2) Retouch / Brush.retouch / StrokeRenderer clone parameters unresolved because 0.27.0 had not been uploaded (the update.zip files are incremental). This package is cumulative from 0.26.0. Lesson recorded in docs/NEXT_STEPS.md: unit tests must use only APIs that exist on Android (no javax.*, java.awt).
 
 # Previous batch — v0.28.0

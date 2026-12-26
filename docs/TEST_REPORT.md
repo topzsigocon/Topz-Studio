@@ -1,4 +1,10 @@
-# Test report — v0.28.1 (real results only)
+# Test report — v0.28.3 (real results only)
+0.28.3: UI-only (vector MainActivity: Dockable bottom grip, toolbox cell fitting, palette columns, settings sliders; 3 new fil.tsv keys, 823 unique). Syntax check clean; no unit test covers views, no device run. Needs a look on the phone: narrowing to the minimum, dragging the bottom bar, palette on the right edge, flipping the palette to the top/bottom edge and back, the ▾ flyout of both panels.
+
+## 0.28.2
+0.28.2: UI-only changes (WorkspaceActivity brush library tabs, vector AdaptiveScroll fading edges, 1 new fil.tsv key). Syntax check clean; fil.tsv has 820 unique keys; no unit test covers views. Behaviour on a device is not verified.
+
+## 0.28.1
 CI log of the 0.28.0 upload (not built, fixed here): `GifWriterTest` did not compile (javax.imageio unresolved) and the app did not compile because 0.27.0 was missing from the repo. 0.28.1: GifWriterTest rewritten with its own GIF decoder (5 test methods, 22 checks incl. per-frame delay); passes on the JVM via the JUnit shim, including the random-noise images that reset the LZW table. A scan of core/src/test for javax / java.awt / ImageIO found nothing else. The full build is verified only by CI.
 
 Previous batch:

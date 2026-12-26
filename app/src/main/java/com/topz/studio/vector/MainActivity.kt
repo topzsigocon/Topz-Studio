@@ -117,7 +117,7 @@ class AdaptiveScroll(ctx: Context, private val row: LinearLayout) : FrameLayout(
         (row.parent as? ViewGroup)?.removeView(row); removeAllViews()
         row.orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         row.gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
-        val sc: ViewGroup = if (vertical) ScrollView(context) else HorizontalScrollView(context).also { it.isHorizontalScrollBarEnabled = false }
+        val sc: ViewGroup = if (vertical) ScrollView(context).also { it.isVerticalFadingEdgeEnabled = true; it.setFadingEdgeLength((28 * resources.displayMetrics.density).toInt()) } else HorizontalScrollView(context).also { it.isHorizontalScrollBarEnabled = false; it.isHorizontalFadingEdgeEnabled = true; it.setFadingEdgeLength((28 * resources.displayMetrics.density).toInt()) }
         sc.addView(row); addView(sc); onOrient(vertical)
     }
 }
@@ -134,6 +134,8 @@ class Dockable(ctx: Context, val title: String, val content: View, closable: Boo
     var onFlyout: (Dockable, View) -> Unit = { _, _ -> }
     var onMinimize: (Dockable) -> Unit = {}
     var collapsed = false; private set
+    var minW = ctx.dp(90); var minH = ctx.dp(70)
+    private var bottomBar: View? = null
     var expW = ViewGroup.LayoutParams.WRAP_CONTENT; var expH = ViewGroup.LayoutParams.WRAP_CONTENT   // size / position to return to
     var expX = 0f; var expY = 0f; var anchorR = false; var anchorB = false
     private val bg = GradientDrawable().apply { setColor(PANEL); cornerRadius = ctx.dp(10).toFloat(); setStroke(1, Theme.OUTLINE) }
@@ -171,8 +173,8 @@ class Dockable(ctx: Context, val title: String, val content: View, closable: Boo
                 MotionEvent.ACTION_MOVE -> {
                     val p = parent as? View
                     val maxW = ((p?.width ?: 4000) - x).toInt(); val maxH = ((p?.height ?: 4000) - y).toInt()
-                    val nw = (sw + (e.rawX - gx)).toInt().coerceIn(ctx.dp(90), max(ctx.dp(90), maxW))
-                    val nh = (sh + (e.rawY - gy)).toInt().coerceIn(ctx.dp(70), max(ctx.dp(70), maxH))
+                    val nw = (sw + (e.rawX - gx)).toInt().coerceIn(minW, max(minW, maxW))
+                    val nh = (sh + (e.rawY - gy)).toInt().coerceIn(minH, max(minH, maxH))
                     (layoutParams as? FrameLayout.LayoutParams)?.let { lp -> lp.width = nw; lp.height = nh; layoutParams = lp }
                     fit(nw, nh)
                 }
@@ -185,13 +187,52 @@ class Dockable(ctx: Context, val title: String, val content: View, closable: Boo
     /** Narrow column panels drop the grip and minimise button (use the title menu instead) so the title and ▾ always fit. */
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
-        if (!collapsed) { val wide = w >= context.dp(110); grip.visibility = if (wide) View.VISIBLE else View.GONE; minBtn?.visibility = if (wide) View.VISIBLE else View.GONE }
+        if (!collapsed) {
+            val wide = w >= context.dp(110); grip.visibility = if (wide) View.VISIBLE else View.GONE; minBtn?.visibility = if (wide) View.VISIBLE else View.GONE
+            // very narrow column panels: only the drag handle stays in the title bar (the title menu is still one tap away)
+            val narrow = w in 1 until context.dp(80)
+            titleTv.text = if (narrow) "⠿" else "⠿  $title"
+            flyBtn.visibility = if (w in 1 until context.dp(56)) View.GONE else View.VISIBLE
+        }
+    }
+
+    /** A thin grip along the bottom edge: drag down / up to change the height, drag sideways to change the width (content follows). */
+    fun enableBottomGrip(minWidth: Int, minHeight: Int) {
+        minW = minWidth; minH = minHeight
+        if (bottomBar != null) return
+        val c = context
+        val bar = FrameLayout(c).apply { setBackgroundColor(Theme.OVERLAY) }
+        bar.addView(View(c).apply { background = GradientDrawable().apply { setColor(Theme.METAL); cornerRadius = c.dp(2).toFloat() } }, FrameLayout.LayoutParams(c.dp(26), c.dp(4), Gravity.CENTER))
+        addView(bar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, c.dp(18)))
+        bottomBar = bar
+        var sw = 0; var sh = 0; var sx = 0f; var gx = 0f; var gy = 0f; var sideways = false
+        bar.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { sw = width; sh = height; sx = x; gx = e.rawX; gy = e.rawY; sideways = false; bringToFront(); v.parent?.requestDisallowInterceptTouchEvent(true) }
+                MotionEvent.ACTION_MOVE -> {
+                    val p = parent as? View; val pw = p?.width ?: 4000; val ph = p?.height ?: 4000
+                    val rightSide = sx + sw / 2f > pw / 2f
+                    val dx = e.rawX - gx; val dy = e.rawY - gy
+                    if (abs(dx) > c.dp(14)) sideways = true      // small sideways drift while pulling down does not change the width
+                    var nw = if (sideways) (sw + (if (rightSide) -dx else dx)).toInt() else sw
+                    val maxWide = if (rightSide) (sx + sw).toInt() else (pw - sx).toInt()
+                    nw = nw.coerceIn(minW, max(minW, maxWide))
+                    val nh = (sh + dy).toInt().coerceIn(minH, max(minH, (ph - y).toInt()))
+                    (layoutParams as? FrameLayout.LayoutParams)?.let { lp -> lp.width = nw; lp.height = nh; layoutParams = lp }
+                    if (rightSide) x = sx + sw - nw
+                    fit(nw, nh)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> onResized(this)
+            }
+            true
+        }
     }
 
     /** Collapse to the title bar only (the title stays visible and tapping it brings the panel back) or expand again. */
     fun collapseTo(c: Boolean) {
         collapsed = c; content.visibility = if (c) View.GONE else View.VISIBLE
         titleTv.text = (if (c) "▸  " else "⠿  ") + title
+        bottomBar?.visibility = if (c) View.GONE else View.VISIBLE
         flyBtn.visibility = if (c) View.GONE else View.VISIBLE
         if (c) { grip.visibility = View.GONE; minBtn?.visibility = View.GONE }
         else { val wide = width == 0 || width >= context.dp(110); grip.visibility = if (wide) View.VISIBLE else View.GONE; minBtn?.visibility = if (wide) View.VISIBLE else View.GONE }
@@ -219,7 +260,7 @@ class Dockable(ctx: Context, val title: String, val content: View, closable: Boo
         (content.parent as? ViewGroup)?.removeView(content)
         (content as? AdaptiveScroll)?.setVertical(lentVert)
         if (lentHidden) content.visibility = View.GONE
-        addView(content, lentLp ?: LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(content, 1, lentLp ?: LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     fun dock() {
@@ -378,6 +419,8 @@ class MainActivity : AppCompatActivity() {
         d.onDropped = { onDropped(it) }; d.onHeaderTap = { if (it.collapsed) expand(it) else panelMenuFor(it) }
         d.onFlyout = { p, v -> showFlyout(p, v) }; d.onMinimize = { collapse(it) }
         d.onResized = { p -> p.dock(); bump(p, panels.values); reflow() }
+        if (name == "Toolbox") d.enableBottomGrip(dp(28), dp(120))
+        if (name == "Palette") d.enableBottomGrip(dp(28), dp(120))
         panels[name] = d
         root.addView(d, FrameLayout.LayoutParams(-2, -2))
     }
@@ -391,11 +434,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun toolboxW() = dp(iconDp + 16 + 4 + 14)
+    private fun toolboxW() = dp(iconDp + 28)
 
     private fun defSize(n: String, w: Int, h: Int): Pair<Int, Int> = when (n) {
         "Properties", "Status" -> w to ViewGroup.LayoutParams.WRAP_CONTENT
-        "Palette" -> dp(60) to (h * 0.7f).toInt()
+        "Palette" -> dp(52) to (h * 0.7f).toInt()
         "Toolbox" -> toolboxW() to (h * 0.55f).toInt()
         "Objects" -> dp(230) to (h * 0.5f).toInt()
         else -> ViewGroup.LayoutParams.WRAP_CONTENT to ViewGroup.LayoutParams.WRAP_CONTENT
@@ -541,7 +584,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun resizeBy(d: Dockable, f: Float) {
-        val nw = (d.width * f).toInt().coerceIn(dp(90), root.width); val nh = (d.height * f).toInt().coerceIn(dp(70), root.height)
+        val nw = (d.width * f).toInt().coerceIn(d.minW, root.width); val nh = (d.height * f).toInt().coerceIn(d.minH, root.height)
         setSize(nameOf(d), nw, nh)
         d.postDelayed({
             d.x = d.x.coerceIn(0f, max(0f, (root.width - d.width).toFloat())); d.y = d.y.coerceIn(0f, max(0f, (root.height - d.height).toFloat()))
@@ -684,10 +727,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun panelWidthDp(n: String, def: Int): Int { val w = panels[n]?.width ?: 0; return if (w > 0) (w / resources.displayMetrics.density).toInt() else def }
+
+    /** Set a column panel's width (dp); a panel on the right edge keeps its right edge, and its content follows. */
+    private fun setPanelWidthDp(n: String, wDp: Int) {
+        val p = panels[n] ?: return
+        if (p.collapsed || root.width <= 0) return
+        val w = dp(wDp).coerceIn(p.minW, root.width); val atRight = p.x + p.width >= root.width - 3
+        setSize(n, w, p.layoutParams?.height ?: ViewGroup.LayoutParams.WRAP_CONTENT)
+        p.postDelayed({ if (atRight) p.x = (root.width - p.width).toFloat(); p.dock(); bump(p, panels.values); reflow() }, 60)
+    }
+
     private fun resetSettings() {
         cv.bgColor = Theme.CANVAS_BG; cv.gridColor = Color.BLACK; cv.gridAlpha = 15; cv.guideColor = 0xFF00BCD4.toInt(); cv.selColor = Theme.METAL
         cv.snapRadius = 10f; cv.snapNodes = true; cv.snapCenters = false; cv.snapEdges = false; cv.freehandEps = 2f; cv.undoLimit = 60; cv.handleScale = 1f; cv.showRulers = true; cv.tapGestures = true; cv.pressureStroke = true
-        panelAlpha = 0.93f; iconDp = 30; applySettings()
+        panelAlpha = 0.93f; iconDp = 30; applySettings(); setPanelWidthDp("Toolbox", 58); setPanelWidthDp("Palette", 52)
     }
 
     private fun settingsDialog() {
@@ -723,7 +777,9 @@ class MainActivity : AppCompatActivity() {
         slider("Touch handle size", 60, 200, { (cv.handleScale * 100).toInt() }, { cv.handleScale = it / 100f }, "%")
         head("Panels")
         slider("Panel opacity", 30, 100, { (panelAlpha * 100).toInt() }, { panelAlpha = it / 100f }, "%")
-        slider("Tool icon size", 24, 44, { iconDp }, { iconDp = it }, " dp")
+        slider("Toolbox width", 28, 100, { panelWidthDp("Toolbox", 58) }, { setPanelWidthDp("Toolbox", it) }, " dp")
+        slider("Palette width", 28, 140, { panelWidthDp("Palette", 52) }, { setPanelWidthDp("Palette", it) }, " dp")
+        col.addView(TextView(this).apply { text = "Icons and colour swatches follow the panel width. Drag the bar at the bottom of the Toolbox or Palette to change its height (drag sideways to change its width)."; textSize = 11f })
         head("Snapping")
         slider("Snap radius", 4, 30, { cv.snapRadius.toInt() }, { cv.snapRadius = it.toFloat() }, " px")
         check("To object nodes", { cv.snapNodes }, { cv.snapNodes = it })
@@ -801,14 +857,23 @@ class MainActivity : AppCompatActivity() {
                 (c.background as GradientDrawable).setColor(if (on) GOLD else Theme.OVERLAY); c.getChildAt(0).invalidate()
             }
         }
-        iconSizeApplier = { sz ->
+        // the buttons and icons follow the width of the panel: narrow the panel and they shrink, widen it and they grow
+        fun fitCells(w: Int) {
+            val narrow = w < dp(52); val pad = if (narrow) dp(2) else dp(4); val m = if (narrow) dp(1) else dp(2)
+            val cellPx = (w - 2 * pad - 2 * m).coerceAtLeast(dp(14)); val ic = (cellPx * 0.65f).toInt().coerceAtLeast(dp(10))
+            grid.setPadding(pad, pad, pad, pad)
             for (cell in icons.values) {
-                (cell.layoutParams as GridLayout.LayoutParams).let { it.width = dp(sz + 16); it.height = dp(sz + 16) }
-                (cell.getChildAt(0).layoutParams as FrameLayout.LayoutParams).let { it.width = dp(sz); it.height = dp(sz) }
+                (cell.layoutParams as GridLayout.LayoutParams).let { it.width = cellPx; it.height = cellPx; it.setMargins(m, m, m, m) }
+                (cell.getChildAt(0).layoutParams as FrameLayout.LayoutParams).let { it.width = ic; it.height = ic }
                 cell.requestLayout()
             }
         }
-        return ScrollView(this).apply { addView(grid) }
+        iconSizeApplier = { }
+        var lastW = -1
+        return ScrollView(this).apply {
+            isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(28)); addView(grid)
+            addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ -> val w = r - l; if (w > 0 && w != lastW) { lastW = w; v.post { fitCells(w) } } }
+        }
     }
 
     private fun toolOptions(t: Tool) {
@@ -966,14 +1031,44 @@ class MainActivity : AppCompatActivity() {
 
     private fun palette(): View {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(2), dp(4), dp(2)) }
+        lateinit var sc: AdaptiveScroll
+        var lastW = 0
         fun rebuild() {
             row.removeAllViews()
-            row.addView(chip(arrayOf("RGB", "CMYK", "HSV", "Custom")[palMode]) { palMode = (palMode + 1) % 4; rebuild() })
-            row.addView(chip("＋") { val sp = getSharedPreferences("vd", MODE_PRIVATE); val cur = obj().fill ?: Color.WHITE
-                sp.edit().putString("custom", (sp.getString("custom", "")!!.split(",").filter { it.isNotEmpty() } + cur.toString()).joinToString(",")).apply(); palMode = 3; rebuild() })
-            for (c in paletteColors(palMode)) row.addView(swatch { cv.setFill(c) }.also { v -> setSwatch(v, c); v.setOnLongClickListener { cv.setStroke(c); true } })
+            val modeChip = chip(arrayOf("RGB", "CMYK", "HSV", "Custom")[palMode]) { palMode = (palMode + 1) % 4; rebuild() }
+            val addChip = chip("＋") { val sp = getSharedPreferences("vd", MODE_PRIVATE); val cur = obj().fill ?: Color.WHITE
+                sp.edit().putString("custom", (sp.getString("custom", "")!!.split(",").filter { it.isNotEmpty() } + cur.toString()).joinToString(",")).apply(); palMode = 3; rebuild() }
+            if (!sc.isVerticalNow()) {
+                row.layoutParams = FrameLayout.LayoutParams(-2, -2)
+                row.addView(modeChip); row.addView(addChip)
+                for (c in paletteColors(palMode)) row.addView(swatch { cv.setFill(c) }.also { v -> setSwatch(v, c); v.setOnLongClickListener { cv.setStroke(c); true } })
+                return
+            }
+            // column mode: the number of columns and the size of every swatch follow the panel width
+            val narrow = sc.width in 1 until dp(44); val pad = if (narrow) dp(2) else dp(4); val m = if (narrow) dp(1) else dp(2)
+            row.setPadding(pad, dp(2), pad, dp(2)); row.layoutParams = FrameLayout.LayoutParams(-1, -2)
+            val avail = ((if (sc.width > 0) sc.width else dp(52)) - 2 * pad).coerceAtLeast(dp(14))
+            val cols = (avail / dp(40)).coerceAtLeast(1)
+            val cell = (avail / cols - 2 * m).coerceAtLeast(dp(10))
+            for (ch in listOf(modeChip, addChip)) { ch.minWidth = 0; ch.minimumWidth = 0; ch.textSize = if (narrow) 9f else 12f; ch.setPadding(if (narrow) 0 else dp(9), dp(5), if (narrow) 0 else dp(9), dp(5)) }
+            if (avail >= dp(90)) {
+                val hd = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for (ch in listOf(modeChip, addChip)) hd.addView(ch, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(m, m, m, m) })
+                row.addView(hd, LinearLayout.LayoutParams(-1, -2))
+            } else for (ch in listOf(modeChip, addChip)) row.addView(ch, LinearLayout.LayoutParams(avail - 2 * m, -2).apply { setMargins(m, m, m, m) })
+            var line: LinearLayout? = null
+            paletteColors(palMode).forEachIndexed { i, c ->
+                if (i % cols == 0) { line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }; row.addView(line, LinearLayout.LayoutParams(-1, -2)) }
+                line!!.addView(swatch { cv.setFill(c) }.also { v -> setSwatch(v, c); v.setOnLongClickListener { cv.setStroke(c); true }; v.layoutParams = LinearLayout.LayoutParams(cell, cell).apply { setMargins(m, m, m, m) } })
+            }
         }
-        rebuild(); return hscroll(row)
+        sc = AdaptiveScroll(this, row)
+        sc.onOrient = { rebuild() }
+        sc.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
+            val w = r - l
+            if (sc.isVerticalNow() && w > 0 && w != lastW) { lastW = w; sc.post { rebuild() } }
+        }
+        rebuild(); return sc
     }
 
     // ---------- Object manager (layers + objects) ----------
