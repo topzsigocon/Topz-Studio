@@ -6,17 +6,54 @@ import com.topz.studio.guide.Symmetry
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * Live preview of a stroke edit: the changed strokes are rendered into a spare bitmap (on a worker thread) and that bitmap
+ * is shown in place of the layer's pixels; the layer's own bitmap and strokes are not touched until [commit].
+ * Two spare bitmaps alternate, so the one on screen is never drawn into. Created on the UI thread.
+ */
+class VBPreview(private val doc: PaintDocument, private val layer: PaintLayer) {
+    private val orig = layer.bmp
+    private val bitmaps = arrayOfNulls<Bitmap>(2)
+    private var scratch: PaintLayer? = null
+    @Volatile private var shown: Bitmap? = null
+
+    /** Worker thread. Renders [strokes] into the hidden bitmap; null when [stop] asked to give up. May throw OutOfMemoryError. */
+    fun compute(strokes: List<VStroke>, stop: () -> Boolean): Bitmap? {
+        val cur = shown
+        val idx = if (bitmaps[0] != null && bitmaps[0] === cur) 1 else 0
+        val target = bitmaps[idx] ?: Bitmap.createBitmap(doc.w, doc.h, Bitmap.Config.ARGB_8888).also { bitmaps[idx] = it }
+        val sl = scratch ?: PaintLayer(doc.w, doc.h, "preview", target).also { scratch = it }
+        sl.bmp = target; sl.vb = VBrush(ArrayList(strokes))
+        return if (VBRender.render(sl, doc.buffer(), stop)) target else null
+    }
+
+    /** UI thread: put a computed bitmap on the layer. */
+    fun show(bmp: Bitmap) { layer.bmp = bmp; shown = bmp }
+
+    /** UI thread: back to the original pixels. (The spare bitmaps are left to the garbage collector, a worker may still be drawing.) */
+    fun cancel() { layer.bmp = orig; shown = null }
+
+    /** UI thread, after [show] of the bitmap rendered from [strokes]: make the edit permanent as one undo step. */
+    fun commit(strokes: List<VStroke>) {
+        val vb = layer.vb ?: return
+        val before = ArrayList(vb.strokes)
+        vb.strokes.clear(); vb.strokes.addAll(strokes)
+        doc.history.push(VBEditEntry(doc, layer, before, ArrayList(strokes)))
+    }
+}
+
 /** Re-paints a vector brush layer from its strokes. */
 object VBRender {
     /** Clear the layer and replay every stroke in order. [buffer] is the document's shared stroke buffer (may be null on huge canvases). */
-    fun render(layer: PaintLayer, buffer: Bitmap?) {
-        val vb = layer.vb ?: return
+    fun render(layer: PaintLayer, buffer: Bitmap?, stop: () -> Boolean = { false }): Boolean {
+        val vb = layer.vb ?: return true
         layer.bmp.eraseColor(0)
         val keepLock = layer.alphaLock
         layer.alphaLock = false                 // the alpha lock would turn the replay into SRC_ATOP and paint nothing
         try {
-            for (s in vb.strokes) replay(layer, s, buffer)
+            for (s in vb.strokes) { if (stop()) return false; replay(layer, s, buffer) }
         } finally { layer.alphaLock = keepLock }
+        return true
     }
 
     private fun replay(layer: PaintLayer, s: VStroke, buffer: Bitmap?) {

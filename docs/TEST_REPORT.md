@@ -1,4 +1,7 @@
-# Test report — v0.29.0 (real results only)
+# Test report — v0.29.1 (real results only)
+0.29.1: UI / threading change only (VBPreview, one live edit dialog). Syntax check clean, fil.tsv unique keys; no new unit test (it needs Android bitmaps). Owner reported that the 0.29.0 build passed and that vector brush layers, font import and the text-dialog fonts work on the device. Needs a look on the phone: slider drag speed on a layer with many strokes, Cancel restoring the picture, Apply then Undo / Redo, the dialog fading.
+
+## 0.29.0
 0.29.0: new VectorBrushTest (9 test methods: bounds, scale+move, rotation, size clamp, symmetry strokes, recolour/restyle, hit testing, packing, copies) and FontPackTest (4 methods: safe names incl. path traversal, zip detection, font headers, display/sample) pass on a JVM. Not covered by any test (needs Android): replaying strokes through StrokeRenderer, undo of VStrokeEntry / VBEditEntry, `.topz` write/read of `vbrush/N.json` (uses org.json), the layer panel UI, the font picker, importing a real zip. Syntax checks clean on all touched files; fil.tsv has 852 unique keys.
 
 ## 0.28.3

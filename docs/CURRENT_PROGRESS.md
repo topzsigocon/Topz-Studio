@@ -1,4 +1,7 @@
-# Current progress — v0.29.0
+# Current progress — v0.29.1
+Live preview for editing vector brush strokes (owner request after testing 0.29.0: vector brush, fonts and font import worked on the device). Not run on a device. v0.29.0 notes follow.
+
+# Previous batch — v0.29.0
 Package 17 (Vector Brush layer) and the font pack / font preview batch. Not run on a device; pure logic verified on a JVM (VectorBrushTest 9, FontPackTest 4). v0.28.3 notes follow.
 
 # Previous batch — v0.28.3

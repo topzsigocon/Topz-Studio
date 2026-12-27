@@ -13,6 +13,7 @@ import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
@@ -49,6 +50,7 @@ import com.topz.studio.drawing.Selection
 import com.topz.studio.drawing.PaintDocument
 import com.topz.studio.drawing.PaintLayer
 import com.topz.studio.drawing.VBMath
+import com.topz.studio.drawing.VBPreview
 import com.topz.studio.drawing.VStroke
 import com.topz.studio.vector.ColorWheelView
 import com.topz.studio.vector.CreateAny
@@ -628,7 +630,7 @@ class WorkspaceActivity : AppCompatActivity() {
             }, mlp(0, dp(4), dp(6), 0))
         }
         if (l.vb != null) {
-            row.addView(chip("Edit strokes…") { vbMenu(l) }.apply { setTextColor(Theme.ON_GOLD); background = rounded(Theme.GOLD, 8) }, mlp(0, dp(4), dp(6), 0))
+            row.addView(chip("Edit strokes…") { vbEditDialog(l) }.apply { setTextColor(Theme.ON_GOLD); background = rounded(Theme.GOLD, 8) }, mlp(0, dp(4), dp(6), 0))
             row.addView(chip(if (pv.vbDelete) "Delete stroke: ON" else "Delete stroke: tap") {
                 pv.vbDelete = !pv.vbDelete
                 if (pv.vbDelete) msg("Tap a stroke to delete it. Tap this button again to stop")
@@ -645,47 +647,100 @@ class WorkspaceActivity : AppCompatActivity() {
     }
 
     // ---- vector brush layers ----
-    private fun vbMenu(l: PaintLayer) {
-        val items = arrayOf("Move / scale / rotate all strokes…", "Line thickness…", "Recolour all strokes with the current colour", "Draw all strokes with the current brush")
-        dialog().setTitle("Edit strokes").setItems(items) { _, i ->
-            val vb = l.vb ?: return@setItems
-            when {
-                l.locked -> msg("The layer is locked")
-                vb.strokes.isEmpty() -> msg("This layer has no strokes yet: draw on it with the brush")
-                i == 0 -> vbTransformDialog(l)
-                i == 1 -> vbThicknessDialog(l)
-                i == 2 -> vbApply(l, VBMath.recolor(vb.strokes, pv.color))
-                else -> vbApply(l, VBMath.restyle(vb.strokes, pv.brush))
+    /**
+     * Edit all strokes of a vector brush layer with a live preview: size, rotation, position, line thickness, colour and brush.
+     * The dialog sits at the bottom without dimming and fades while a slider is dragged, so the canvas stays visible.
+     */
+    private fun vbEditDialog(l: PaintLayer) {
+        val vb = l.vb ?: return
+        when {
+            l.locked -> { msg("The layer is locked"); return }
+            !l.visible -> { msg("The active layer is hidden"); return }
+            vb.strokes.isEmpty() -> { msg("This layer has no strokes yet: draw on it with the brush"); return }
+        }
+        pv.vbDelete = false
+        val base = ArrayList(vb.strokes)
+        val session = VBPreview(pv.doc, l)
+        val exec = java.util.concurrent.Executors.newSingleThreadExecutor()
+        var sc = 100; var rot = 0; var mx = 0; var my = 0; var th = 100; var useColor = false; var useBrush = false
+        var gen = 0; var done = false
+        var dlg: AlertDialog? = null
+        var warned = false
+
+        fun build(): List<VStroke>? {
+            var list: List<VStroke> = base
+            if (sc != 100 || rot != 0 || mx != 0 || my != 0) list = VBMath.transformAll(list, sc / 100f, rot.toFloat(), mx.toFloat(), my.toFloat()) ?: return null
+            if (th != 100) list = VBMath.scaleSizes(list, th / 100f)
+            if (useColor) list = VBMath.recolor(list, pv.color)
+            if (useBrush) list = VBMath.restyle(list, pv.brush)
+            return list
+        }
+        fun request() {
+            val list = build()
+            if (list == null) { if (!warned) { warned = true; msg("Strokes drawn with symmetry cannot be rotated (size and move work)") }; return }
+            val g = ++gen
+            exec.execute {
+                if (g != gen || done) return@execute
+                try {
+                    val bmp = session.compute(list) { g != gen || done } ?: return@execute
+                    val latch = java.util.concurrent.CountDownLatch(1)
+                    runOnUiThread { try { if (g == gen && !done) { session.show(bmp); pv.refresh(null) } } finally { latch.countDown() } }
+                    latch.await(600, java.util.concurrent.TimeUnit.MILLISECONDS)   // the next render must not reuse the bitmap that is being put on screen
+                } catch (e: OutOfMemoryError) {
+                    runOnUiThread { msg("Not enough memory for the preview") }
+                }
             }
-        }.show()
-    }
+        }
+        fun cancelIt() {
+            if (done) return
+            done = true; gen++
+            exec.shutdownNow()
+            session.cancel(); pv.refresh(null)
+        }
+        fun applyIt() {
+            if (done) return
+            val list = build()
+            if (list == null) { msg("Strokes drawn with symmetry cannot be rotated (size and move work)"); cancelIt(); return }
+            done = true; gen++
+            pv.busy = true
+            msg("Applying…")
+            exec.execute {
+                try {
+                    val bmp = session.compute(list) { false }!!
+                    runOnUiThread {
+                        session.show(bmp); session.commit(list)
+                        pv.refresh(null); pv.busy = false
+                        refreshLayers(); updateUndoState(); markChanged()
+                    }
+                } catch (e: Throwable) {
+                    runOnUiThread { session.cancel(); pv.refresh(null); pv.busy = false; msg(if (e is OutOfMemoryError) "Not enough memory" else "Could not apply") }
+                } finally { exec.shutdown() }
+            }
+        }
 
-    private fun vbApply(l: PaintLayer, strokes: List<VStroke>) {
-        try { if (pv.doc.vbEdit(l, strokes)) afterLayerEdit() } catch (e: OutOfMemoryError) { msg("Not enough memory to redraw the layer") }
-    }
-
-    private fun vbTransformDialog(l: PaintLayer) {
-        var sc = 100; var rot = 0; var mx = 0; var my = 0
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
-        col.addView(slider("Size %", 25, 400, 100) { sc = it }, lp(MATCH, WRAP))
-        col.addView(slider("Rotate °", -180, 180, 0) { rot = it }, lp(MATCH, WRAP))
-        col.addView(slider("Move X", -pv.doc.w / 2, pv.doc.w / 2, 0) { mx = it }, lp(MATCH, WRAP))
-        col.addView(slider("Move Y", -pv.doc.h / 2, pv.doc.h / 2, 0) { my = it }, lp(MATCH, WRAP))
-        dialog().setTitle("Move / scale / rotate").setView(col).setPositiveButton("Apply") { _, _ ->
-            val vb = l.vb ?: return@setPositiveButton
-            val r = VBMath.transformAll(vb.strokes, sc / 100f, rot.toFloat(), mx.toFloat(), my.toFloat())
-            if (r == null) msg("Strokes drawn with symmetry cannot be rotated (size and move work)") else vbApply(l, r)
-        }.setNegativeButton("Cancel", null).show()
-    }
-
-    private fun vbThicknessDialog(l: PaintLayer) {
-        var pc = 100
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
-        col.addView(slider("Thickness %", 20, 400, 100) { pc = it }, lp(MATCH, WRAP))
-        dialog().setTitle("Line thickness").setView(col).setPositiveButton("Apply") { _, _ ->
-            val vb = l.vb ?: return@setPositiveButton
-            vbApply(l, VBMath.scaleSizes(vb.strokes, pc / 100f))
-        }.setNegativeButton("Cancel", null).show()
+        val fadeDown = { dlg?.window?.decorView?.animate()?.alpha(0.12f)?.setDuration(80)?.start(); Unit }
+        val fadeUp = { dlg?.window?.decorView?.animate()?.alpha(1f)?.setDuration(120)?.start(); Unit }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
+        fun sl(label: String, min: Int, max: Int, init: Int, set: (Int) -> Unit) =
+            col.addView(slider(label, min, max, init, onStart = { fadeDown() }, onStop = { fadeUp() }) { set(it); request() }, lp(MATCH, WRAP))
+        sl("Size %", 25, 400, 100) { sc = it }
+        sl("Thickness %", 20, 400, 100) { th = it }
+        sl("Rotate °", -180, 180, 0) { rot = it }
+        sl("Move X", -pv.doc.w / 2, pv.doc.w / 2, 0) { mx = it }
+        sl("Move Y", -pv.doc.h / 2, pv.doc.h / 2, 0) { my = it }
+        col.addView(CheckBox(this).apply { text = "Use the current colour for all strokes"; setTextColor(Theme.WHITE); textSize = 12f
+            setOnCheckedChangeListener { _, c -> useColor = c; request() } }, lp(MATCH, WRAP))
+        col.addView(CheckBox(this).apply { text = "Use the current brush for all strokes"; setTextColor(Theme.WHITE); textSize = 12f
+            setOnCheckedChangeListener { _, c -> useBrush = c; request() } }, lp(MATCH, WRAP))
+        val d = dialog().setTitle("Edit strokes").setView(col)
+            .setPositiveButton("Apply") { _, _ -> applyIt() }
+            .setNegativeButton("Cancel") { _, _ -> cancelIt() }
+            .setOnCancelListener { cancelIt() }
+            .create()
+        dlg = d
+        d.setCanceledOnTouchOutside(false)
+        d.show()
+        d.window?.let { w -> w.setGravity(Gravity.BOTTOM); w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND) }
     }
 
     // ---- layer masks ----

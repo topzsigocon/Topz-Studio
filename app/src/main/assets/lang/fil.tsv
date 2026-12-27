@@ -851,3 +851,9 @@ Strokes drawn with symmetry cannot be rotated (size and move work)	Hindi maiikot
 Not enough memory to redraw the layer	Kulang ang memory para i-redraw ang layer
 This is a vector brush layer: only the brush and the eraser draw on it (Rasterize it to use other tools)	Vector brush layer ito: brush at eraser lang ang puwedeng gumuhit dito (I-rasterize para magamit ang ibang tool)
 Vector brush layers ignore selections: deselect first, or Rasterize the layer	Hindi pinapansin ng vector brush layer ang selection: i-deselect muna, o i-rasterize ang layer
+Size %	Laki %
+Thickness %	Kapal %
+Move X	Ilipat X
+Move Y	Ilipat Y
+Use the current colour for all strokes	Gamitin ang kasalukuyang kulay sa lahat ng stroke
+Use the current brush for all strokes	Gamitin ang kasalukuyang brush sa lahat ng stroke
