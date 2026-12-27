@@ -20,6 +20,7 @@ import com.topz.studio.drawing.FloodFill
 import com.topz.studio.drawing.PaintDocument
 import com.topz.studio.drawing.Selection
 import com.topz.studio.drawing.StrokeRenderer
+import com.topz.studio.drawing.VBMath
 import com.topz.studio.drawing.StrokeSurface
 import com.topz.studio.drawing.TransformSession
 import com.topz.studio.gesture.GestureAction
@@ -301,7 +302,7 @@ class PaintView(ctx: Context) : View(ctx) {
         if (transform != null) return true
         val l = doc.activeLayer()
         val why = when {
-            l.vec != null -> "Rasterize the vector layer first"
+            l.isVector -> "Rasterize the vector layer first"
             !l.visible -> "The active layer is hidden"
             l.locked -> "The active layer is locked"
             l.alphaLock -> "Turn alpha lock off to transform this layer"
@@ -356,7 +357,7 @@ class PaintView(ctx: Context) : View(ctx) {
         val l = doc.activeLayer()
         when {
             !doc.selection.active -> onMessage("Nothing is selected")
-            l.vec != null -> onMessage("This is a vector layer: rasterize it first")
+            l.isVector -> onMessage("This is a vector layer: rasterize it first")
             !l.visible -> onMessage("The active layer is hidden")
             l.locked -> onMessage("The active layer is locked")
             else -> {
@@ -575,6 +576,7 @@ class PaintView(ctx: Context) : View(ctx) {
         // palm rejection: ignore finger touches shortly after the stylus was used
         if (e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && (stylusOnly || (palmMs > 0 && e.eventTime - lastStylus < palmMs))) { ignoring = true; return }
         val x = dx(e.x, e.y); val y = dy(e.x, e.y)
+        if (vbDelete) { vbDeleteAt(x, y); ignoring = true; return }
         if (rulerEdit && ruler != null && (tool == Tool.BRUSH || tool == Tool.ERASER || tool == Tool.SMUDGE)) { rulerDown(x, y); return }
         if (tool == Tool.RETOUCH && settingSource) {
             cloneSrc = android.graphics.PointF(x, y); cloneOff = null; cloneNow = android.graphics.PointF(x, y); settingSource = false
@@ -601,6 +603,8 @@ class PaintView(ctx: Context) : View(ctx) {
         return when {
             maskEditing() -> if (l.locked) "The active layer is locked" else null
             l.vec != null -> "This is a vector layer: use Edit vector, or Rasterize it to paint on it"
+            l.vb != null && tool != Tool.BRUSH && tool != Tool.ERASER -> "This is a vector brush layer: only the brush and the eraser draw on it (Rasterize it to use other tools)"
+            l.vb != null && doc.selection.active -> "Vector brush layers ignore selections: deselect first, or Rasterize the layer"
             !l.visible -> "The active layer is hidden"
             l.locked -> "The active layer is locked"
             else -> null
@@ -817,6 +821,21 @@ class PaintView(ctx: Context) : View(ctx) {
     }
 
     /** Abort the stroke (or selection drag) in progress and restore the pixels it touched. */
+    /** Vector brush layer: while on, a tap on a stroke deletes that stroke (one undo step). */
+    var vbDelete = false
+
+    private fun vbDeleteAt(x: Float, y: Float) {
+        val l = doc.activeLayer(); val vb = l.vb
+        if (vb == null) { vbDelete = false; return }
+        if (l.locked || !l.visible) { onMessage(if (l.locked) "The active layer is locked" else "The active layer is hidden"); return }
+        val tol = resources.displayMetrics.density * 14f / max(scale, 0.01f)
+        val i = VBMath.hit(vb.strokes, x, y, tol)
+        if (i < 0) { onMessage("No stroke here"); return }
+        val after = ArrayList(vb.strokes); after.removeAt(i)
+        doc.vbEdit(l, after)
+        redraw(); onDocChanged()
+    }
+
     private fun cancelStroke() {
         snapped = null
         rulerDrag = -9

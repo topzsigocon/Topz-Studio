@@ -60,12 +60,13 @@ class TileEntry(private val layer: PaintLayer, private val tiles: HashMap<Int, B
 }
 
 /** Copy-on-write recorder: saves each tile the first time something touches it. */
-internal class TileRecorder(private val layer: PaintLayer) {
+internal class TileRecorder(private val layer: PaintLayer, private val enabled: Boolean = true) {
     private val cols = (layer.w + TILE - 1) / TILE
     private val rows = (layer.h + TILE - 1) / TILE
     private val saved = HashMap<Int, Bitmap>()
 
     fun touch(l: Float, t: Float, r: Float, b: Float) {
+        if (!enabled) return
         val tx0 = max(0, floor(l / TILE).toInt()); val tx1 = min(cols - 1, floor(r / TILE).toInt())
         val ty0 = max(0, floor(t / TILE).toInt()); val ty1 = min(rows - 1, floor(b / TILE).toInt())
         for (ty in ty0..ty1) for (tx in tx0..tx1) {
@@ -116,9 +117,17 @@ class StrokeRenderer(
     private val symmetry: Symmetry? = null,
     /** Clone stamp: the source is this far from where the dab lands (canvas pixels). */
     private val cloneDx: Float = 0f,
-    private val cloneDy: Float = 0f
+    private val cloneDy: Float = 0f,
+    /** False when a vector brush layer is only being re-rendered: no undo tiles and nothing is recorded. */
+    history: Boolean = true,
+    /** Fixed seed of the random grain offset, so a replayed stroke looks the same. */
+    grainSeed: Long? = null
 ) {
-    private val rec = TileRecorder(layer)
+    private val rec = TileRecorder(layer, history)
+    private val strokeColor = color
+    private val seed: Long = grainSeed ?: System.nanoTime()
+    /** Input samples of the stroke (x, y, pressure, tilt, azimuth), kept when the layer is a vector brush layer. */
+    private val track: ArrayList<Float>? = if (history && layer.vb != null) ArrayList(512) else null
     private val sel: Selection? = surface.selection?.takeIf { it.active }
     /** Smudge and retouch dabs work directly on the layer pixels (no stroke buffer, no tip image). */
     private val direct = brush.smudge || brush.retouch > 0
@@ -181,7 +190,7 @@ class StrokeRenderer(
 
     init {
         if (brush.grainRandom) {
-            val g = Random(System.nanoTime())
+            val g = Random(seed)
             grainOx = g.nextFloat() * 256f; grainOy = g.nextFloat() * 256f
         } else { grainOx = 0f; grainOy = 0f }
         paint.shader = soft
@@ -479,11 +488,15 @@ class StrokeRenderer(
         px = x; py = y; mx = x; my = y
         wx = x; wy = y; wp = p; wt = tilt
         carry = 0f; started = true
+        track?.let { it.clear(); sample(it, x, y, p, tilt, az) }
         dab(x, y, p, tilt, az, 0f)
     }
 
+    private fun sample(t: ArrayList<Float>, x: Float, y: Float, p: Float, tilt: Float, az: Float) { t.add(x); t.add(y); t.add(p); t.add(tilt); t.add(az) }
+
     fun move(x: Float, y: Float, p: Float, tilt: Float = 0f, az: Float = 0f) {
         if (!started) return
+        track?.let { sample(it, x, y, p, tilt, az) }
         val k = 1f - brush.smoothing.coerceIn(0f, 0.92f)
         sx += (x - sx) * k; sy += (y - sy) * k
         val ks = 1f - brush.streamline.coerceIn(0f, 0.9f)
@@ -494,11 +507,22 @@ class StrokeRenderer(
     /** Finish at the raw end point (catches up with the stabilized position) and return the undo entry. */
     fun end(x: Float, y: Float, p: Float, tilt: Float = 0f, az: Float = 0f): HistoryEntry? {
         if (started) {
+            track?.let { sample(it, x, y, p, tilt, az) }
             quad(mx, my, px, py, x, y, p, tilt, az)
             applyEndTaper()
             if (buf != null && hasDirty) { recomposite(Rect(dirty)); pendingComposited = true }
         }
-        return finish()
+        return capture(finish())
+    }
+
+    /** On a vector brush layer the finished stroke is recorded, and its undo step carries it. */
+    private fun capture(entry: HistoryEntry?): HistoryEntry? {
+        val t = track ?: return entry
+        val vb = layer.vb ?: return entry
+        if (entry == null || t.size < 2 * VBMath.STRIDE) return entry
+        val st = VStroke(brush.copy(), strokeColor or 0xFF000000.toInt(), brush.eraser, t.toFloatArray(), seed, symmetry)
+        vb.strokes.add(st)
+        return VStrokeEntry(layer, entry, st)
     }
 
     fun finish(): HistoryEntry? {

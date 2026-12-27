@@ -58,6 +58,14 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 - Adjustment layers that affect everything below (like Photoshop), per-adjustment masks and selection-limited adjustments, live Curves, Selective colour, Gradient map, Colour balance, LUT presets, smart objects / non-destructive filters (blur, sharpen) (NOT BUILT). Idea: a layer kind with only `fx` and a mask, composited with the canvas below as input.
 - GPU path (RenderEffect / shader) so large canvases stay fast; PSD adjustment layers on export (LIMITED).
 
+## Y. Vector brush layer (0.29.0)
+- Selections are refused on the layer: record a clip mask (or the selection shape) with each stroke so it can be replayed.
+- Re-render in the background with progress; incremental render (only strokes after an edit) and thumbnail caching.
+- Rotate strokes drawn with symmetry (needs an angle in Symmetry, or expanding the copies into strokes).
+- Per-stroke selection and edit (colour, size, brush of one stroke), reorder strokes, stroke smoothing / simplify, convert a stroke to a vector path (SVG export of brush strokes).
+- Smudge and Retouch as recorded operations; alpha lock honoured by the replay.
+- Text tool and font use in the painting editor.
+
 ## U. Selection (0.25.0)
 - Select Subject and other selections on pictures / paint layers (offline AI model with a classical fallback), Select Similar region on a bitmap, Select Sky / background, feather and refine edge (NOT BUILT; package 16). Idea: reuse the Magic wand sampler for the classical fallback and add the model import menu for AI.
 - Add / subtract / intersect modes for every select command, compare gradient and Appearance colours, save selections (LIMITED).

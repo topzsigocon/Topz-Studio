@@ -43,15 +43,66 @@ object Fonts {
     fun fontData(name: String): String? { val f = File(dir, name); return if (f.exists()) Base64.encodeToString(f.readBytes(), Base64.NO_WRAP) else null }
     fun mime(name: String) = if (name.endsWith(".otf", true)) "font/otf" else "font/ttf"
 
-    /** Copy a picked font file into private storage; returns its stored name, or null if it could not be used. */
-    fun import(cr: ContentResolver, uri: Uri, displayName: String?): String? {
+    /** Result of an import: stored names, and how many files were not usable. */
+    class ImportResult(val added: List<String>, val skipped: Int)
+
+    /** Write one font to private storage; the name is returned when the file is a real, loadable font. */
+    private fun store(src: java.io.InputStream, name: String): String? {
         val d = dir ?: return null
-        var name = (displayName ?: "font.ttf").replace(Regex("[^A-Za-z0-9._-]"), "_"); if (!name.contains('.')) name += ".ttf"
         val f = File(d, name)
         return try {
-            cr.openInputStream(uri)!!.use { inp -> f.outputStream().use { inp.copyTo(it) } }
-            if (f.length() < 100) throw IllegalStateException("empty")
+            var total = 0L
+            f.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = src.read(buf); if (n < 0) break
+                    total += n
+                    if (total > FontPack.MAX_FONT_BYTES) throw IllegalStateException("too large")
+                    out.write(buf, 0, n)
+                }
+            }
+            if (total < 100) throw IllegalStateException("empty")
+            val head = ByteArray(4); f.inputStream().use { it.read(head) }
+            if (!FontPack.looksLikeFont(head)) throw IllegalStateException("not a font")
             Typeface.createFromFile(f); cache.remove(name); name
         } catch (e: Exception) { f.delete(); null }
+    }
+
+    /** Import a single .ttf / .otf file, or every font inside a .zip font pack. Blocking: call it off the UI thread. */
+    fun importAny(cr: ContentResolver, uri: Uri, displayName: String?): ImportResult {
+        val added = ArrayList<String>(); var skipped = 0
+        try {
+            val raw = cr.openInputStream(uri) ?: return ImportResult(added, 1)
+            raw.use {
+                val inp = java.io.BufferedInputStream(it)
+                inp.mark(8)
+                val head = ByteArray(4); val n = inp.read(head).coerceAtLeast(0)
+                inp.reset()
+                if (FontPack.isZip(displayName, head.copyOf(n))) {
+                    val z = java.util.zip.ZipInputStream(inp)
+                    var entries = 0
+                    while (true) {
+                        val e = z.nextEntry ?: break
+                        if (++entries > FontPack.MAX_ENTRIES) { skipped++; break }
+                        val name = FontPack.fontName(e.name) ?: continue
+                        val ok = store(z, name)
+                        if (ok != null) { if (ok !in added) added.add(ok) } else skipped++
+                    }
+                } else {
+                    val shown = displayName ?: "font.ttf"
+                    val name = FontPack.fontName(shown) ?: FontPack.fontName("$shown.ttf") ?: "font.ttf"
+                    val ok = store(inp, name)
+                    if (ok != null) added.add(ok) else skipped++
+                }
+            }
+        } catch (e: Exception) { skipped++ }
+        return ImportResult(added, skipped)
+    }
+
+    /** Remove an imported font. Text that used it falls back to the default font. */
+    fun delete(name: String): Boolean {
+        if (!isCustom(name)) return false
+        cache.remove(name)
+        return File(dir, name).delete()
     }
 }

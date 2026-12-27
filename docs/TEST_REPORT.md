@@ -1,4 +1,7 @@
-# Test report — v0.28.3 (real results only)
+# Test report — v0.29.0 (real results only)
+0.29.0: new VectorBrushTest (9 test methods: bounds, scale+move, rotation, size clamp, symmetry strokes, recolour/restyle, hit testing, packing, copies) and FontPackTest (4 methods: safe names incl. path traversal, zip detection, font headers, display/sample) pass on a JVM. Not covered by any test (needs Android): replaying strokes through StrokeRenderer, undo of VStrokeEntry / VBEditEntry, `.topz` write/read of `vbrush/N.json` (uses org.json), the layer panel UI, the font picker, importing a real zip. Syntax checks clean on all touched files; fil.tsv has 852 unique keys.
+
+## 0.28.3
 0.28.3: UI-only (vector MainActivity: Dockable bottom grip, toolbox cell fitting, palette columns, settings sliders; 3 new fil.tsv keys, 823 unique). Syntax check clean; no unit test covers views, no device run. Needs a look on the phone: narrowing to the minimum, dragging the bottom bar, palette on the right edge, flipping the palette to the top/bottom edge and back, the ▾ flyout of both panels.
 
 ## 0.28.2

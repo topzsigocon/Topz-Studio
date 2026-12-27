@@ -47,6 +47,10 @@ class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = nul
     var reference = false
     /** Vector content (null for a painted layer). The bitmap is then only a cache of its rendering. */
     var vec: Doc? = null
+    /** Vector brush strokes (null for other layers). The bitmap is then only a cache of their rendering; see [VBRender]. */
+    var vb: VBrush? = null
+    /** Layers whose pixels are produced from data: pixel tools, merging into them and baking into them are not allowed. */
+    val isVector: Boolean get() = vec != null || vb != null
     /** Layer mask: a canvas-sized bitmap, white with alpha = visibility (255 shows the layer, 0 hides it). */
     var mask: Bitmap? = null
     /** Live (non-destructive) adjustments, applied from the first to the last each time the layer is composited. */
@@ -65,6 +69,7 @@ class PaintLayer(val w: Int, val h: Int, var name: String, bitmap: Bitmap? = nul
         val c = PaintLayer(w, h, "$name copy", bmp.copy(Bitmap.Config.ARGB_8888, true))
         c.restore(state().copy(name = "$name copy", reference = false))
         c.vec = vec?.let { VectorLayers.copyDoc(it) }
+        c.vb = vb?.copy()
         c.mask = mask?.copy(Bitmap.Config.ARGB_8888, true)
         return c
     }
@@ -143,7 +148,7 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
 
     /** Make the live adjustments of [l] permanent (the pixels change, the list empties) as one undo step. False when there is nothing to apply. */
     fun bakeFx(l: PaintLayer): Boolean {
-        if (!Fx.active(l.fx) || l.vec != null) return false
+        if (!Fx.active(l.fx) || l.isVector) return false
         val baked = bakedCopy(l)
         val entry = BakeEntry(l, l.bmp, l.fx)
         l.bmp = baked; l.fx = emptyList()
@@ -248,6 +253,7 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
             val c = PaintLayer(w, h, l.name, l.bmp.copy(Bitmap.Config.ARGB_8888, true))
             c.restore(l.state())
             c.vec = l.vec?.let { VectorLayers.copyDoc(it) }
+            c.vb = l.vb?.copy()
             c.mask = l.mask?.copy(Bitmap.Config.ARGB_8888, true)
             d.layers.add(c)
         }
@@ -309,6 +315,36 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
         return true
     }
 
+    /** New empty vector brush layer above the active layer: brush and eraser strokes are recorded and can be edited later. Undoable. */
+    fun addVectorBrushLayer(): Boolean {
+        if (layers.size >= maxLayers()) return false
+        val l = PaintLayer(w, h, "Vector brush ${++seq}")
+        l.vb = VBrush()
+        insert(l, active + 1)
+        return true
+    }
+
+    /** Re-render a vector brush layer from its strokes. */
+    fun vbRender(l: PaintLayer) { VBRender.render(l, buffer()) }
+
+    /** Replace the strokes of a vector brush layer (the layer is re-rendered) as one undo step. */
+    fun vbEdit(l: PaintLayer, strokes: List<VStroke>): Boolean {
+        val vb = l.vb ?: return false
+        val before = ArrayList(vb.strokes)
+        vb.strokes.clear(); vb.strokes.addAll(strokes)
+        vbRender(l)
+        history.push(VBEditEntry(this, l, before, ArrayList(strokes)))
+        return true
+    }
+
+    /** Turn a vector brush layer into an ordinary painted layer (the pixels stay, the strokes are dropped). Undoable. */
+    fun vbRasterize(l: PaintLayer): Boolean {
+        val vb = l.vb ?: return false
+        l.vb = null
+        history.push(VBRasterizeEntry(l, vb))
+        return true
+    }
+
     /** Turn a vector layer into an ordinary painted layer (keeps the pixels, drops the vector data). Undoable. */
     fun rasterize(l: PaintLayer): Boolean {
         val vec = l.vec ?: return false
@@ -319,7 +355,7 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
 
     fun mergeDown(): Boolean {
         if (active <= 0) return false
-        if (layers[active - 1].vec != null) return false     // painting into a vector layer would desync its vector data
+        if (layers[active - 1].isVector) return false     // painting into a vector layer would desync its vector data
         val upIdx = active
         val upper = layers[upIdx]; val lower = layers[upIdx - 1]
         if (!upper.visible) return false
@@ -386,7 +422,7 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
     /** Bake the mask into the layer's pixels and remove it. Not for vector layers. */
     fun applyMask(l: PaintLayer): Boolean {
         val m = l.mask ?: return false
-        if (l.vec != null) return false
+        if (l.isVector) return false
         val before = l.bmp
         val after = before.copy(Bitmap.Config.ARGB_8888, true)
         Canvas(after).drawBitmap(m, 0f, 0f, maskP)

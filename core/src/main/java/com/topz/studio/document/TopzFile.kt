@@ -6,6 +6,7 @@ import com.topz.studio.drawing.Blends
 import com.topz.studio.drawing.FxSpec
 import com.topz.studio.drawing.PaintDocument
 import com.topz.studio.drawing.PaintLayer
+import com.topz.studio.drawing.VectorBrushIO
 import com.topz.studio.drawing.VectorLayers
 import com.topz.studio.vector.Doc
 import org.json.JSONArray
@@ -34,6 +35,7 @@ object TopzFile {
     private const val MAX_ENTRY = 400L * 1024 * 1024
     private val LAYER_NAME = Regex("layers/\\d{1,4}\\.png")
     private val VECTOR_NAME = Regex("vector/\\d{1,4}\\.json")
+    private val VBRUSH_NAME = Regex("vbrush/\\d{1,4}\\.json")
     private val MASK_NAME = Regex("masks/\\d{1,4}\\.png")
     private const val MAX_VECTOR = 128L * 1024 * 1024
 
@@ -46,6 +48,7 @@ object TopzFile {
                 .put("alphaLock", l.alphaLock).put("opacity", l.opacity.toDouble())
                 .put("blend", Blends.nameOf(l.blend)).put("file", "layers/$i.png").put("clip", l.clip).put("reference", l.reference)
             if (l.vec != null) o.put("vector", "vector/$i.json")
+            if (l.vb != null) o.put("vbrush", "vbrush/$i.json")
             if (l.mask != null) o.put("mask", "masks/$i.png")
             if (l.fx.isNotEmpty()) o.put("fx", JSONArray().also { a -> l.fx.forEach { a.put(it.encode()) } })
             layers.put(o)
@@ -65,6 +68,11 @@ object TopzFile {
                 if (!mk.compress(Bitmap.CompressFormat.PNG, 100, z)) throw IOException("PNG encoding failed")
                 z.closeEntry()
             }
+            l.vb?.let { vb ->
+                z.putNextEntry(ZipEntry("vbrush/$i.json"))
+                z.write(VectorBrushIO.toJson(vb).toByteArray(Charsets.UTF_8))
+                z.closeEntry()
+            }
             val v = l.vec
             if (v != null) {
                 z.putNextEntry(ZipEntry("vector/$i.json"))
@@ -79,7 +87,7 @@ object TopzFile {
     private class Spec(
         val name: String, val visible: Boolean, val locked: Boolean, val alphaLock: Boolean,
         val opacity: Float, val blend: String, val file: String, val vector: String = "", val clip: Boolean = false, val mask: String = "", val reference: Boolean = false,
-        val fx: List<String> = emptyList()
+        val fx: List<String> = emptyList(), val vbrush: String = ""
     )
 
     private fun readLimited(z: InputStream, limit: Long): ByteArray {
@@ -103,6 +111,7 @@ object TopzFile {
         var specs: List<Spec>? = null
         val decoded = HashMap<String, Bitmap>()
         val vectors = HashMap<String, String>()
+        val vbrushes = HashMap<String, String>()
         val masks = HashMap<String, Bitmap>()
         try {
             while (true) {
@@ -126,7 +135,8 @@ object TopzFile {
                             o.optString("name", "Layer ${i + 1}"), o.optBoolean("visible", true), o.optBoolean("locked", false),
                             o.optBoolean("alphaLock", false), o.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f),
                             o.optString("blend", "Normal"), o.optString("file"), o.optString("vector", ""), o.optBoolean("clip", false), o.optString("mask", ""), o.optBoolean("reference", false),
-                            o.optJSONArray("fx")?.let { a -> (0 until a.length()).map { k -> a.optString(k) } } ?: emptyList()
+                            o.optJSONArray("fx")?.let { a -> (0 until a.length()).map { k -> a.optString(k) } } ?: emptyList(),
+                            o.optString("vbrush", "")
                         )
                     }
                 } else if (LAYER_NAME.matches(name)) {
@@ -154,6 +164,10 @@ object TopzFile {
                     val sp = specs ?: throw TopzFormatException("manifest.json must be the first entry")
                     if (sp.none { it.vector == name }) continue
                     vectors[name] = String(readLimited(z, MAX_VECTOR), Charsets.UTF_8)
+                } else if (VBRUSH_NAME.matches(name)) {
+                    val sp = specs ?: throw TopzFormatException("manifest.json must be the first entry")
+                    if (sp.none { it.vbrush == name }) continue
+                    vbrushes[name] = String(readLimited(z, MAX_VECTOR), Charsets.UTF_8)
                 }
             }
             val sp = specs ?: throw TopzFormatException("manifest.json not found")
@@ -175,6 +189,8 @@ object TopzFile {
                         l.vec = vec
                     } catch (e: Exception) { l.vec = null }
                 }
+                // a damaged vector brush entry is not fatal: the layer opens as a painted layer
+                if (s.vbrush.isNotEmpty()) l.vb = vbrushes[s.vbrush]?.let { VectorBrushIO.fromJson(it) }
                 doc.layers.add(l)
             }
             doc.active = active.coerceIn(0, doc.layers.size - 1)

@@ -822,3 +822,32 @@ Brush groups	Mga grupo ng brush
 Toolbox width	Lapad ng Toolbox
 Palette width	Lapad ng Palette
 Icons and colour swatches follow the panel width. Drag the bar at the bottom of the Toolbox or Palette to change its height (drag sideways to change its width).	Sumusunod ang mga icon at kulay sa lapad ng panel. Hilahin ang bar sa ibaba ng Toolbox o Palette para baguhin ang taas (hilahin pa-gilid para baguhin ang lapad).
+Import fonts (.ttf / .otf / .zip pack)…	I-import ang mga font (.ttf / .otf / .zip pack)…
+Importing fonts…	Ini-import ang mga font…
+No usable font found (.ttf / .otf, alone or inside a .zip)	Walang magagamit na font (.ttf / .otf, mag-isa o nasa loob ng .zip)
+Search fonts	Maghanap ng font
+Delete font?	Burahin ang font?
+Built-in fonts cannot be deleted	Hindi mabubura ang mga built-in na font
+Font deleted	Nabura ang font
+Font (tap to see every font in its own style)	Font (i-tap para makita ang bawat font sa sarili nitong istilo)
+Preview	Preview
++ Vector brush	+ Vector brush
+Edit strokes…	I-edit ang mga stroke…
+Edit strokes	I-edit ang mga stroke
+Delete stroke: tap	Burahin ang stroke: i-tap
+Delete stroke: ON	Burahin ang stroke: NAKA-ON
+Rasterize this vector brush layer?	I-rasterize ang vector brush layer na ito?
+Move / scale / rotate all strokes…	Ilipat / palakihin / paikutin ang lahat ng stroke…
+Line thickness…	Kapal ng linya…
+Recolour all strokes with the current colour	Kulayan muli ang lahat ng stroke ng kasalukuyang kulay
+Draw all strokes with the current brush	Iguhit ang lahat ng stroke gamit ang kasalukuyang brush
+Move / scale / rotate	Ilipat / palakihin / paikutin
+Line thickness	Kapal ng linya
+Draw with the brush or the eraser: every stroke is kept as a path you can edit later	Gumuhit gamit ang brush o eraser: bawat stroke ay nase-save bilang path na maiedit mo mamaya
+Tap a stroke to delete it. Tap this button again to stop	I-tap ang stroke para burahin ito. I-tap ulit ang button na ito para tumigil
+No stroke here	Walang stroke dito
+This layer has no strokes yet: draw on it with the brush	Wala pang stroke ang layer na ito: gumuhit gamit ang brush
+Strokes drawn with symmetry cannot be rotated (size and move work)	Hindi maiikot ang mga stroke na may symmetry (gumagana ang laki at paglipat)
+Not enough memory to redraw the layer	Kulang ang memory para i-redraw ang layer
+This is a vector brush layer: only the brush and the eraser draw on it (Rasterize it to use other tools)	Vector brush layer ito: brush at eraser lang ang puwedeng gumuhit dito (I-rasterize para magamit ang ibang tool)
+Vector brush layers ignore selections: deselect first, or Rasterize the layer	Hindi pinapansin ng vector brush layer ang selection: i-deselect muna, o i-rasterize ang layer

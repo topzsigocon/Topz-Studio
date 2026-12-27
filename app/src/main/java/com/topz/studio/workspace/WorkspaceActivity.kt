@@ -48,6 +48,8 @@ import com.topz.studio.drawing.TipStore
 import com.topz.studio.drawing.Selection
 import com.topz.studio.drawing.PaintDocument
 import com.topz.studio.drawing.PaintLayer
+import com.topz.studio.drawing.VBMath
+import com.topz.studio.drawing.VStroke
 import com.topz.studio.vector.ColorWheelView
 import com.topz.studio.vector.CreateAny
 import com.topz.studio.vector.FlowLayout
@@ -474,6 +476,7 @@ class WorkspaceActivity : AppCompatActivity() {
             actions.addView(chip(text) { if (f()) afterLayerEdit() else msg(fail) }, mlp(0, dp(4), dp(6), 0))
         act("+ Add", { pv.doc.addLayer() }, "Layer limit reached for this canvas size")
         act("+ Vector", { pv.doc.addVectorLayer() }, "Layer limit reached for this canvas size")
+        act("+ Vector brush", { pv.doc.addVectorBrushLayer().also { ok -> if (ok) msg("Draw with the brush or the eraser: every stroke is kept as a path you can edit later") } }, "Layer limit reached for this canvas size")
         act("Duplicate", { pv.doc.duplicateLayer() }, "Layer limit reached for this canvas size")
         act("Delete", { pv.doc.deleteLayer() }, "A document needs at least one layer")
         act("Merge down", { pv.doc.mergeDown() }, "Cannot merge here (nothing below, layer hidden, or the layer below is a vector layer or has a mask: rasterize it or apply its mask first)")
@@ -517,7 +520,7 @@ class WorkspaceActivity : AppCompatActivity() {
                 }, lp(dp(38), dp(38)).also { it.setMargins(dp(4), 0, 0, 0) })
             }
             row.addView(TextView(this).apply {
-                text = (if (l.clip) "↳ " else "") + (if (l.vec != null) "◆ " else "") + (if (l.reference) "★ " else "") + l.name; tag = "user"; setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(8), 0, dp(4), 0)
+                text = (if (l.clip) "↳ " else "") + (if (l.vec != null) "◆ " else if (l.vb != null) "◇ " else "") + (if (l.reference) "★ " else "") + l.name; tag = "user"; setTextColor(Theme.WHITE); textSize = 13f; setPadding(dp(8), 0, dp(4), 0)
                 setOnClickListener { d.active = i; pv.editMask = false; refreshLayers(); refreshQuick() }
                 setOnLongClickListener { renameDialog(l); true }
             }, lp(0, WRAP, 1f))
@@ -546,7 +549,7 @@ class WorkspaceActivity : AppCompatActivity() {
         if (Fx.active(l.fx)) col.addView(chip("Apply to the layer pixels (permanent)") {
             next {
                 when {
-                    l.vec != null -> msg("Rasterize the vector layer first")
+                    l.isVector -> msg("Rasterize the vector layer first")
                     l.locked -> msg("The layer is locked")
                     pv.doc.bakeFx(l) -> afterLayerEdit()
                 }
@@ -624,7 +627,65 @@ class WorkspaceActivity : AppCompatActivity() {
                     .setNegativeButton("Cancel", null).show()
             }, mlp(0, dp(4), dp(6), 0))
         }
+        if (l.vb != null) {
+            row.addView(chip("Edit strokes…") { vbMenu(l) }.apply { setTextColor(Theme.ON_GOLD); background = rounded(Theme.GOLD, 8) }, mlp(0, dp(4), dp(6), 0))
+            row.addView(chip(if (pv.vbDelete) "Delete stroke: ON" else "Delete stroke: tap") {
+                pv.vbDelete = !pv.vbDelete
+                if (pv.vbDelete) msg("Tap a stroke to delete it. Tap this button again to stop")
+                refreshLayers()
+            }.apply { if (pv.vbDelete) { setTextColor(Theme.ON_GOLD); background = rounded(Theme.GOLD, 8) } }, mlp(0, dp(4), dp(6), 0))
+            row.addView(chip("Rasterize") {
+                dialog().setTitle("Rasterize this vector brush layer?")
+                    .setMessage("It becomes a normal painted layer: the pixels stay, but the strokes can no longer be moved, resized, recoloured or deleted one by one (you can undo this).")
+                    .setPositiveButton("Rasterize") { _, _ -> pv.vbDelete = false; if (pv.doc.vbRasterize(l)) afterLayerEdit() }
+                    .setNegativeButton("Cancel", null).show()
+            }, mlp(0, dp(4), dp(6), 0))
+        } else pv.vbDelete = false
         layerProps.addView(row, lp(MATCH, WRAP))
+    }
+
+    // ---- vector brush layers ----
+    private fun vbMenu(l: PaintLayer) {
+        val items = arrayOf("Move / scale / rotate all strokes…", "Line thickness…", "Recolour all strokes with the current colour", "Draw all strokes with the current brush")
+        dialog().setTitle("Edit strokes").setItems(items) { _, i ->
+            val vb = l.vb ?: return@setItems
+            when {
+                l.locked -> msg("The layer is locked")
+                vb.strokes.isEmpty() -> msg("This layer has no strokes yet: draw on it with the brush")
+                i == 0 -> vbTransformDialog(l)
+                i == 1 -> vbThicknessDialog(l)
+                i == 2 -> vbApply(l, VBMath.recolor(vb.strokes, pv.color))
+                else -> vbApply(l, VBMath.restyle(vb.strokes, pv.brush))
+            }
+        }.show()
+    }
+
+    private fun vbApply(l: PaintLayer, strokes: List<VStroke>) {
+        try { if (pv.doc.vbEdit(l, strokes)) afterLayerEdit() } catch (e: OutOfMemoryError) { msg("Not enough memory to redraw the layer") }
+    }
+
+    private fun vbTransformDialog(l: PaintLayer) {
+        var sc = 100; var rot = 0; var mx = 0; var my = 0
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
+        col.addView(slider("Size %", 25, 400, 100) { sc = it }, lp(MATCH, WRAP))
+        col.addView(slider("Rotate °", -180, 180, 0) { rot = it }, lp(MATCH, WRAP))
+        col.addView(slider("Move X", -pv.doc.w / 2, pv.doc.w / 2, 0) { mx = it }, lp(MATCH, WRAP))
+        col.addView(slider("Move Y", -pv.doc.h / 2, pv.doc.h / 2, 0) { my = it }, lp(MATCH, WRAP))
+        dialog().setTitle("Move / scale / rotate").setView(col).setPositiveButton("Apply") { _, _ ->
+            val vb = l.vb ?: return@setPositiveButton
+            val r = VBMath.transformAll(vb.strokes, sc / 100f, rot.toFloat(), mx.toFloat(), my.toFloat())
+            if (r == null) msg("Strokes drawn with symmetry cannot be rotated (size and move work)") else vbApply(l, r)
+        }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun vbThicknessDialog(l: PaintLayer) {
+        var pc = 100
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
+        col.addView(slider("Thickness %", 20, 400, 100) { pc = it }, lp(MATCH, WRAP))
+        dialog().setTitle("Line thickness").setView(col).setPositiveButton("Apply") { _, _ ->
+            val vb = l.vb ?: return@setPositiveButton
+            vbApply(l, VBMath.scaleSizes(vb.strokes, pc / 100f))
+        }.setNegativeButton("Cancel", null).show()
     }
 
     // ---- layer masks ----
@@ -648,7 +709,7 @@ class WorkspaceActivity : AppCompatActivity() {
                     0 -> pv.doc.invertMask(l)
                     1 -> pv.doc.fillMask(l, true)
                     2 -> pv.doc.fillMask(l, false)
-                    3 -> { if (l.vec != null) { msg("Rasterize the vector layer first"); return@setItems }; pv.doc.applyMask(l) }
+                    3 -> { if (l.isVector) { msg("Rasterize the vector layer first"); return@setItems }; pv.doc.applyMask(l) }
                     else -> pv.doc.deleteMask(l)
                 }
                 if (ok) { if (pv.doc.activeLayer().mask == null) pv.editMask = false; afterLayerEdit(); refreshQuick() }
@@ -882,7 +943,7 @@ class WorkspaceActivity : AppCompatActivity() {
         val l = pv.doc.activeLayer()
         val why = when {
             pv.maskEditing() -> "You are editing the mask: tap the layer thumbnail first to adjust the layer"
-            l.vec != null -> "Rasterize the vector layer first"
+            l.isVector -> "Rasterize the vector layer first"
             !l.visible -> "The active layer is hidden"
             l.locked -> "The active layer is locked"
             else -> null

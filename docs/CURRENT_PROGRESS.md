@@ -1,4 +1,7 @@
-# Current progress — v0.28.3
+# Current progress — v0.29.0
+Package 17 (Vector Brush layer) and the font pack / font preview batch. Not run on a device; pure logic verified on a JVM (VectorBrushTest 9, FontPackTest 4). v0.28.3 notes follow.
+
+# Previous batch — v0.28.3
 Panel batch (owner screenshots, Dec 26): Toolbox / Palette width-following content and bottom height grip (Dockable.enableBottomGrip, toolbox fitCells, palette auto columns, Settings width sliders). Not run on a device. v0.28.2 notes follow.
 
 # Previous batch — v0.28.2

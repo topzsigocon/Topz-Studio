@@ -293,7 +293,7 @@ class MainActivity : AppCompatActivity() {
     private val openMask = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) loadMask(uri) }
     private var maskArgs = floatArrayOf(1f, 0f, 10f)
     private val openSvg = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) loadSvg(uri) }
-    private val openFont = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) loadFont(uri) }
+    private val openFont = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) loadFonts(uris) }
 
     private fun toast(s: String) = Toast.makeText(this, Lang.tr(s), Toast.LENGTH_SHORT).show()
     private fun write(name: String, mime: String, w: (OutputStream) -> Unit) { pendingWrite = w; createDoc.launch(name to mime) }
@@ -1172,7 +1172,7 @@ class MainActivity : AppCompatActivity() {
     private fun editMenu() = menu("Edit", listOf(
         "Undo" to { cv.undo() }, "Redo" to { cv.redo() }, "Copy" to { cv.copySel() }, "Cut" to { cv.cutSel() }, "Paste" to { cv.paste(false) }, "Paste in place" to { cv.paste(true) }, "Styles…" to { stylesMenu() }, "Symbols…" to { symbolsMenu() }, "Appearance…" to { appearanceMenu() }, "Global colours…" to { globalsMenu() }, "Recolor…" to { recolorMenu() }, "Isolate selection" to { cv.isolate() }, "Exit isolation" to { cv.exitIsolation() },
         "Convert text to curves" to { if (!cv.textToCurves()) toast("Select a text first (text on a path can't be converted)") },
-        "Import font (.ttf / .otf)…" to { openFont.launch(arrayOf("*/*")) }, "Select all" to { cv.selectAll() }, "Select…" to { selectMenu() }, "Duplicate" to { cv.duplicate() }, "Duplicate with offset…" to { duplicateOffsetDialog() }, "Select next object" to { cv.selectCycle(1) }, "Select previous object" to { cv.selectCycle(-1) }, "Delete" to { cv.deleteSel() },
+        "Import fonts (.ttf / .otf / .zip pack)…" to { openFont.launch(arrayOf("*/*")) }, "Select all" to { cv.selectAll() }, "Select…" to { selectMenu() }, "Duplicate" to { cv.duplicate() }, "Duplicate with offset…" to { duplicateOffsetDialog() }, "Select next object" to { cv.selectCycle(1) }, "Select previous object" to { cv.selectCycle(-1) }, "Delete" to { cv.deleteSel() },
         "Edit text…" to { cv.sel.firstOrNull { it.kind == Kind.TEXT }?.let { textDialog(it, false) } },
         "Fit text to selected path" to { cv.attachTextToPath() }, "Detach text from path" to { cv.detachText() }))
 
@@ -1216,16 +1216,40 @@ class MainActivity : AppCompatActivity() {
         val bold = CheckBox(this).apply { text = "Bold"; isChecked = o.bold }; val ital = CheckBox(this).apply { text = "Italic"; isChecked = o.italic }
         col.addView(bold); col.addView(ital)
         val al = Spinner(this).apply { adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, listOf("Align left", "Align centre", "Align right")); setSelection(o.align) }; col.addView(al)
-        val fontNames = Fonts.all()
-        val fontSp = Spinner(this).apply { adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, fontNames); setSelection(max(0, fontNames.indexOf(o.font.ifEmpty { "sans" }))) }
-        col.addView(label("Font")); col.addView(fontSp)
+        var curFont = o.font.ifEmpty { "sans" }
+        if (curFont !in Fonts.all()) curFont = "sans"
+        val preview = TextView(this).apply { textSize = 24f; minHeight = dp(72); setPadding(dp(10), dp(8), dp(10), dp(8)); setBackgroundColor(0x22808080); setLineSpacing(0f, max(0.8f, o.leading)) }
+        fun updatePreview() {
+            preview.text = FontPack.sample(et.text.toString()).let { first -> if (et.text.isBlank()) first else et.text.toString() }
+            preview.typeface = Fonts.typeface(curFont, bold.isChecked, ital.isChecked)
+            preview.gravity = when (al.selectedItemPosition) { 1 -> Gravity.CENTER_HORIZONTAL; 2 -> Gravity.END; else -> Gravity.START }
+        }
+        val fontBtn = Button(this).apply { isAllCaps = false }
+        fun updateFontBtn() { fontBtn.text = FontPack.display(curFont) + "  ▾"; fontBtn.typeface = Fonts.typeface(curFont, false, false) }
+        updateFontBtn()
+        fontBtn.setOnClickListener {
+            fontPicker(curFont, FontPack.sample(et.text.toString())) { picked -> curFont = picked; updateFontBtn(); updatePreview() }
+        }
+        col.addView(label("Font (tap to see every font in its own style)")); col.addView(fontBtn)
+        col.addView(label("Preview")); col.addView(preview)
+        et.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) { updatePreview() }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        bold.setOnCheckedChangeListener { _, _ -> updatePreview() }; ital.setOnCheckedChangeListener { _, _ -> updatePreview() }
+        al.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { updatePreview() }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+        updatePreview()
         val rotF = field(200).also { it.setText(fmt(o.tRot)); col.addView(label("Rotation (°)")); col.addView(it) }
         trBuilder(this).setTitle(if (isNew) "New text" else "Edit text").setView(ScrollView(this).apply { addView(col) })
             .setPositiveButton("OK") { _, _ ->
                 if (!isNew) cv.checkpoint()
                 o.text = et.text.toString(); o.size = f(sz.text, 12f).coerceAtLeast(1f) * 25.4f / 72f; o.spacing = f(kern.text, 0f); o.leading = f(lead.text, 1.2f)
                 o.bold = bold.isChecked; o.italic = ital.isChecked; o.align = al.selectedItemPosition
-                o.font = fontNames[fontSp.selectedItemPosition.coerceIn(0, fontNames.lastIndex)]; o.tRot = f(rotF.text, 0f)
+                o.font = curFont; o.tRot = f(rotF.text, 0f)
                 cv.commitText(o, isNew)
             }.setNegativeButton("Cancel", null).show()
     }
@@ -1847,11 +1871,74 @@ class MainActivity : AppCompatActivity() {
         else { cv.importObjects(list); toast("Imported ${list.size} shapes") }
     } catch (e: Exception) { toast("Could not import SVG: ${e.message}") }
 
-    private fun loadFont(uri: Uri) {
-        var name: String? = null
-        try { contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) } } catch (e: Exception) { }
-        val n = Fonts.import(contentResolver, uri, name)
-        toast(if (n != null) "Font added: $n (choose it when editing text)" else "Could not load that font file")
+    /** Import fonts: single .ttf / .otf files and/or .zip font packs (the work runs in the background, a pack can be large). */
+    private fun loadFonts(uris: List<Uri>) {
+        toast("Importing fonts…")
+        val cr = contentResolver
+        Thread {
+            var added = 0; var skipped = 0
+            for (uri in uris) {
+                var name: String? = null
+                try { cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) } } catch (e: Exception) { }
+                val r = Fonts.importAny(cr, uri, name)
+                added += r.added.size; skipped += r.skipped
+            }
+            runOnUiThread {
+                toast(when {
+                    added == 0 -> "No usable font found (.ttf / .otf, alone or inside a .zip)"
+                    skipped == 0 -> "$added font(s) added: choose them when editing text"
+                    else -> "$added font(s) added, $skipped file(s) skipped"
+                })
+            }
+        }.start()
+    }
+
+    /** Font list where every font is drawn in its own typeface with [sample]. Long-press an imported font to delete it. */
+    private fun fontPicker(current: String, sample: String, onPick: (String) -> Unit) {
+        val all = Fonts.all()
+        var shown: List<String> = all
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), 0) }
+        val search = EditText(this).apply { hint = "Search fonts"; setSingleLine() }
+        val list = ListView(this)
+        val adapter = object : BaseAdapter() {
+            override fun getCount() = shown.size
+            override fun getItem(i: Int) = shown[i]
+            override fun getItemId(i: Int) = i.toLong()
+            override fun getView(i: Int, convert: View?, parent: ViewGroup?): View {
+                val row = (convert as? LinearLayout) ?: LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(6))
+                    addView(TextView(context).apply { textSize = 11f; alpha = 0.65f })
+                    addView(TextView(context).apply { textSize = 22f; setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END })
+                }
+                val name = shown[i]
+                (row.getChildAt(0) as TextView).text = FontPack.display(name)
+                (row.getChildAt(1) as TextView).apply { text = sample; typeface = Fonts.typeface(name, false, false) }
+                row.setBackgroundColor(if (name == current) 0x33E5B94C else 0)
+                return row
+            }
+        }
+        list.adapter = adapter
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) {
+                val q = e.toString().trim()
+                shown = if (q.isEmpty()) all else all.filter { it.contains(q, true) }
+                adapter.notifyDataSetChanged()
+            }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+        box.addView(search)
+        box.addView(list, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.55f).toInt()))
+        val dlg = trBuilder(this).setTitle("Choose font (${all.size})").setView(box).setNegativeButton("Cancel", null).show()
+        list.setOnItemClickListener { _, _, i, _ -> val n = shown[i]; dlg.dismiss(); onPick(n) }
+        list.setOnItemLongClickListener { _, _, i, _ ->
+            val n = shown[i]
+            if (!Fonts.isCustom(n)) { toast("Built-in fonts cannot be deleted") }
+            else trBuilder(this).setTitle("Delete font?").setMessage("${FontPack.display(n)} will be removed from this device. Text that uses it falls back to the default font.")
+                .setPositiveButton("Delete") { _, _ -> if (Fonts.delete(n)) { dlg.dismiss(); toast("Font deleted"); onPick(if (n == current) "sans" else current) } }
+                .setNegativeButton("Cancel", null).show()
+            true
+        }
     }
 
     // ---------- Storage (SAF) ----------
