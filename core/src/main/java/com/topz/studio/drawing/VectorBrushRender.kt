@@ -1,6 +1,11 @@
 package com.topz.studio.drawing
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.Rect
 import com.topz.studio.guide.SymMode
 import com.topz.studio.guide.Symmetry
 import org.json.JSONArray
@@ -25,6 +30,39 @@ class VBPreview(private val doc: PaintDocument, private val layer: PaintLayer) {
         val sl = scratch ?: PaintLayer(doc.w, doc.h, "preview", target).also { scratch = it }
         sl.bmp = target; sl.vb = VBrush(ArrayList(strokes))
         return if (VBRender.render(sl, doc.buffer(), stop)) target else null
+    }
+
+    private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
+    private var small: PaintLayer? = null
+    private var smallBuf: Bitmap? = null
+
+    private fun hidden(): Bitmap {
+        val cur = shown
+        val idx = if (bitmaps[0] != null && bitmaps[0] === cur) 1 else 0
+        return bitmaps[idx] ?: Bitmap.createBitmap(doc.w, doc.h, Bitmap.Config.ARGB_8888).also { bitmaps[idx] = it }
+    }
+
+    /** Worker thread. Instant preview for size / rotation / position changes: the original picture drawn through [m]. */
+    fun computeMatrix(m: Matrix): Bitmap {
+        val target = hidden()
+        val c = Canvas(target)
+        c.drawColor(0, PorterDuff.Mode.CLEAR)
+        c.drawBitmap(orig, m, smooth)
+        return target
+    }
+
+    /** Worker thread. Quick preview: the strokes are rendered on a canvas scaled by [k] (0 < k < 1) and drawn up to full size. */
+    fun computeScaled(strokes: List<VStroke>, k: Float, stop: () -> Boolean): Bitmap? {
+        val sw = Math.max(1, Math.round(doc.w * k)); val sh = Math.max(1, Math.round(doc.h * k))
+        val sl = small ?: PaintLayer(sw, sh, "preview-small").also { small = it }
+        val buf = smallBuf ?: Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888).also { smallBuf = it }
+        sl.vb = VBrush(ArrayList(VBMath.scaleCanvas(strokes, k)))
+        if (!VBRender.render(sl, buf, stop)) return null
+        val target = hidden()
+        val c = Canvas(target)
+        c.drawColor(0, PorterDuff.Mode.CLEAR)
+        c.drawBitmap(sl.bmp, null, Rect(0, 0, doc.w, doc.h), smooth)
+        return target
     }
 
     /** UI thread: put a computed bitmap on the layer. */

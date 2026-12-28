@@ -94,6 +94,17 @@ class VectorBrushTest {
         assertTrue("NaN rejected", VBMath.decode(VBMath.encode(bad)) == null)
     }
 
+    @Test fun smallerCanvas() {
+        val s = stroke(100f, 40f, 300f, 80f, size = 20f, sym = Symmetry(SymMode.MIRROR_V, 200f, 100f))
+        val r = VBMath.scaleCanvas(listOf(s), 0.25f)[0]
+        assertTrue("points ${r.pts.toList()}", near(r.pts[0], 25f) && near(r.pts[1], 10f) && near(r.pts[5], 75f) && near(r.pts[6], 20f))
+        assertTrue("size", near(r.brush.size, 5f))
+        assertTrue("pressure kept", r.pts[2] == 1f)
+        assertTrue("symmetry centre", near(r.sym!!.cx, 50f) && near(r.sym!!.cy, 25f))
+        assertTrue("tiny brushes keep a minimum", VBMath.scaleCanvas(listOf(stroke(0f, 0f, 1f, 1f, size = 1f)), 0.1f)[0].brush.size == 0.3f)
+        assertTrue("original untouched", s.pts[0] == 100f && s.brush.size == 20f)
+    }
+
     @Test fun layerHoldsCopies() {
         val vb = VBrush(); vb.strokes.add(stroke(0f, 0f, 1f, 1f))
         val c = vb.copy(); c.strokes.clear()

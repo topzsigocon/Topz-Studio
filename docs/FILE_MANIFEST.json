@@ -13,7 +13,7 @@
    "size": 8733
   },
   "README.md": {
-   "sha1": "43ef3a0ca44fdbe13b2d91dea0a81c5a0bcc49dc",
+   "sha1": "22755492f16ad022891b6923f741b2d6b3ef8a8f",
    "size": 13336
   },
   ".gitignore": {
@@ -37,7 +37,7 @@
    "size": 3668
   },
   "app/build.gradle.kts": {
-   "sha1": "a0d286e3c1bf327c931d56078c503799aee10e93",
+   "sha1": "74f44a84ebd0df6dc28fd54f02cc69eadb09439f",
    "size": 1790
   },
   "app/src/main/AndroidManifest.xml": {
@@ -57,8 +57,8 @@
    "size": 3265
   },
   "app/src/main/java/com/topz/studio/workspace/WorkspaceActivity.kt": {
-   "sha1": "19038a4129f096c02586611694b94fed6ce08459",
-   "size": 110932
+   "sha1": "238bd29bee571f958b3ed9b268e7551a41534703",
+   "size": 111871
   },
   "app/src/main/java/com/topz/studio/workspace/Timelapse.kt": {
    "sha1": "d5282fbf113d179249b39a714a70251c645f3e40",
@@ -157,7 +157,7 @@
    "size": 733
   },
   "docs/CHECKPOINT.md": {
-   "sha1": "fbc8bba1370be27c9d6daa0a7883493198f62177",
+   "sha1": "98a29935ba0c95ad2cc91a412594c73e468350dd",
    "size": 163
   },
   "docs/PROJECT_OVERVIEW.md": {
@@ -165,28 +165,28 @@
    "size": 679
   },
   "docs/CURRENT_PROGRESS.md": {
-   "sha1": "a8b3f619112a1560230da7f8265a35dfccdc42d8",
-   "size": 16413
+   "sha1": "fd02f2bc89b89c9f4ec5fa34da94923c3a41f8aa",
+   "size": 16584
   },
   "docs/TEST_REPORT.md": {
-   "sha1": "29ad0e5c413c4717daba9299d82de9b864845545",
-   "size": 21553
+   "sha1": "1936d48695f46f955a389a68a19a7d577cf1dda7",
+   "size": 21901
   },
   "docs/ARCHITECTURE.md": {
    "sha1": "a8f7b5e47313fd7fb7b9d8fbbf0e8a8689385e15",
    "size": 601
   },
   "docs/CHANGELOG.md": {
-   "sha1": "78910ee84fc150403563289c0f05a5fa5a8f8187",
-   "size": 13029
+   "sha1": "cc3f2650bbd072f66f83bf2e3ff304bc9a950854",
+   "size": 13557
   },
   "docs/VECTOR_ENGINE.md": {
    "sha1": "0443030ff451c79c61fe631ad4038e1335f75ddb",
    "size": 4195
   },
   "docs/KNOWN_ISSUES.md": {
-   "sha1": "70c2459906797b203e9a4fda92c2e870ab588a8a",
-   "size": 10134
+   "sha1": "99d5c9b3cfd60a5b612d69649ca733c62f4f434e",
+   "size": 10552
   },
   "docs/NEXT_STEPS.md": {
    "sha1": "9e3e9398caee07fafbd4e2c069a3d697f6097d4a",
@@ -209,8 +209,8 @@
    "size": 5950
   },
   "core/src/test/java/com/topz/studio/drawing/VectorBrushTest.kt": {
-   "sha1": "e5ef28b683daa281172b430aa0fcd6d4b1d06c9e",
-   "size": 5723
+   "sha1": "03a12d8f0d8bab35193a59449ecbfe04fc060606",
+   "size": 6470
   },
   "core/src/test/java/com/topz/studio/vecedit/SelectOpsTest.kt": {
    "sha1": "bfe890337be0f64caf5ad25b9ab6a10ce64a6771",
@@ -277,8 +277,8 @@
    "size": 4779
   },
   "core/src/main/java/com/topz/studio/drawing/VectorBrush.kt": {
-   "sha1": "bc313b8cb62af6edef7df723f639e18dd5483986",
-   "size": 6050
+   "sha1": "2258f5f2adce9a7bfe7f61807e3a72b77a7d0cbd",
+   "size": 6529
   },
   "core/src/main/java/com/topz/studio/drawing/BrushPreview.kt": {
    "sha1": "5dd356d2d8a66e147d6bbaf540ce101c9094f38c",
@@ -313,8 +313,8 @@
    "size": 24262
   },
   "core/src/main/java/com/topz/studio/drawing/VectorBrushRender.kt": {
-   "sha1": "aa1be10e374fe612094683e0bf0b90fd76047bf5",
-   "size": 7517
+   "sha1": "eeb796e9855af95f76f8b25ecd5a682f4c757edc",
+   "size": 9241
   },
   "core/src/main/java/com/topz/studio/drawing/Fx.kt": {
    "sha1": "5b18ade263fd1ceb348fcf5d663e9e7c2402f72a",
@@ -441,7 +441,7 @@
    "size": 2729
   }
  },
- "total_bytes": 1589520,
+ "total_bytes": 1594874,
  "count": 110,
  "added": [
   "app/src/main/assets/lang/fil.tsv",

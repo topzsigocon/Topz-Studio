@@ -1,4 +1,7 @@
-# Current progress — v0.29.1
+# Current progress — v0.29.2
+Faster live preview for editing vector brush strokes (owner confirmed the 0.29.1 preview lagged). Not run on a device. v0.29.1 notes follow.
+
+# Previous batch — v0.29.1
 Live preview for editing vector brush strokes (owner request after testing 0.29.0: vector brush, fonts and font import worked on the device). Not run on a device. v0.29.0 notes follow.
 
 # Previous batch — v0.29.0

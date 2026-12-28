@@ -675,14 +675,27 @@ class WorkspaceActivity : AppCompatActivity() {
             if (useBrush) list = VBMath.restyle(list, pv.brush)
             return list
         }
-        fun request() {
+        // Fast previews while a slider is dragged; the exact render (all strokes at full size) runs when it is released.
+        val box = VBMath.bounds(base)
+        val pivX = if (box != null) (box[0] + box[2]) / 2f else 0f; val pivY = if (box != null) (box[1] + box[3]) / 2f else 0f
+        val lowK = (1024f / maxOf(pv.doc.w, pv.doc.h)).coerceAtMost(1f)
+        fun request(exact: Boolean) {
             val list = build()
             if (list == null) { if (!warned) { warned = true; msg("Strokes drawn with symmetry cannot be rotated (size and move work)") }; return }
+            val geometryOnly = th == 100 && !useColor && !useBrush
+            val m = android.graphics.Matrix().apply {
+                postTranslate(-pivX, -pivY); postScale(sc / 100f, sc / 100f); postRotate(rot.toFloat()); postTranslate(pivX + mx, pivY + my)
+            }
             val g = ++gen
             exec.execute {
                 if (g != gen || done) return@execute
                 try {
-                    val bmp = session.compute(list) { g != gen || done } ?: return@execute
+                    val stop = { g != gen || done }
+                    val bmp = when {
+                        !exact && geometryOnly -> session.computeMatrix(m)
+                        !exact && lowK < 0.9f -> session.computeScaled(list, lowK, stop)
+                        else -> session.compute(list, stop)
+                    } ?: return@execute
                     val latch = java.util.concurrent.CountDownLatch(1)
                     runOnUiThread { try { if (g == gen && !done) { session.show(bmp); pv.refresh(null) } } finally { latch.countDown() } }
                     latch.await(600, java.util.concurrent.TimeUnit.MILLISECONDS)   // the next render must not reuse the bitmap that is being put on screen
@@ -722,16 +735,16 @@ class WorkspaceActivity : AppCompatActivity() {
         val fadeUp = { dlg?.window?.decorView?.animate()?.alpha(1f)?.setDuration(120)?.start(); Unit }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
         fun sl(label: String, min: Int, max: Int, init: Int, set: (Int) -> Unit) =
-            col.addView(slider(label, min, max, init, onStart = { fadeDown() }, onStop = { fadeUp() }) { set(it); request() }, lp(MATCH, WRAP))
+            col.addView(slider(label, min, max, init, onStart = { fadeDown() }, onStop = { fadeUp(); request(true) }) { set(it); request(false) }, lp(MATCH, WRAP))
         sl("Size %", 25, 400, 100) { sc = it }
         sl("Thickness %", 20, 400, 100) { th = it }
         sl("Rotate °", -180, 180, 0) { rot = it }
         sl("Move X", -pv.doc.w / 2, pv.doc.w / 2, 0) { mx = it }
         sl("Move Y", -pv.doc.h / 2, pv.doc.h / 2, 0) { my = it }
         col.addView(CheckBox(this).apply { text = "Use the current colour for all strokes"; setTextColor(Theme.WHITE); textSize = 12f
-            setOnCheckedChangeListener { _, c -> useColor = c; request() } }, lp(MATCH, WRAP))
+            setOnCheckedChangeListener { _, c -> useColor = c; request(true) } }, lp(MATCH, WRAP))
         col.addView(CheckBox(this).apply { text = "Use the current brush for all strokes"; setTextColor(Theme.WHITE); textSize = 12f
-            setOnCheckedChangeListener { _, c -> useBrush = c; request() } }, lp(MATCH, WRAP))
+            setOnCheckedChangeListener { _, c -> useBrush = c; request(true) } }, lp(MATCH, WRAP))
         val d = dialog().setTitle("Edit strokes").setView(col)
             .setPositiveButton("Apply") { _, _ -> applyIt() }
             .setNegativeButton("Cancel") { _, _ -> cancelIt() }

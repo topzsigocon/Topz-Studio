@@ -64,6 +64,13 @@ object VBMath {
         }
     }
 
+    /** The same strokes on a canvas scaled by [k] (used to render a quick, smaller preview). */
+    fun scaleCanvas(list: List<VStroke>, k: Float): List<VStroke> = list.map { st ->
+        val p = st.pts.copyOf()
+        for (i in 0 until st.count) { p[i * STRIDE] *= k; p[i * STRIDE + 1] *= k }
+        VStroke(st.brush.copy(size = (st.brush.size * k).coerceAtLeast(0.3f)), st.color, st.eraser, p, st.seed, st.sym?.let { Symmetry(it.mode, it.cx * k, it.cy * k, it.n) })
+    }
+
     /** Thicker / thinner lines: only the brush sizes change. */
     fun scaleSizes(list: List<VStroke>, f: Float): List<VStroke> =
         list.map { VStroke(it.brush.copy(size = (it.brush.size * f).coerceIn(1f, MAX_SIZE)), it.color, it.eraser, it.pts, it.seed, it.sym) }

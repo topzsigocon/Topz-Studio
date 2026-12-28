@@ -1,4 +1,7 @@
-# Test report — v0.29.1 (real results only)
+# Test report — v0.29.2 (real results only)
+0.29.2: VectorBrushTest now has 10 test methods (added smallerCanvas), all pass on a JVM. The matrix / small-canvas preview paths use Android bitmaps and were not run: check on the phone that the quick picture matches the exact one after release (position, size, rotation), and that fast dragging on a layer with many strokes is smooth.
+
+## 0.29.1
 0.29.1: UI / threading change only (VBPreview, one live edit dialog). Syntax check clean, fil.tsv unique keys; no new unit test (it needs Android bitmaps). Owner reported that the 0.29.0 build passed and that vector brush layers, font import and the text-dialog fonts work on the device. Needs a look on the phone: slider drag speed on a layer with many strokes, Cancel restoring the picture, Apply then Undo / Redo, the dialog fading.
 
 ## 0.29.0
