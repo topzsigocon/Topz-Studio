@@ -1174,7 +1174,7 @@ class MainActivity : AppCompatActivity() {
         "Convert text to curves" to { if (!cv.textToCurves()) toast("Select a text first (text on a path can't be converted)") },
         "Import fonts (.ttf / .otf / .zip pack)…" to { openFont.launch(arrayOf("*/*")) }, "Select all" to { cv.selectAll() }, "Select…" to { selectMenu() }, "Duplicate" to { cv.duplicate() }, "Duplicate with offset…" to { duplicateOffsetDialog() }, "Select next object" to { cv.selectCycle(1) }, "Select previous object" to { cv.selectCycle(-1) }, "Delete" to { cv.deleteSel() },
         "Edit text…" to { cv.sel.firstOrNull { it.kind == Kind.TEXT }?.let { textDialog(it, false) } },
-        "Fit text to selected path" to { cv.attachTextToPath() }, "Detach text from path" to { cv.detachText() }))
+        "Warp text…" to { warpDialog() }, "Fit text to selected path" to { cv.attachTextToPath() }, "Detach text from path" to { cv.detachText() }))
 
     private fun arrangeMenu() = menu("Arrange / Transform", listOf(
         "Put inside shape (clip)" to { if (!cv.putInside()) toast("Select the contents plus a closed shape to use as the frame") }, "Release from shape" to { cv.releaseClip() },
@@ -1870,6 +1870,50 @@ class MainActivity : AppCompatActivity() {
         if (list.isEmpty()) toast("No importable shapes (text, images, clips and <use> are skipped)")
         else { cv.importObjects(list); toast("Imported ${list.size} shapes") }
     } catch (e: Exception) { toast("Could not import SVG: ${e.message}") }
+
+    /**
+     * Bend the selected text without converting it: Arc, Circle (round text), Arch, Bulge, Wave, Flag, Rise, Squeeze, Fisheye.
+     * The change shows on the canvas while you adjust; the text stays editable. The dialog sits at the bottom without dimming.
+     */
+    private fun warpDialog() {
+        val o = cv.warpTarget()
+        if (o == null) { toast("Select a text first (text on a path is shaped by its path)"); return }
+        val oldType = o.warp; val oldAmt = o.warpAmt
+        var type = if (oldType != 0) oldType else TextWarp.ARC; var amt = oldAmt
+        var applied = false
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(4)) }
+        val tv = TextView(this).apply { setTextColor(Theme.WHITE); textSize = 12f }
+        fun live() { tv.text = "Bend: ${amt.toInt()} %"; cv.warpLive(o, type, amt) }
+        val names = TextWarp.NAMES.drop(1)
+        val sp = Spinner(this).apply {
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, names)
+            setSelection((type - 1).coerceIn(0, names.lastIndex))
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { type = pos + 1; live() }
+                override fun onNothingSelected(p: AdapterView<*>?) {}
+            }
+        }
+        col.addView(label("Shape")); col.addView(sp)
+        col.addView(tv)
+        col.addView(SeekBar(this).apply {
+            max = 200; progress = (amt + 100f).toInt().coerceIn(0, 200)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar, p: Int, u: Boolean) { if (u) { amt = (p - 100).toFloat(); live() } }
+                override fun onStartTrackingTouch(s: SeekBar) {}
+                override fun onStopTrackingTouch(s: SeekBar) {}
+            })
+        })
+        col.addView(label("Negative bends the other way. Circle at 100 % wraps the text all the way round. The text can still be edited."))
+        live()
+        val d = trBuilder(this).setTitle("Warp text").setView(col)
+            .setPositiveButton("Apply") { _, _ -> applied = true; cv.warpCommit(o, type, amt, oldType, oldAmt) }
+            .setNeutralButton("No warp") { _, _ -> applied = true; cv.warpCommit(o, TextWarp.NONE, amt, oldType, oldAmt) }
+            .setNegativeButton("Cancel", null)
+            .setOnDismissListener { if (!applied) cv.warpLive(o, oldType, oldAmt) }
+            .create()
+        d.show()
+        d.window?.let { w -> w.setGravity(Gravity.BOTTOM); w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND) }
+    }
 
     /** Import fonts: single .ttf / .otf files and/or .zip font packs (the work runs in the background, a pack can be large). */
     private fun loadFonts(uris: List<Uri>) {

@@ -78,6 +78,8 @@ class VObj(var kind: Kind = Kind.PATH) {
     var gradType = 0; var fillMid: Int? = null   // 0 linear, 1 radial gradient; optional middle colour stop
     var tx = 0f; var ty = 0f; var frameW = 0f
     var onPath = false              // text follows `nodes`
+    var warp = 0; var warpAmt = 50f // live text warp (TextWarp type, amount -100..100 %); not used for text on a path
+    private var wKey = ""; private var wCache: List<FloatArray>? = null   // cache of the warped outline, never saved
     // image
     var bmp: Bitmap? = null
     var rect = RectF()
@@ -103,6 +105,53 @@ class VObj(var kind: Kind = Kind.PATH) {
         typeface = Fonts.typeface(font, bold, italic)
         letterSpacing = spacing
         textAlign = when (align) { 1 -> Paint.Align.CENTER; 2 -> Paint.Align.RIGHT; else -> Paint.Align.LEFT }
+    }
+
+    /** True when the text is drawn as a warped outline (Edit → Warp text). */
+    val warped: Boolean get() = kind == Kind.TEXT && warp != 0 && !onPath && text.isNotBlank()
+
+    /** The frame of the unrotated text that the warp is measured against. */
+    private fun warpBox(): RectF { val l = lines(); return RectF(tx, ty - size * 0.9f, tx + textW(), ty + (l.size - 1) * size * leading + size * 0.25f) }
+
+    /**
+     * Outline of the warped text: closed polygons as x, y pairs (already rotated by tRot). Counters stay holes because the
+     * contours keep their direction. Cached until the text, its style, its position or the warp changes.
+     */
+    fun warpContours(): List<FloatArray> {
+        val key = "$text|$size|$font|$bold|$italic|$align|$spacing|$leading|$tx|$ty|$tRot|$warp|$warpAmt|$frameW"
+        wCache?.let { if (key == wKey) return it }
+        val pt = textPaint().apply { textAlign = Paint.Align.LEFT }
+        val w = textW(); val all = Path()
+        lines().forEachIndexed { i, s ->
+            val lw = pt.measureText(s)
+            val x = when (align) { 1 -> tx + (w - lw) / 2; 2 -> tx + w - lw; else -> tx }
+            val tp = Path(); pt.getTextPath(s, 0, s.length, x, ty + i * size * leading, tp); all.addPath(tp)
+        }
+        val box = warpBox(); val step = maxOf(0.15f, size / 48f)
+        val polys = ArrayList<FloatArray>()
+        val pm = PathMeasure(all, false); val pos = FloatArray(2)
+        do {
+            val len = pm.length; if (len < 0.3f) continue
+            val n = maxOf(12, minOf(2500, (len / step).toInt()))
+            val pts = FloatArray(n * 2)
+            for (k in 0 until n) { pm.getPosTan(len * k / n, pos, null); pts[k * 2] = pos[0]; pts[k * 2 + 1] = pos[1] }
+            TextWarp.mapAll(warp, warpAmt / 100f, pts, box.left, box.top, box.width(), box.height())
+            polys.add(pts)
+        } while (pm.nextContour())
+        if (tRot != 0f) { val m = Matrix().apply { setRotate(tRot, tx, ty) }; for (p in polys) m.mapPoints(p) }
+        wKey = key; wCache = polys
+        return polys
+    }
+
+    /** The warped outline as a filled path. */
+    fun warpPath(): Path {
+        val path = Path()
+        for (p in warpContours()) {
+            path.moveTo(p[0], p[1]); var i = 2
+            while (i + 1 < p.size) { path.lineTo(p[i], p[i + 1]); i += 2 }
+            path.close()
+        }
+        return path
     }
 
     fun lines(): List<String> {
@@ -136,6 +185,7 @@ class VObj(var kind: Kind = Kind.PATH) {
 
     fun bounds(): RectF = when {
         kind == Kind.IMAGE -> rotRect(RectF(rect), rect.centerX(), rect.centerY())
+        warped -> { val r = RectF(); warpPath().computeBounds(r, true); r }
         kind == Kind.TEXT && !onPath -> {
             val l = lines()
             rotRect(RectF(tx, ty - size * 0.9f, tx + textW(), ty + (l.size - 1) * size * leading + size * 0.25f), tx, ty)
@@ -175,7 +225,7 @@ class VObj(var kind: Kind = Kind.PATH) {
         o.ap = ap.map { it.copy() }.toMutableList()
         o.layer = layer; o.visible = visible; o.locked = locked
         o.text = text; o.size = size; o.bold = bold; o.italic = italic; o.align = align; o.spacing = spacing
-        o.leading = leading; o.tx = tx; o.ty = ty; o.frameW = frameW; o.onPath = onPath
+        o.leading = leading; o.tx = tx; o.ty = ty; o.frameW = frameW; o.onPath = onPath; o.warp = warp; o.warpAmt = warpAmt
         o.bmp = bmp; o.rect = RectF(rect)
         o.font = font; o.tRot = tRot; o.gradType = gradType; o.fillMid = fillMid
         o.mesh = mesh?.copyOf(); o.meshR = meshR; o.meshC = meshC; o.meshPos = meshPos?.copyOf(); o.meshH = meshH?.copyOf(); o.fRot = fRot
@@ -214,6 +264,7 @@ class VObj(var kind: Kind = Kind.PATH) {
             put("t", text); put("sz", size.toDouble()); put("b", bold); put("i", italic); put("al", align)
             put("sp", spacing.toDouble()); put("ld", leading.toDouble()); put("tx", tx.toDouble()); put("ty", ty.toDouble())
             put("fw", frameW.toDouble()); put("op", onPath)
+            if (warp != 0) { put("tw", warp); put("ta", warpAmt.toDouble()) }
         }
         if (kind == Kind.IMAGE) {
             put("r", JSONArray(listOf(rect.left, rect.top, rect.right, rect.bottom).map { it.toDouble() }))
@@ -262,7 +313,7 @@ class VObj(var kind: Kind = Kind.PATH) {
                 o.text = j.optString("t"); o.size = j.optDouble("sz", 8.0).toFloat(); o.bold = j.optBoolean("b"); o.italic = j.optBoolean("i")
                 o.align = j.optInt("al"); o.spacing = j.optDouble("sp", 0.0).toFloat(); o.leading = j.optDouble("ld", 1.2).toFloat()
                 o.tx = j.optDouble("tx").toFloat(); o.ty = j.optDouble("ty").toFloat(); o.frameW = j.optDouble("fw", 0.0).toFloat()
-                o.onPath = j.optBoolean("op")
+                o.onPath = j.optBoolean("op"); o.warp = j.optInt("tw", 0).coerceIn(0, TextWarp.NAMES.size - 1); o.warpAmt = j.optDouble("ta", 50.0).toFloat().coerceIn(-100f, 100f)
             }
             if (o.kind == Kind.IMAGE) {
                 val r = j.getJSONArray("r"); o.rect = RectF(r.getDouble(0).toFloat(), r.getDouble(1).toFloat(), r.getDouble(2).toFloat(), r.getDouble(3).toFloat())

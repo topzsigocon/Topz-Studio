@@ -1428,6 +1428,17 @@ class VecCanvas(ctx: Context) : View(ctx) {
         if (t == null) return
         checkpoint(); t.onPath = true; t.nodes = p.nodes.map { it.copy() }.toMutableList(); t.closed = p.closed; changed()
     }
+    /** The first selected text that can be warped (not text on a path). */
+    fun warpTarget(): VObj? = doc.objs.firstOrNull { it in sel && it.kind == Kind.TEXT && !it.onPath && it.text.isNotBlank() }
+
+    /** Live change while the warp dialog is open: no undo step yet. */
+    fun warpLive(o: VObj, type: Int, amt: Float) { o.warp = type; o.warpAmt = amt; changed() }
+
+    /** The warp dialog was applied: [type] / [amt] are final, [oldType] / [oldAmt] the values before. One undo step. */
+    fun warpCommit(o: VObj, type: Int, amt: Float, oldType: Int, oldAmt: Float) {
+        o.warp = oldType; o.warpAmt = oldAmt; checkpoint(); o.warp = type; o.warpAmt = amt; changed()
+    }
+
     fun detachText() { sel.filter { it.kind == Kind.TEXT && it.onPath }.let { if (it.isNotEmpty()) { checkpoint(); it.forEach { t -> t.onPath = false; t.nodes.clear() }; changed() } } }
 
     /** Place imported shapes: kept where they are if they fit on the page, otherwise scaled down (if needed) and centred. */
@@ -1517,15 +1528,19 @@ class VecCanvas(ctx: Context) : View(ctx) {
         if (texts.isEmpty()) return false
         checkpoint(); val newSel = ArrayList<VObj>(); var next = (doc.objs.maxOfOrNull { it.group } ?: 0) + 1
         for (t in texts) {
-            val pt = t.textPaint().apply { textAlign = Paint.Align.LEFT }
-            val w = t.textW(); val all = Path()
-            t.lines().forEachIndexed { i, s ->
-                val lw = pt.measureText(s)
-                val x = when (t.align) { 1 -> t.tx + (w - lw) / 2; 2 -> t.tx + w - lw; else -> t.tx }
-                val tp = Path(); pt.getTextPath(s, 0, s.length, x, t.ty + i * t.size * t.leading, tp); all.addPath(tp)
+            val all = Path()
+            if (t.warped) all.addPath(t.warpPath())     // the warped outline (already rotated)
+            else {
+                val pt = t.textPaint().apply { textAlign = Paint.Align.LEFT }
+                val w = t.textW()
+                t.lines().forEachIndexed { i, s ->
+                    val lw = pt.measureText(s)
+                    val x = when (t.align) { 1 -> t.tx + (w - lw) / 2; 2 -> t.tx + w - lw; else -> t.tx }
+                    val tp = Path(); pt.getTextPath(s, 0, s.length, x, t.ty + i * t.size * t.leading, tp); all.addPath(tp)
+                }
+                if (t.tRot != 0f) all.transform(Matrix().apply { setRotate(t.tRot, t.tx, t.ty) })
             }
-            if (t.tRot != 0f) all.transform(Matrix().apply { setRotate(t.tRot, t.tx, t.ty) })
-            val proto = t.copy().also { it.kind = Kind.PATH; it.text = ""; it.holes = mutableListOf(); it.stroke = null; it.group = 0; it.tRot = 0f; it.onPath = false }
+            val proto = t.copy().also { it.kind = Kind.PATH; it.text = ""; it.holes = mutableListOf(); it.stroke = null; it.group = 0; it.tRot = 0f; it.onPath = false; it.warp = 0 }
             val made = polysToObjs(all, proto); if (made.isEmpty()) continue
             if (made.size > 1) { made.forEach { it.group = next }; next++ }
             val at = doc.objs.indexOf(t); doc.objs.removeAt(at); doc.objs.addAll(at, made); newSel.addAll(made)

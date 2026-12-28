@@ -259,6 +259,7 @@ object Render {
             Kind.TEXT -> {
                 val pt = o.textPaint().apply { color = o.fill ?: Color.BLACK; alpha = a255(o, la) }
                 if (o.onPath) c.drawTextOnPath(o.text.replace("\n", " "), o.path(), 0f, 0f, pt)
+                else if (o.warped) c.drawPath(o.warpPath(), Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = o.fill ?: Color.BLACK; alpha = a255(o, la) })
                 else {
                     c.save(); if (o.tRot != 0f) c.rotate(o.tRot, o.tx, o.ty)
                     val x = o.textX(o.textW()); o.lines().forEachIndexed { i, s -> c.drawText(s, x, o.ty + i * o.size * o.leading, pt) }
@@ -376,7 +377,11 @@ object Export {
                     (if (o.bold) " font-weight=\"bold\"" else "") + (if (o.italic) " font-style=\"italic\"" else "") +
                     (if (o.spacing != 0f) " letter-spacing=\"${f(o.spacing * o.size)}\"" else "") + (if (op < 0.999f) " opacity=\"${f(op)}\"" else "")
                 val rot = if (o.tRot != 0f && !o.onPath) " transform=\"rotate(${f(o.tRot)} ${f(o.tx)} ${f(o.ty)})\"" else ""
-                if (o.onPath) {
+                if (o.warped) {
+                    val d = StringBuilder()
+                    for (p in o.warpContours()) { d.append("M${f(p[0])} ${f(p[1])}"); var i = 2; while (i + 1 < p.size) { d.append("L${f(p[i])} ${f(p[i + 1])}"); i += 2 }; d.append("Z") }
+                    sb.append("<path d=\"$d\" fill=\"${hex(o.fill ?: 0)}\"" + (if (op < 0.999f) " opacity=\"${f(op)}\"" else "") + "/>\n")
+                } else if (o.onPath) {
                     sb.append("<defs><path id=\"tp$id\" d=\"${pathData(o)}\"/></defs>\n<text $common><textPath xlink:href=\"#tp$id\" href=\"#tp$id\">${esc(o.text.replace("\n", " "))}</textPath></text>\n")
                 } else {
                     val anchor = arrayOf("start", "middle", "end")[o.align]; val x = o.textX(o.textW())

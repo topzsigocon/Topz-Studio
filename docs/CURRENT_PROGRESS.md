@@ -1,4 +1,7 @@
-# Current progress — v0.29.3
+# Current progress — v0.29.4
+Live text warp (owner request Dec 28): Edit → Warp text… with 9 shapes incl. Circle (round text) and a Bend slider that shows on the canvas while dragging; the text stays editable. Warp is also used by Convert text to curves and by SVG export. Pure maths verified on a JVM (TextWarpTest 8). Not run on a device. v0.29.3 notes follow.
+
+# Previous batch — v0.29.3
 Bug fix for the Edit strokes live preview (owner: it changed only after the drag). Not run on a device. v0.29.2 notes follow.
 
 # Previous batch — v0.29.2

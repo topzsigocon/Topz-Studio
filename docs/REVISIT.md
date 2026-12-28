@@ -82,3 +82,9 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 - Global colours shared by the whole project (all pages), with tints (a global colour at 50 %) and spot-colour names (LIMITED). Idea: move the swatch list to the Project object and keep a per-page cache.
 - Recolor: reduce to N colours, recolor by colour groups with a live preview, harmony rules (LIMITED). Idea: k-means on the used colours, then a mapping table the user can edit before applying.
 - Isolation mode: nested levels, tap a breadcrumb to go up, double-tap a group to enter it (LIMITED).
+
+## Z. Text warp (0.29.4)
+- Warped text uses a flat fill only: bring back gradient / stroke / Appearance fills for it.
+- Warp output in SVG is a polyline; make smooth curves when a good fitting method is chosen.
+- Free envelope / mesh warp on live text (now only the nine presets).
+- Warp control inside the text dialog; warp for text in the painting editor.

@@ -13,8 +13,8 @@
    "size": 8733
   },
   "README.md": {
-   "sha1": "2c924ec17eaff30a742aa9296a367c9160ff9939",
-   "size": 13336
+   "sha1": "091e421f6b9e68921ee438c0c3bf2f464e70c66e",
+   "size": 13485
   },
   ".gitignore": {
    "sha1": "e2ef45f73978f6b16630c218dab704a13f35f568",
@@ -37,7 +37,7 @@
    "size": 3668
   },
   "app/build.gradle.kts": {
-   "sha1": "c24af553221709b8927f4f4966330fb9158de92f",
+   "sha1": "cbdc51a7f4acc2f72cc614c4def9c1d0f980617f",
    "size": 1790
   },
   "app/src/main/AndroidManifest.xml": {
@@ -73,16 +73,16 @@
    "size": 9660
   },
   "app/src/main/java/com/topz/studio/vector/MainActivity.kt": {
-   "sha1": "22595c277812e200f22f5dace1111ea11a458e6c",
-   "size": 141258
+   "sha1": "210616d66f0bcf0921d3550832b438408a8e551b",
+   "size": 144041
   },
   "app/src/main/java/com/topz/studio/vector/VecCanvas.kt": {
-   "sha1": "f2f68af19256dc430a1a35dedb0e25fdef48bbec",
-   "size": 123005
+   "sha1": "35ce000abe4daa512508ea4e94992f6ab25d3199",
+   "size": 123874
   },
   "app/src/main/assets/lang/fil.tsv": {
-   "sha1": "a60a69f8094bf0e90788c2bf17103d18b650ba9b",
-   "size": 39776
+   "sha1": "f94f46461f94c2d2eb81a5ec2357534e322fa063",
+   "size": 40326
   },
   "app/src/main/res/drawable-nodpi/ic_fg.png": {
    "sha1": "c15c002849902258eb884b959fe35e89ff5e2d57",
@@ -145,8 +145,8 @@
    "size": 1541
   },
   "docs/REVISIT.md": {
-   "sha1": "2928bfc7ee277904e7e27e2ac700215b68142355",
-   "size": 9431
+   "sha1": "6e5bc05c0434342cf67210d09c594e470e3abb54",
+   "size": 9790
   },
   "docs/ROADMAP.md": {
    "sha1": "bc4440bd5970ad3d72dfe9924555969c5b061c77",
@@ -157,7 +157,7 @@
    "size": 733
   },
   "docs/CHECKPOINT.md": {
-   "sha1": "3eeef6eb6ff1f9d212ab42add3550d1954dcf407",
+   "sha1": "61f7532f4494111858b1497b626a1874c4b3347e",
    "size": 163
   },
   "docs/PROJECT_OVERVIEW.md": {
@@ -165,32 +165,32 @@
    "size": 679
   },
   "docs/CURRENT_PROGRESS.md": {
-   "sha1": "93b85e19080fe90c91b84529e18f2d4dbe3c84b0",
-   "size": 16740
+   "sha1": "822c2947bd649048535d472f5b37059c5131e4da",
+   "size": 17108
   },
   "docs/TEST_REPORT.md": {
-   "sha1": "7c91fbdc959c01fc9f581f9d8f8bef9325b9fdb9",
-   "size": 22100
+   "sha1": "9947d6c825f705699064d9444aa95fd0e5580e39",
+   "size": 22366
   },
   "docs/ARCHITECTURE.md": {
    "sha1": "a8f7b5e47313fd7fb7b9d8fbbf0e8a8689385e15",
    "size": 601
   },
   "docs/CHANGELOG.md": {
-   "sha1": "0b79fdb52b1d24a7433ed31d43fe195996c25565",
-   "size": 13936
+   "sha1": "756994f543269f5503342c549b857a3d1773fbc0",
+   "size": 14636
   },
   "docs/VECTOR_ENGINE.md": {
    "sha1": "0443030ff451c79c61fe631ad4038e1335f75ddb",
    "size": 4195
   },
   "docs/KNOWN_ISSUES.md": {
-   "sha1": "99d5c9b3cfd60a5b612d69649ca733c62f4f434e",
-   "size": 10552
+   "sha1": "006eff58bd11f9284c03724ed186fa7e3ced54ce",
+   "size": 10793
   },
   "docs/NEXT_STEPS.md": {
-   "sha1": "9e3e9398caee07fafbd4e2c069a3d697f6097d4a",
-   "size": 2101
+   "sha1": "6b27e0073c5f63d8b09ca9c9c4f3e482c72a4a02",
+   "size": 2124
   },
   "core/build.gradle.kts": {
    "sha1": "8d473c49fa95b679d1755de1db2946091060a868",
@@ -239,6 +239,10 @@
   "core/src/test/java/com/topz/studio/timelapse/GifWriterTest.kt": {
    "sha1": "5f5183bc7ac39482dfc1f03356d267330afd3387",
    "size": 9363
+  },
+  "core/src/test/java/com/topz/studio/vector/TextWarpTest.kt": {
+   "sha1": "558e9dca5b4ec084df24c9ea42abf098e75eb591",
+   "size": 5520
   },
   "core/src/test/java/com/topz/studio/vector/FontPackTest.kt": {
    "sha1": "68ad908452bbbe00a3778176f141438b0438657e",
@@ -396,9 +400,13 @@
    "sha1": "d60d9380288e5267363270db71dbc8749329a54b",
    "size": 5102
   },
+  "core/src/main/java/com/topz/studio/vector/TextWarp.kt": {
+   "sha1": "06a7b1244de4146b28802be80f9d840db7ef17b2",
+   "size": 3263
+  },
   "core/src/main/java/com/topz/studio/vector/Render.kt": {
-   "sha1": "a19fa76808b89374162dbccdced23f29987f0352",
-   "size": 29716
+   "sha1": "0d4866408c029948db311414bbdbe90254e7f05a",
+   "size": 30303
   },
   "core/src/main/java/com/topz/studio/vector/VectorBridge.kt": {
    "sha1": "09fd39531ee1a09fd4c0f2d6c220f9c007274ba9",
@@ -425,8 +433,8 @@
    "size": 8345
   },
   "core/src/main/java/com/topz/studio/vector/Model.kt": {
-   "sha1": "25de4a3563fb7a3a284478e73e518b3117c302cc",
-   "size": 20276
+   "sha1": "b6475dfcf233bec395b61bf8ec64d2aceeb18238",
+   "size": 23230
   },
   "core/src/main/java/com/topz/studio/guide/Guides.kt": {
    "sha1": "fb548a319e9d7f58076b6571ae6b892af01461f6",
@@ -441,83 +449,27 @@
    "size": 2729
   }
  },
- "total_bytes": 1595885,
- "count": 110,
+ "total_bytes": 1614517,
+ "count": 112,
  "added": [
+  "core/src/main/java/com/topz/studio/vector/TextWarp.kt",
+  "core/src/test/java/com/topz/studio/vector/TextWarpTest.kt"
+ ],
+ "changed": [
+  "README.md",
+  "app/build.gradle.kts",
   "app/src/main/assets/lang/fil.tsv",
-  "app/src/main/java/com/topz/studio/workspace/Lang.kt",
-  "app/src/main/java/com/topz/studio/workspace/Timelapse.kt",
-  "app/src/main/res/drawable/dialog_bg_day.xml",
-  "core/src/main/java/com/topz/studio/drawing/BrushGroups.kt",
-  "core/src/main/java/com/topz/studio/drawing/FloodCore.kt",
-  "core/src/main/java/com/topz/studio/drawing/Fx.kt",
-  "core/src/main/java/com/topz/studio/drawing/Retouch.kt",
-  "core/src/main/java/com/topz/studio/drawing/VectorBrush.kt",
-  "core/src/main/java/com/topz/studio/drawing/VectorBrushRender.kt",
-  "core/src/main/java/com/topz/studio/gesture/TapGestures.kt",
-  "core/src/main/java/com/topz/studio/guide/Guides.kt",
-  "core/src/main/java/com/topz/studio/guide/Ruler.kt",
-  "core/src/main/java/com/topz/studio/i18n/I18n.kt",
-  "core/src/main/java/com/topz/studio/settings/AppSettings.kt",
-  "core/src/main/java/com/topz/studio/shape/ShapeRecognizer.kt",
-  "core/src/main/java/com/topz/studio/theme/ThemePalette.kt",
-  "core/src/main/java/com/topz/studio/timelapse/GifWriter.kt",
-  "core/src/main/java/com/topz/studio/vecedit/Appearance.kt",
-  "core/src/main/java/com/topz/studio/vecedit/ColorOps.kt",
-  "core/src/main/java/com/topz/studio/vecedit/ColorQuant.kt",
-  "core/src/main/java/com/topz/studio/vecedit/CurvaturePen.kt",
-  "core/src/main/java/com/topz/studio/vecedit/FaceSampler.kt",
-  "core/src/main/java/com/topz/studio/vecedit/Layout.kt",
-  "core/src/main/java/com/topz/studio/vecedit/SelectOps.kt",
-  "core/src/main/java/com/topz/studio/vecedit/WidthProfile.kt",
-  "core/src/main/java/com/topz/studio/vector/FontPack.kt",
-  "core/src/test/java/com/topz/studio/drawing/FxTest.kt",
-  "core/src/test/java/com/topz/studio/drawing/RetouchTest.kt",
-  "core/src/test/java/com/topz/studio/drawing/VectorBrushTest.kt",
-  "core/src/test/java/com/topz/studio/timelapse/GifWriterTest.kt",
-  "core/src/test/java/com/topz/studio/vecedit/AppearanceTest.kt",
-  "core/src/test/java/com/topz/studio/vecedit/ColorOpsTest.kt",
-  "core/src/test/java/com/topz/studio/vecedit/ColorQuantTest.kt",
-  "core/src/test/java/com/topz/studio/vecedit/LayoutTest.kt",
-  "core/src/test/java/com/topz/studio/vecedit/SelectOpsTest.kt",
-  "core/src/test/java/com/topz/studio/vecedit/VecEditTest.kt",
-  "core/src/test/java/com/topz/studio/vector/FontPackTest.kt",
-  "docs/ARCHITECTURE.md",
+  "app/src/main/java/com/topz/studio/vector/MainActivity.kt",
+  "app/src/main/java/com/topz/studio/vector/VecCanvas.kt",
+  "core/src/main/java/com/topz/studio/vector/Model.kt",
+  "core/src/main/java/com/topz/studio/vector/Render.kt",
   "docs/CHANGELOG.md",
   "docs/CHECKPOINT.md",
   "docs/CURRENT_PROGRESS.md",
   "docs/KNOWN_ISSUES.md",
   "docs/NEXT_STEPS.md",
-  "docs/PROJECT_OVERVIEW.md",
   "docs/REVISIT.md",
-  "docs/ROADMAP.md",
-  "docs/TECHNICAL_DECISIONS.md",
-  "docs/TEST_REPORT.md",
-  "tools/make_manifest.py"
- ],
- "changed": [
-  "README.md",
-  "app/build.gradle.kts",
-  "app/src/main/AndroidManifest.xml",
-  "app/src/main/java/com/topz/studio/vector/MainActivity.kt",
-  "app/src/main/java/com/topz/studio/vector/Pop.kt",
-  "app/src/main/java/com/topz/studio/vector/VecCanvas.kt",
-  "app/src/main/java/com/topz/studio/workspace/PaintView.kt",
-  "app/src/main/java/com/topz/studio/workspace/Theme.kt",
-  "app/src/main/java/com/topz/studio/workspace/WorkspaceActivity.kt",
-  "app/src/main/res/values/styles.xml",
-  "core/src/main/java/com/topz/studio/document/PsdFile.kt",
-  "core/src/main/java/com/topz/studio/document/TopzFile.kt",
-  "core/src/main/java/com/topz/studio/drawing/Brush.kt",
-  "core/src/main/java/com/topz/studio/drawing/BrushEngine.kt",
-  "core/src/main/java/com/topz/studio/drawing/FloodFill.kt",
-  "core/src/main/java/com/topz/studio/drawing/PaintDocument.kt",
-  "core/src/main/java/com/topz/studio/vector/Fonts.kt",
-  "core/src/main/java/com/topz/studio/vector/Geo.kt",
-  "core/src/main/java/com/topz/studio/vector/Model.kt",
-  "core/src/main/java/com/topz/studio/vector/Render.kt",
-  "core/src/main/java/com/topz/studio/vector/Trace.kt",
-  "docs/VECTOR_ENGINE.md"
+  "docs/TEST_REPORT.md"
  ],
  "removed": []
 }

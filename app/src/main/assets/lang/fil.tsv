@@ -857,3 +857,17 @@ Move X	Ilipat X
 Move Y	Ilipat Y
 Use the current colour for all strokes	Gamitin ang kasalukuyang kulay sa lahat ng stroke
 Use the current brush for all strokes	Gamitin ang kasalukuyang brush sa lahat ng stroke
+Warp text…	I-warp ang text…
+Warp text	I-warp ang text
+No warp	Walang warp
+Shape	Hugis
+Select a text first (text on a path is shaped by its path)	Pumili muna ng text (ang text sa path ay hinuhubog ng path nito)
+Negative bends the other way. Circle at 100 % wraps the text all the way round. The text can still be edited.	Ang negatibo ay bumabaluktot sa kabilang direksyon. Ang Circle sa 100 % ay babalot sa text nang buong bilog. Maiedit pa rin ang text.
+Arc	Arc
+Arch	Arch
+Bulge	Bulge
+Wave	Wave
+Flag	Flag
+Rise	Rise
+Squeeze	Squeeze
+Fisheye	Fisheye
