@@ -1,4 +1,7 @@
-# Current progress — v0.29.2
+# Current progress — v0.29.3
+Bug fix for the Edit strokes live preview (owner: it changed only after the drag). Not run on a device. v0.29.2 notes follow.
+
+# Previous batch — v0.29.2
 Faster live preview for editing vector brush strokes (owner confirmed the 0.29.1 preview lagged). Not run on a device. v0.29.1 notes follow.
 
 # Previous batch — v0.29.1

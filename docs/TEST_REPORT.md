@@ -1,4 +1,7 @@
-# Test report — v0.29.2 (real results only)
+# Test report — v0.29.3 (real results only)
+0.29.3: threading fix in the Edit strokes dialog only; syntax check clean, no new unit test (it needs Android). Check on the phone that the picture follows the slider while it is dragged.
+
+## 0.29.2
 0.29.2: VectorBrushTest now has 10 test methods (added smallerCanvas), all pass on a JVM. The matrix / small-canvas preview paths use Android bitmaps and were not run: check on the phone that the quick picture matches the exact one after release (position, size, rotation), and that fast dragging on a layer with many strokes is smooth.
 
 ## 0.29.1

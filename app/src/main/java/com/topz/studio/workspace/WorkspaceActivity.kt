@@ -679,6 +679,7 @@ class WorkspaceActivity : AppCompatActivity() {
         val box = VBMath.bounds(base)
         val pivX = if (box != null) (box[0] + box[2]) / 2f else 0f; val pivY = if (box != null) (box[1] + box[3]) / 2f else 0f
         val lowK = (1024f / maxOf(pv.doc.w, pv.doc.h)).coerceAtMost(1f)
+        var shownGen = 0
         fun request(exact: Boolean) {
             val list = build()
             if (list == null) { if (!warned) { warned = true; msg("Strokes drawn with symmetry cannot be rotated (size and move work)") }; return }
@@ -690,14 +691,16 @@ class WorkspaceActivity : AppCompatActivity() {
             exec.execute {
                 if (g != gen || done) return@execute
                 try {
-                    val stop = { g != gen || done }
+                    // a quick preview is finished and shown even if the slider has moved on (otherwise nothing would show while dragging);
+                    // only the exact render gives up when a newer request arrives
+                    val stop = { done || (exact && g != gen) }
                     val bmp = when {
                         !exact && geometryOnly -> session.computeMatrix(m)
                         !exact && lowK < 0.9f -> session.computeScaled(list, lowK, stop)
                         else -> session.compute(list, stop)
                     } ?: return@execute
                     val latch = java.util.concurrent.CountDownLatch(1)
-                    runOnUiThread { try { if (g == gen && !done) { session.show(bmp); pv.refresh(null) } } finally { latch.countDown() } }
+                    runOnUiThread { try { if (g > shownGen && !done) { shownGen = g; session.show(bmp); pv.refresh(null) } } finally { latch.countDown() } }
                     latch.await(600, java.util.concurrent.TimeUnit.MILLISECONDS)   // the next render must not reuse the bitmap that is being put on screen
                 } catch (e: OutOfMemoryError) {
                     runOnUiThread { msg("Not enough memory for the preview") }
