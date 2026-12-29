@@ -31,7 +31,7 @@ Way forward: build once on GitHub Actions (android.yml) or a working phone; fix 
 ## F. Bigger features (see Reference Specs doc, Tips Plan tab)
 - Offline AI selection / Remove Object with an imported model file (OPEN, package 16); generative AI (OPEN, not decided).
 - Vector Brush layer (OPEN, package 17); painting + vector editor merge (OPEN, postponed by owner).
-- Liquify / Warp, non-destructive adjustment layers and smart objects, CMYK / ICC colour, animation and time-lapse, actions / batch (OPEN).
+- Liquify / Warp, non-destructive adjustment layers and smart objects, CMYK / ICC colour, animation and time-lapse, actions / batch (built in 0.30.0 for adjustments only, see section AA).
 - PSD: 8/16-bit RGB / gray only, no adjustment layers, masks baked on export (LIMITED). Procreate built-in shape pictures are not in brush files (LIMITED).
 
 ## How to use this list
@@ -49,7 +49,6 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 
 ## R. Time-lapse (0.28.0)
 - MP4 / H.264 export with MediaCodec (better colours, smaller, sound-free but shareable), real stroke replay from the history with speed control, in-app player, per-document recordings stored with the .topz file, selectable older recordings, canvas-size output option, watermark / intro frame, canvas zoom recording (NOT BUILT / LIMITED).
-- Actions and batch processing (record a list of steps and replay them on other files or layers) — package 13 is still open.
 
 ## S. Retouch (0.27.0)
 - Healing brush and spot heal (texture-matched blending, e.g. Poisson / gradient-domain), content-aware fill, patch tool, red-eye, liquify / warp, clone from all layers or from another layer, non-aligned clone, dodge / burn range, history brush, frequency separation helper (NOT BUILT / LIMITED). Idea: start with a Poisson-style heal built on the existing clone source, then a patch tool using selections.
@@ -89,3 +88,10 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 - Free envelope / mesh warp on live text (now only the nine presets).
 - Warp control inside the text dialog; warp for text in the painting editor.
 - Layer-mode recovery: also keep the pending copy in the autosave of the painting, and test restart on a device.
+
+## AA. Actions (0.30.0)
+- Record more than adjustments: brush strokes (as replayable vector brush strokes), Transform (scale / rotate), layer fx stack, selection steps, layer operations (merge, add layer, opacity, blend), export steps.
+- Share actions: export / import an action file; a built-in set of ready actions (sepia, black and white, poster, web size).
+- Folder batch: subfolders, file name pattern, watermark step, JPEG quality choice, keep EXIF, progress notification in the background, resume.
+- Play on all layers as ONE undo step; a stop button while it runs on layers.
+- Step editor: change the numbers of a step in place, not only reorder / delete.

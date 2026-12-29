@@ -1,2 +1,2 @@
-# Checkpoint — 0.29.9
+# Checkpoint — 0.30.1
 Baseline: 0.11.2 (see FILE_MANIFEST.json "changed"). Resume from NEXT_STEPS.md. Repo state is the full ZIP delivered with this checkpoint.

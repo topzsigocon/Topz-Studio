@@ -172,6 +172,35 @@ object Adjust {
         }
     }
 
+    /**
+     * Blur (three box passes) or, with [sharpen], unsharp mask of strength [amount] on non-premultiplied pixels [px] of size [bw] x [bh].
+     * [coverage] (0..255 per pixel, or null) limits the change to a selection. Works in place and returns [px].
+     */
+    fun blurPixels(px: IntArray, bw: Int, bh: Int, radius: Int, sharpen: Boolean, amount: Float, coverage: ByteArray?): IntArray {
+        premul(px)
+        val keep = if (sharpen || coverage != null) px.copyOf() else null
+        val tmp = IntArray(px.size)
+        val r = max(1, (radius.coerceIn(1, 100) * 0.6f).toInt())
+        repeat(3) { blurH(px, tmp, bw, bh, r); blurV(tmp, px, bw, bh, r) }
+        if (sharpen && keep != null) {
+            val k = amount
+            for (i in px.indices) {
+                val o = keep[i]; val b = px[i]
+                val a = o ushr 24
+                val or0 = (o shr 16) and 255; val og = (o shr 8) and 255; val ob = o and 255
+                val nr = (or0 + k * (or0 - ((b shr 16) and 255))).roundToInt().coerceIn(0, a)
+                val ng = (og + k * (og - ((b shr 8) and 255))).roundToInt().coerceIn(0, a)
+                val nb = (ob + k * (ob - (b and 255))).roundToInt().coerceIn(0, a)
+                px[i] = (a shl 24) or (nr shl 16) or (ng shl 8) or nb
+            }
+        }
+        if (coverage != null && keep != null) {
+            for (i in px.indices) px[i] = mix(keep[i], px[i], coverage[i].toInt() and 255)
+        }
+        unpremul(px)
+        return px
+    }
+
     internal fun mix(o: Int, n: Int, cov: Int): Int {
         if (cov <= 0) return o
         if (cov >= 255) return n
@@ -265,29 +294,13 @@ class AdjustSession(private val doc: PaintDocument, private val layer: PaintLaye
         }
     }
 
-    private fun blur(px: IntArray, bw: Int, bh: Int, radius: Int, op: AdjustOp.Blur, coverage: ByteArray?): AdjustResult {
-        Adjust.premul(px)
-        val keep = if (op.sharpen || coverage != null) px.copyOf() else null
-        val tmp = IntArray(px.size)
-        val r = max(1, (radius.coerceIn(1, 100) * 0.6f).toInt())
-        repeat(3) { Adjust.blurH(px, tmp, bw, bh, r); Adjust.blurV(tmp, px, bw, bh, r) }
-        if (op.sharpen && keep != null) {
-            val k = op.amount
-            for (i in px.indices) {
-                val o = keep[i]; val b = px[i]
-                val a = o ushr 24
-                val or0 = (o shr 16) and 255; val og = (o shr 8) and 255; val ob = o and 255
-                val nr = (or0 + k * (or0 - ((b shr 16) and 255))).roundToInt().coerceIn(0, a)
-                val ng = (og + k * (og - ((b shr 8) and 255))).roundToInt().coerceIn(0, a)
-                val nb = (ob + k * (ob - (b and 255))).roundToInt().coerceIn(0, a)
-                px[i] = (a shl 24) or (nr shl 16) or (ng shl 8) or nb
-            }
-        }
-        if (coverage != null && keep != null) {
-            for (i in px.indices) px[i] = Adjust.mix(keep[i], px[i], coverage[i].toInt() and 255)
-        }
-        Adjust.unpremul(px)
-        return AdjustResult(px, bw, bh)
+    private fun blur(px: IntArray, bw: Int, bh: Int, radius: Int, op: AdjustOp.Blur, coverage: ByteArray?): AdjustResult =
+        AdjustResult(Adjust.blurPixels(px, bw, bh, radius, op.sharpen, op.amount, coverage), bw, bh)
+
+    /** Result of a whole recorded Action on the layer (same size as the layer; geometry steps are skipped). Safe off the UI thread. */
+    fun computeAction(steps: List<ActionStep>): AdjustResult {
+        val out = ActionRunner.run(steps, orig.copyOf(), w, h, cov, geometry = false)
+        return AdjustResult(out.px, out.w, out.h)
     }
 
     /** Put a result on the layer (UI thread). */

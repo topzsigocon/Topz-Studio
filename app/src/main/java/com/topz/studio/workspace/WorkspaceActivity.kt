@@ -34,6 +34,8 @@ import com.topz.studio.document.TopzFile
 import com.topz.studio.drawing.Adjust
 import com.topz.studio.drawing.AdjustOp
 import com.topz.studio.drawing.AdjustSession
+import com.topz.studio.drawing.ActionStep
+import com.topz.studio.drawing.ActionSteps
 import com.topz.studio.drawing.Blends
 import com.topz.studio.drawing.Brush
 import com.topz.studio.drawing.BrushGroups
@@ -110,6 +112,18 @@ class WorkspaceActivity : AppCompatActivity() {
     private val openLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) openFrom(uri) }
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importFrom(uri) }
     private val exportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportTo(uri) }
+    private var folderCb: ((Uri) -> Unit)? = null
+    private val folderLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) folderCb?.invoke(uri) }
+    private val actions: ActionsUi by lazy {
+        ActionsUi(object : ActionsHost {
+            override val activity: android.app.Activity get() = this@WorkspaceActivity
+            override fun doc() = pv.doc
+            override fun maskEditing() = pv.maskEditing()
+            override fun layerChanged() { pv.redraw(); pv.refresh(null); refreshLayers(); updateUndoState(); markChanged() }
+            override fun setBusy(b: Boolean) { pv.busy = b }
+            override fun pickFolder(cb: (Uri) -> Unit) { folderCb = cb; folderLauncher.launch(null) }
+        })
+    }
     private val brushImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importBrushes(uri) }
     private val brushExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportBrushes(uri) }
     private val gifExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportGif(uri) }
@@ -970,19 +984,19 @@ class WorkspaceActivity : AppCompatActivity() {
         val names = arrayOf("Brightness / Contrast", "Hue / Saturation / Lightness", "Levels", "Curves", "Invert", "Blur", "Sharpen")
         dialog().setTitle(if (pv.doc.selection.active) "Adjust (selected area only)" else "Adjust the active layer").setItems(names) { _, i ->
             when (i) {
-                0 -> runAdjust("Brightness / Contrast", listOf(AdjParam("Brightness", -100, 100, 0), AdjParam("Contrast", -100, 100, 0))) { v ->
+                0 -> runAdjust("Brightness / Contrast", listOf(AdjParam("Brightness", -100, 100, 0), AdjParam("Contrast", -100, 100, 0)), step = { v -> ActionStep(ActionSteps.BC, listOf(v[0], v[1])) }) { v ->
                     AdjustOp.Pixel(Adjust.brightnessContrast(v[0], v[1]))
                 }
-                1 -> runAdjust("Hue / Saturation / Lightness", listOf(AdjParam("Hue", -180, 180, 0), AdjParam("Saturation", -100, 100, 0), AdjParam("Lightness", -100, 100, 0))) { v ->
+                1 -> runAdjust("Hue / Saturation / Lightness", listOf(AdjParam("Hue", -180, 180, 0), AdjParam("Saturation", -100, 100, 0), AdjParam("Lightness", -100, 100, 0)), step = { v -> ActionStep(ActionSteps.HSL, listOf(v[0], v[1], v[2])) }) { v ->
                     AdjustOp.Pixel(Adjust.hsl(v[0], v[1], v[2]))
                 }
-                2 -> runAdjust("Levels", listOf(AdjParam("Black", 0, 254, 0), AdjParam("White", 1, 255, 255), AdjParam("Gamma %", 10, 300, 100))) { v ->
+                2 -> runAdjust("Levels", listOf(AdjParam("Black", 0, 254, 0), AdjParam("White", 1, 255, 255), AdjParam("Gamma %", 10, 300, 100)), step = { v -> ActionStep(ActionSteps.LEVELS, listOf(v[0], v[1], v[2])) }) { v ->
                     AdjustOp.Pixel(Adjust.levels(v[0], v[1], v[2]))
                 }
                 3 -> curvesAdjust()
-                4 -> runAdjust("Invert colours", emptyList()) { AdjustOp.Pixel(Adjust.invert()) }
-                5 -> runAdjust("Blur", listOf(AdjParam("Radius", 1, 100, 8))) { v -> AdjustOp.Blur(v[0], false, 0f) }
-                else -> runAdjust("Sharpen", listOf(AdjParam("Radius", 1, 50, 4), AdjParam("Amount %", 10, 300, 100))) { v -> AdjustOp.Blur(v[0], true, v[1] / 100f) }
+                4 -> runAdjust("Invert colours", emptyList(), step = { ActionStep(ActionSteps.INVERT) }) { AdjustOp.Pixel(Adjust.invert()) }
+                5 -> runAdjust("Blur", listOf(AdjParam("Radius", 1, 100, 8)), step = { v -> ActionStep(ActionSteps.BLUR, listOf(v[0])) }) { v -> AdjustOp.Blur(v[0], false, 0f) }
+                else -> runAdjust("Sharpen", listOf(AdjParam("Radius", 1, 50, 4), AdjParam("Amount %", 10, 300, 100)), step = { v -> ActionStep(ActionSteps.SHARPEN, listOf(v[0], v[1])) }) { v -> AdjustOp.Blur(v[0], true, v[1] / 100f) }
             }
         }.show()
     }
@@ -1009,13 +1023,13 @@ class WorkspaceActivity : AppCompatActivity() {
             box.addView(cv, lp(MATCH, WRAP).also { it.setMargins(0, dp(6), 0, 0) })
             box.addView(TextView(this).apply { text = "Touch to add a point, drag to bend. Drag a point out of the box to remove it."; setTextColor(Theme.METAL); textSize = 11f })
             box
-        }) { _ ->
+        }, step = { ActionSteps.curves(cv.luts().toList()) }) { _ ->
             val ls = cv.luts()
             AdjustOp.Pixel(Adjust.curves(ls[0], ls[1], ls[2], ls[3]))
         }
     }
 
-    private fun runAdjust(title: String, params: List<AdjParam>, extra: ((fade: (Boolean) -> Unit, changed: () -> Unit) -> View)? = null, make: (IntArray) -> AdjustOp) {
+    private fun runAdjust(title: String, params: List<AdjParam>, extra: ((fade: (Boolean) -> Unit, changed: () -> Unit) -> View)? = null, step: ((IntArray) -> ActionStep)? = null, make: (IntArray) -> AdjustOp) {
         val l = pv.doc.activeLayer()
         val why = when {
             pv.maskEditing() -> "You are editing the mask: tap the layer thumbnail first to adjust the layer"
@@ -1066,7 +1080,7 @@ class WorkspaceActivity : AppCompatActivity() {
                     runOnUiThread {
                         session.show(r)
                         val e = session.commit()
-                        if (e != null) { pv.doc.history.push(e); updateUndoState(); markChanged() }
+                        if (e != null) { pv.doc.history.push(e); updateUndoState(); markChanged(); step?.let { actions.recordStep(it(values)) } }
                         pv.refresh(null); pv.busy = false
                     }
                 } catch (e: Throwable) {
@@ -1588,7 +1602,7 @@ class WorkspaceActivity : AppCompatActivity() {
         pv.endTransform(true)
         val items = arrayOf(
             "New canvas…", "Open project (.topz or .psd)…", "Save", "Save as…", "Export…", "Import…",
-            "Adjustments (colour, blur, sharpen)…", "Time-lapse recording…", "Fit canvas to screen", "Settings…"
+            "Adjustments (colour, blur, sharpen)…", actions.statusLabel() ?: "Actions (record, play, folder)…", "Time-lapse recording…", "Fit canvas to screen", "Settings…"
         )
         dialog().setTitle("Topz Studio").setItems(items) { _, i ->
             when (i) {
@@ -1599,8 +1613,9 @@ class WorkspaceActivity : AppCompatActivity() {
                 4 -> exportMenu()
                 5 -> importMenu()
                 6 -> adjustMenu()
-                7 -> timelapseDialog()
-                8 -> pv.fit()
+                7 -> actions.show()
+                8 -> timelapseDialog()
+                9 -> pv.fit()
                 else -> settingsDialog()
             }
         }.show()

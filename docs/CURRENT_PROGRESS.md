@@ -1,4 +1,10 @@
-# Current progress — v0.29.9
+# Current progress — v0.30.1
+Build fix: ActionsUi used a non-existent DocumentsContract function (CI: Unresolved reference buildChildDocumentsUriForTreeDocument); now buildChildDocumentsUriUsingTree. The core tests of 0.30.0 ran before the app failed. v0.30.0 notes follow.
+
+# Previous batch — v0.30.0
+Package 13: Actions and batch. Pure engine (ActionStep / ActionStore / ActionRunner, ActionsTest 12 methods pass on a JVM), blur code moved into Adjust.blurPixels (shared), UI in workspace/ActionsUi.kt (record, steps editor, play on layer / all layers / folder). Not run on a device. v0.29.9 notes follow.
+
+# Previous batch — v0.29.9
 Layer-mode vector editor made safe against the system ending the app (owner chose it first, Dec 29): the editor keeps a copy of the layer (vec_layer_pending.json) every time it goes to the background; after a restart it reads the copy back, and the painting workspace finds the layer again by its position. Not run on a device. v0.29.8 notes follow.
 
 # Previous batch — v0.29.8

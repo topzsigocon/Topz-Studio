@@ -874,3 +874,39 @@ Fisheye	Fisheye
 Preparing…	Inihahanda…
 Save as	I-save bilang
 Choose folder…	Pumili ng folder…
+Actions (record, play, folder)…	Mga Action (i-record, i-play, folder)…
+Actions	Mga Action
+● Record a new action…	● Mag-record ng bagong action…
+✕ Cancel recording	✕ Kanselahin ang recording
+Name of the new action	Pangalan ng bagong action
+Play on the active layer	I-play sa aktibong layer
+Play on every visible layer	I-play sa bawat nakikitang layer
+Play on a folder of pictures…	I-play sa isang folder ng mga larawan…
+Steps…	Mga hakbang…
+Rename action	Palitan ang pangalan ng action
+Move up	Itaas
+Delete this step	Burahin ang hakbang na ito
++ Add a step…	+ Magdagdag ng hakbang…
+Add a step	Magdagdag ng hakbang
+Flip left-right	I-flip pakaliwa-pakanan
+Flip top-bottom	I-flip pataas-pababa
+Rotate 90° clockwise (folder / whole picture only)	I-rotate ng 90° pakanan (folder / buong larawan lang)
+Fit within … px (folder / whole picture only)	Paliitin hanggang … px (folder / buong larawan lang)
+Longest side in pixels	Pinakamahabang gilid sa pixel
+ℹ How actions work	ℹ Paano gumagana ang mga action
+Stop recording first	Itigil muna ang recording
+This action has no steps	Walang hakbang ang action na ito
+Nothing was recorded, so nothing was saved	Walang na-record kaya walang na-save
+Recording cancelled	Kinansela ang recording
+Duplicated	Na-duplicate
+Save results (new folder “Topz Actions”) as	I-save ang mga resulta (bagong folder na “Topz Actions”) bilang
+Start	Simulan
+Stop	Itigil
+Looking for pictures…	Naghahanap ng mga larawan…
+No pictures found in that folder	Walang nakitang larawan sa folder na iyon
+Folder done	Tapos na ang folder
+Could not play on the folder	Hindi ma-play sa folder
+You are editing the mask: tap the layer thumbnail first	Nag-e-edit ka ng mask: pindutin muna ang thumbnail ng layer
+Turn alpha lock off to use Blur / Sharpen	I-off ang alpha lock para magamit ang Blur / Sharpen
+No layer can be changed (hidden, locked, vector or mask editing)	Walang layer na mababago (nakatago, naka-lock, vector o nag-e-edit ng mask)
+Enter a number from 16 to 20000	Maglagay ng numero mula 16 hanggang 20000
