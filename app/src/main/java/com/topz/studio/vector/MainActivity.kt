@@ -276,7 +276,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusTv: TextView
     private val panels = LinkedHashMap<String, Dockable>()
     private val refreshers = mutableListOf<() -> Unit>()
-    private var pendingWrite: ((OutputStream) -> Unit)? = null
     private var palMode = 0
     private var panelAlpha = 0.93f; private var iconDp = 30; private var appliedIcon = 0
     private var iconSizeApplier: (Int) -> Unit = {}
@@ -286,7 +285,15 @@ class MainActivity : AppCompatActivity() {
     private var layerMode = false
 
     private val createDoc = registerForActivityResult(CreateAny()) { uri ->
-        if (uri != null) try { contentResolver.openOutputStream(uri)?.use { pendingWrite?.invoke(it) }; toast("Saved") } catch (e: Exception) { toast("Failed: ${e.message}") }
+        if (uri != null) try {
+            // The data was already made into a cache file before the picker opened, so it survives the editor being recreated or killed meanwhile.
+            val src = java.io.File(cacheDir, "export_pending.bin")
+            if (!src.exists() || src.length() == 0L) throw IllegalStateException("nothing was prepared to save")
+            val out = contentResolver.openOutputStream(uri) ?: throw IllegalStateException("cannot open the chosen file")
+            out.use { o -> src.inputStream().use { it.copyTo(o) } }
+            val n = src.length(); src.delete()
+            toast("Saved (${if (n >= 1024) "${n / 1024} KB" else "$n bytes"})")
+        } catch (e: Throwable) { toast("Failed: ${e.message}") }
     }
     private val openProject = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) loadProject(uri) }
     private val openImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) loadImage(uri) }
@@ -296,7 +303,15 @@ class MainActivity : AppCompatActivity() {
     private val openFont = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) loadFonts(uris) }
 
     private fun toast(s: String) = Toast.makeText(this, Lang.tr(s), Toast.LENGTH_SHORT).show()
-    private fun write(name: String, mime: String, w: (OutputStream) -> Unit) { pendingWrite = w; createDoc.launch(name to mime) }
+    private fun write(name: String, mime: String, w: (OutputStream) -> Unit) {
+        val f = java.io.File(cacheDir, "export_pending.bin")
+        try {
+            toast("Preparing…")
+            f.outputStream().use { w(it) }
+            if (f.length() == 0L) { toast("Failed: the export is empty"); return }
+        } catch (e: Throwable) { f.delete(); toast("Failed: ${e.message ?: e.javaClass.simpleName}"); return }
+        createDoc.launch(name to mime)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Theme.load(this); Lang.load(this); setTheme(Theme.activityStyle())

@@ -1,4 +1,7 @@
-# Current progress — v0.29.4
+# Current progress — v0.29.5
+Fix: vector editor exports (PNG, JPEG, .vdt) were saved as 0 KB while the app said "Saved" (owner report Dec 29). Likely cause: the write job was kept only in memory while the file picker was open; if the editor was recreated meanwhile it was lost but "Saved" still showed. Now the data is written to a cache file first and copied after the picker returns; empty or failed results show "Failed". Not run on a device. v0.29.4 notes follow.
+
+# Previous batch — v0.29.4
 Live text warp (owner request Dec 28): Edit → Warp text… with 9 shapes incl. Circle (round text) and a Bend slider that shows on the canvas while dragging; the text stays editable. Warp is also used by Convert text to curves and by SVG export. Pure maths verified on a JVM (TextWarpTest 8). Not run on a device. v0.29.3 notes follow.
 
 # Previous batch — v0.29.3
