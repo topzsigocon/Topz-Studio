@@ -794,15 +794,20 @@ class WorkspaceActivity : AppCompatActivity() {
         VectorBridge.doc = v
         VectorBridge.beforeJson = v.toJson().toString()
         VectorBridge.layer = l
+        VectorBridge.layerIndex = pv.doc.layers.indexOf(l)
         startActivity(Intent(this, MainActivity::class.java).putExtra("layerMode", true))
     }
 
     /** Called when the workspace is back in front: pick up what the vector editor changed. */
     private fun finishVectorEdit() {
-        val l = VectorBridge.layer as? PaintLayer ?: return
+        // After the system restarted the app the layer object is gone: find it again by its position.
+        val l = (VectorBridge.layer as? PaintLayer)
+            ?: (if (VectorBridge.doc != null) pv.doc.layers.getOrNull(VectorBridge.layerIndex)?.takeIf { it.vec != null } else null)
+        if (l == null) { if (VectorBridge.doc != null) VectorBridge.clear(); return }
         val edited = VectorBridge.doc
         val before = VectorBridge.beforeJson
         VectorBridge.clear()
+        try { java.io.File(filesDir, VectorBridge.FILE).delete() } catch (e: Throwable) { }
         if (edited != null) l.vec = edited
         if (pv.doc.layers.contains(l) && pv.doc.commitVectorEdit(l, before)) {
             pv.redraw(); refreshLayers(); updateUndoState(); markChanged()

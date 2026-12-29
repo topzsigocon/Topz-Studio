@@ -375,10 +375,19 @@ class MainActivity : AppCompatActivity() {
         }
         layerMode = intent.getBooleanExtra("layerMode", false)
         val layerDoc = VectorBridge.doc
-        if (layerMode && layerDoc == null) { finish(); return }
+        var recovered: Doc? = null
+        if (layerMode && layerDoc == null) {
+            // The system ended the app while this editor was in the background: read back the copy kept in onPause.
+            recovered = try {
+                val j = JSONObject(java.io.File(filesDir, VectorBridge.FILE).readText())
+                VectorBridge.beforeJson = j.getString("before"); VectorBridge.layerIndex = j.getInt("index")
+                Doc.fromJson(j.getJSONObject("doc")).also { VectorBridge.doc = it }
+            } catch (e: Throwable) { null }
+            if (recovered == null) { finish(); return }
+        }
         root = FrameLayout(this); cv = VecCanvas(this)
         root.addView(cv, FrameLayout.LayoutParams(-1, -1)); setContentView(root); Lang.view(root); restoreSettings(); if (crashedBefore) fullMode = false
-        if (layerMode && layerDoc != null) { cv.loadProject(listOf(layerDoc), 0); toast("Editing a vector layer. Press Back when you are done.") } else restoreDoc()
+        if (layerMode && layerDoc != null) { cv.loadProject(listOf(layerDoc), 0); toast(if (recovered != null) "Your vector layer was restored. Press Back when you are done." else "Editing a vector layer. Press Back when you are done.") } else restoreDoc()
         cv.onChange = { refreshers.forEach { it() } }
         cv.onText = { o, isNew -> textDialog(o, isNew) }
         addPanel("Toolbox", toolbox(), true)
@@ -395,7 +404,19 @@ class MainActivity : AppCompatActivity() {
         root.doOnLayout { cv.fit(); layoutPanels(); refreshers.forEach { it() } }
     }
 
-    override fun onPause() { super.onPause(); if (::cv.isInitialized) saveUi(); if (layerMode && ::cv.isInitialized) VectorBridge.doc = cv.doc else if (!layerMode) saveDoc() }
+    override fun onPause() {
+        super.onPause(); if (::cv.isInitialized) saveUi()
+        if (layerMode && ::cv.isInitialized) { VectorBridge.doc = cv.doc; keepLayerCopy() } else if (!layerMode) saveDoc()
+    }
+
+    /** A copy of the layer being edited, so it survives the system ending the app while another screen is in front. */
+    private fun keepLayerCopy() {
+        try {
+            val j = JSONObject().put("before", VectorBridge.beforeJson).put("index", VectorBridge.layerIndex).put("doc", cv.doc.toJson())
+            val tmp = java.io.File(filesDir, VectorBridge.FILE + ".tmp"); tmp.writeText(j.toString())
+            val f = java.io.File(filesDir, VectorBridge.FILE); if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        } catch (e: Throwable) { }
+    }
 
     private fun autosaveFile() = java.io.File(filesDir, "autosave.vdt")
 

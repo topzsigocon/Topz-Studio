@@ -1,4 +1,5 @@
 # Test report — v0.29.3 (real results only)
+0.29.9: layer-mode recovery: syntax check clean; needs a device test (end the app from the recent list or with Developer options > "Don't keep activities" is NOT enough, the process must die): not run.
 0.29.8: Save as name prompt: syntax check clean, not run on a device.
 0.29.7: error toast + 16 MP limit: syntax check clean, not run on a device.
 0.29.6: direct MediaStore save: syntax check clean, not run on a device.

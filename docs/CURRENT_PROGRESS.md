@@ -1,4 +1,7 @@
-# Current progress — v0.29.8
+# Current progress — v0.29.9
+Layer-mode vector editor made safe against the system ending the app (owner chose it first, Dec 29): the editor keeps a copy of the layer (vec_layer_pending.json) every time it goes to the background; after a restart it reads the copy back, and the painting workspace finds the layer again by its position. Not run on a device. v0.29.8 notes follow.
+
+# Previous batch — v0.29.8
 Owner tested 0.29.6 (direct save works; the first try at 72 DPI failed once, later all DPIs worked) and asked how to change the file name. Added a "Save as" name prompt before every vector export. Not run on a device. v0.29.7 notes follow.
 
 # Previous batch — v0.29.7

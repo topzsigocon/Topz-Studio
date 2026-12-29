@@ -88,4 +88,4 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 - Warp output in SVG is a polyline; make smooth curves when a good fitting method is chosen.
 - Free envelope / mesh warp on live text (now only the nine presets).
 - Warp control inside the text dialog; warp for text in the painting editor.
-- Layer-mode vector editor: save the layer document to a cache file in onPause and restore it after process death (VectorBridge now lives in memory only).
+- Layer-mode recovery: also keep the pending copy in the autosave of the painting, and test restart on a device.
