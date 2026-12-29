@@ -910,3 +910,16 @@ You are editing the mask: tap the layer thumbnail first	Nag-e-edit ka ng mask: p
 Turn alpha lock off to use Blur / Sharpen	I-off ang alpha lock para magamit ang Blur / Sharpen
 No layer can be changed (hidden, locked, vector or mask editing)	Walang layer na mababago (nakatago, naka-lock, vector o nag-e-edit ng mask)
 Enter a number from 16 to 20000	Maglagay ng numero mula 16 hanggang 20000
++ Add ready-made actions…	+ Magdagdag ng handang action…
+⇩ Import an action file…	⇩ Mag-import ng action file…
+Save as a file to share…	I-save bilang file para ibahagi…
+Edit values…	I-edit ang mga halaga…
+Enter whole numbers	Maglagay ng buong numero
+Add ready-made actions	Magdagdag ng handang action
+No actions found in that file	Walang action na nakita sa file na iyon
+Save the results as	I-save ang mga resulta bilang
+JPEG quality	Kalidad ng JPEG
+Skip pictures that are already edited (name ends with _edited)	Laktawan ang mga larawang na-edit na (nagtatapos sa _edited ang pangalan)
+Folder options (results go to a new folder “Topz Actions”)	Mga opsyon sa folder (mapupunta ang mga resulta sa bagong folder na “Topz Actions”)
+Open folder	Buksan ang folder
+Every picture there is already edited (names end with _edited)	Na-edit na ang lahat ng larawan doon (nagtatapos sa _edited ang mga pangalan)

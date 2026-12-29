@@ -1,4 +1,11 @@
 # Changelog
+- 0.31.0 — **Actions v2.**
+  - Folder options before a run: PNG / JPEG / WebP, JPEG quality (50–100, default 92) and **"Skip pictures that are already edited"** (on by default: names ending in `_edited` are left out, so choosing the results folder again does not process them twice).
+  - The "Folder done" box now says **where** the files are (e.g. `Pictures/Fotos/Topz Actions`), how many were skipped or failed, and has an **Open folder** button (if the file manager cannot open it, a message names the folder).
+  - **Ready-made actions** (+ Add ready-made actions…): Black and white, Vivid colours, Soft and light, Sharpen photo, Web size 1600 px, Small 800 px, Negative, Mirror.
+  - **Edit values…** on every step (type exact numbers, kept inside the allowed range); steps can still be moved or deleted.
+  - **Share:** "Save as a file to share…" writes `<name>.topzactions` to Download/Topz Studio; "Import an action file…" reads it back (names are made unique).
+  - Engine: `ReadyActions`, `ActionSteps.specs / clamped`, `isEditedName`; ActionsTest now 15 methods.
 - 0.30.1 — Build fix for 0.30.0: the folder batch used `DocumentsContract.buildChildDocumentsUriForTreeDocument`, which does not exist (CI "Unresolved reference"); it now uses `buildChildDocumentsUriUsingTree`. Cumulative from 0.29.9 together with 0.30.0: upload this one update.zip.
 - 0.30.0 — **Package 13: Actions and batch** (painting editor). File → "Actions (record, play, folder)…".
   - **Record:** "Record a new action…", give it a name, then apply adjustments as usual (File → Adjustments: Brightness / Contrast, Hue / Saturation / Lightness, Levels, Curves, Invert, Blur, Sharpen). Every applied change is added as a step (a toast says which). Open File → Actions again and tap "Stop recording and save" (or cancel).

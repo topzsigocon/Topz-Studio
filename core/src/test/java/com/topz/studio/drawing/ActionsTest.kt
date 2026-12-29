@@ -110,4 +110,34 @@ class ActionsTest {
         ActionRunner.run(listOf(ActionSteps.curves(listOf(inv, id, id, id))), px, 4, 4, null, false)
         assertTrue("curves", px.contentEquals(want))
     }
+
+    @Test fun readyActionsAreValidAndSurviveSaving() {
+        val back = ActionStore.decode(ActionStore.encode(ReadyActions.all))
+        assertTrue("same count", back.size == ReadyActions.all.size)
+        for ((i, a) in ReadyActions.all.withIndex()) {
+            assertTrue("steps kept ${a.name}", back[i].steps == a.steps && a.steps.isNotEmpty())
+            for (st in a.steps) assertTrue("in range ${a.name}", ActionSteps.clamped(st) == st)
+        }
+        assertTrue("names unique", ReadyActions.all.map { it.name }.toSet().size == ReadyActions.all.size)
+    }
+
+    @Test fun specsMatchParameterCountsAndClamp() {
+        for (t in ActionSteps.ALL) {
+            val n = ActionSteps.specs(t).size
+            assertTrue("spec count $t", n == 0 || n == ActionSteps.paramCount(t))
+        }
+        assertTrue("clamp high", ActionSteps.clamped(ActionStep(ActionSteps.BLUR, listOf(500))).p == listOf(100))
+        assertTrue("clamp low", ActionSteps.clamped(ActionStep(ActionSteps.BC, listOf(-300, 7))).p == listOf(-100, 7))
+        assertTrue("levels white above black", ActionSteps.clamped(ActionStep(ActionSteps.LEVELS, listOf(100, 50, 100))).p == listOf(100, 101, 100))
+        val inv = ActionStep(ActionSteps.INVERT)
+        assertTrue("no params untouched", ActionSteps.clamped(inv) == inv)
+    }
+
+    @Test fun editedNamesAreRecognised() {
+        assertTrue("png", isEditedName("IMG_1_edited.png"))
+        assertTrue("case", isEditedName("a_EDITED.JPG"))
+        assertTrue("no extension", isEditedName("x_edited"))
+        assertTrue("plain", !isEditedName("IMG_1.png"))
+        assertTrue("word inside", !isEditedName("edited_photo.png"))
+    }
 }

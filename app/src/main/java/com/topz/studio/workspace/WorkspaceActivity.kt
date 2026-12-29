@@ -114,6 +114,8 @@ class WorkspaceActivity : AppCompatActivity() {
     private val exportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportTo(uri) }
     private var folderCb: ((Uri) -> Unit)? = null
     private val folderLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) folderCb?.invoke(uri) }
+    private var fileCb: ((Uri) -> Unit)? = null
+    private val actionFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) fileCb?.invoke(uri) }
     private val actions: ActionsUi by lazy {
         ActionsUi(object : ActionsHost {
             override val activity: android.app.Activity get() = this@WorkspaceActivity
@@ -122,6 +124,7 @@ class WorkspaceActivity : AppCompatActivity() {
             override fun layerChanged() { pv.redraw(); pv.refresh(null); refreshLayers(); updateUndoState(); markChanged() }
             override fun setBusy(b: Boolean) { pv.busy = b }
             override fun pickFolder(cb: (Uri) -> Unit) { folderCb = cb; folderLauncher.launch(null) }
+            override fun pickFile(cb: (Uri) -> Unit) { fileCb = cb; actionFileLauncher.launch(arrayOf("*/*")) }
         })
     }
     private val brushImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importBrushes(uri) }

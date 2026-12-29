@@ -1,4 +1,7 @@
-# Current progress — v0.30.1
+# Current progress — v0.31.0
+Owner tested 0.30.x on device: Actions replay on one layer and the folder batch (12 pictures) both worked. They could not find the results at first (subfolder "Topz Actions" inside the chosen folder). Actions v2 added: skip _edited pictures, JPEG quality, where-saved message + Open folder, ready-made actions, edit step values, save/import action files. Next (owner request): pro-grade colour palette in the painting editor, in stages. v0.30.1 notes follow.
+
+# Previous batch — v0.30.1
 Build fix: ActionsUi used a non-existent DocumentsContract function (CI: Unresolved reference buildChildDocumentsUriForTreeDocument); now buildChildDocumentsUriUsingTree. The core tests of 0.30.0 ran before the app failed. v0.30.0 notes follow.
 
 # Previous batch — v0.30.0

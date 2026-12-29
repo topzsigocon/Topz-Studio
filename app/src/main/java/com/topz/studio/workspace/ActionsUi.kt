@@ -22,6 +22,8 @@ import com.topz.studio.drawing.ActionStore
 import com.topz.studio.drawing.AdjustSession
 import com.topz.studio.drawing.PaintDocument
 import com.topz.studio.drawing.PaintLayer
+import com.topz.studio.drawing.ReadyActions
+import com.topz.studio.drawing.isEditedName
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import kotlin.math.max
@@ -35,6 +37,7 @@ interface ActionsHost {
     fun layerChanged()
     fun setBusy(b: Boolean)
     fun pickFolder(cb: (Uri) -> Unit)
+    fun pickFile(cb: (Uri) -> Unit)
 }
 
 /**
@@ -86,6 +89,8 @@ class ActionsUi(private val h: ActionsHost) {
             items.add("● Record a new action…"); acts.add { newRecording() }
         }
         for (a in list) { items.add("${a.name}  (${a.steps.size} steps)"); acts.add { actionMenu(a) } }
+        items.add("+ Add ready-made actions…"); acts.add { readyDialog() }
+        items.add("⇩ Import an action file…"); acts.add { importFile() }
         items.add("ℹ How actions work"); acts.add {
             dlg().setTitle("Actions").setMessage("An Action is a list of steps (adjustments, flips, resize) that you record once and play again on a layer, on every layer or on a folder of pictures.\n\nTap “Record a new action”, then apply adjustments as usual (File → Adjustments). Open File → Actions again to stop and save. Steps can be edited, reordered and added by hand under “Steps…”.\n\nOn a single layer only colour, blur and sharpen steps run (and flips when nothing is selected); rotate and resize need the whole picture and are used on folders.").setPositiveButton("OK", null).show()
         }
@@ -109,7 +114,7 @@ class ActionsUi(private val h: ActionsHost) {
     }
 
     private fun actionMenu(a: Action) {
-        val items = arrayOf("Play on the active layer", "Play on every visible layer", "Play on a folder of pictures…", "Steps…", "Rename…", "Duplicate", "Delete")
+        val items = arrayOf("Play on the active layer", "Play on every visible layer", "Play on a folder of pictures…", "Steps…", "Rename…", "Duplicate", "Save as a file to share…", "Delete")
         dlg().setTitle(a.name).setItems(items) { _, i ->
             when (i) {
                 0 -> playOnLayer(a)
@@ -118,6 +123,7 @@ class ActionsUi(private val h: ActionsHost) {
                 3 -> stepsDialog(a)
                 4 -> input("Rename action", a.name) { n -> if (n.isNotEmpty()) { a.name = ActionStore.uniqueName(list.filter { it !== a }, n); save() } }
                 5 -> { list.add(list.indexOf(a) + 1, a.copy(ActionStore.uniqueName(list, a.name + " copy"))); save(); toast("Duplicated") }
+                6 -> exportFile(a)
                 else -> dlg().setTitle("Delete “${a.name}”?").setPositiveButton("Delete") { _, _ -> list.remove(a); save() }.setNegativeButton("Cancel", null).show()
             }
         }.show()
@@ -133,15 +139,71 @@ class ActionsUi(private val h: ActionsHost) {
     }
 
     private fun stepMenu(a: Action, i: Int) {
-        val items = arrayOf("Move up", "Move down", "Delete this step")
-        dlg().setTitle(a.steps[i].label()).setItems(items) { _, k ->
-            when (k) {
-                0 -> if (i > 0) { val s = a.steps.removeAt(i); a.steps.add(i - 1, s) }
-                1 -> if (i < a.steps.size - 1) { val s = a.steps.removeAt(i); a.steps.add(i + 1, s) }
-                else -> a.steps.removeAt(i)
+        val st = a.steps[i]
+        val items = ArrayList<String>(); val acts = ArrayList<() -> Unit>()
+        if (ActionSteps.specs(st.type).isNotEmpty()) { items.add("Edit values…"); acts.add { editValues(a, i) } }
+        items.add("Move up"); acts.add { if (i > 0) { val x = a.steps.removeAt(i); a.steps.add(i - 1, x) }; save(); stepsDialog(a) }
+        items.add("Move down"); acts.add { if (i < a.steps.size - 1) { val x = a.steps.removeAt(i); a.steps.add(i + 1, x) }; save(); stepsDialog(a) }
+        items.add("Delete this step"); acts.add { a.steps.removeAt(i); save(); stepsDialog(a) }
+        dlg().setTitle(st.label()).setItems(items.toTypedArray()) { _, k -> acts[k]() }.show()
+    }
+
+    private fun editValues(a: Action, i: Int) {
+        val st = a.steps[i]; val sp = ActionSteps.specs(st.type)
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        val fields = sp.mapIndexed { k, x ->
+            col.addView(TextView(ctx).apply { text = "${Lang.tr(x.label)} (${x.min} … ${x.max})"; setTextColor(Theme.WHITE); textSize = 12f; setPadding(0, dp(6), 0, 0) })
+            EditText(ctx).apply {
+                setSingleLine(); setText(st.p.getOrElse(k) { 0 }.toString()); setTextColor(Theme.WHITE)
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
+            }.also { col.addView(it) }
+        }
+        dlg().setTitle(st.label()).setView(android.widget.ScrollView(ctx).apply { addView(col) })
+            .setPositiveButton("OK") { _, _ ->
+                val v = fields.map { it.text.toString().trim().toIntOrNull() }
+                if (v.any { it == null }) { toast("Enter whole numbers"); return@setPositiveButton }
+                a.steps[i] = ActionSteps.clamped(ActionStep(st.type, v.map { it!! })); save(); stepsDialog(a)
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    // ---------- ready-made actions, share files ----------
+    private fun readyDialog() {
+        val names = ReadyActions.all.map { "${it.name}  (${it.steps.size} steps)" }.toTypedArray()
+        val on = BooleanArray(names.size)
+        dlg().setTitle("Add ready-made actions").setMultiChoiceItems(names, on) { _, i, c -> on[i] = c }
+            .setPositiveButton("Add") { _, _ ->
+                var n = 0
+                ReadyActions.all.forEachIndexed { i, r -> if (on[i]) { list.add(r.copy(ActionStore.uniqueName(list, r.name))); n++ } }
+                if (n > 0) { save(); toast("Added $n action${if (n == 1) "" else "s"}") }
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun importFile() {
+        h.pickFile { uri ->
+            try {
+                val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }?.let { if (it.size > 4_000_000) null else String(it, Charsets.UTF_8) }
+                val got = if (text == null) emptyList() else ActionStore.decode(text)
+                if (got.isEmpty()) { toast("No actions found in that file"); return@pickFile }
+                for (g in got) list.add(g.copy(ActionStore.uniqueName(list, g.name)))
+                save(); toast("Imported ${got.size} action${if (got.size == 1) "" else "s"}")
+            } catch (e: Throwable) { toast("Could not read the file: ${e.message ?: e.javaClass.simpleName}", true) }
+        }
+    }
+
+    /** Writes the action as a small text file into Download/Topz Studio (no picker), so it can be sent to someone and imported there. */
+    private fun exportFile(a: Action) {
+        try {
+            val safe = a.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "action" }
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "$safe.topzactions")
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download/Topz Studio")
             }
-            save(); stepsDialog(a)
-        }.show()
+            val coll = android.provider.MediaStore.Downloads.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val uri = ctx.contentResolver.insert(coll, values) ?: throw IllegalStateException("MediaStore refused the file")
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(ActionStore.encode(listOf(a)).toByteArray(Charsets.UTF_8)) } ?: throw IllegalStateException("cannot write")
+            toast("Saved: Download/Topz Studio/$safe.topzactions", true)
+        } catch (e: Throwable) { toast("Could not save the file: ${e.message ?: e.javaClass.simpleName}", true) }
     }
 
     private fun addStep(a: Action) {
@@ -230,9 +292,28 @@ class ActionsUi(private val h: ActionsHost) {
 
     private fun formatDialog(a: Action, tree: Uri) {
         val fmts = ImageIO.Format.values()
-        var pick = 0
-        dlg().setTitle("Save results (new folder “Topz Actions”) as").setSingleChoiceItems(fmts.map { it.label }.toTypedArray(), 0) { _, i -> pick = i }
-            .setPositiveButton("Start") { _, _ -> runFolder(a, tree, fmts[pick]) }.setNegativeButton("Cancel", null).show()
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        fun label(t: String) = TextView(ctx).apply { text = Lang.tr(t); setTextColor(Theme.WHITE); textSize = 13f; setPadding(0, dp(8), 0, dp(2)) }
+        col.addView(label("Save the results as"))
+        val group = android.widget.RadioGroup(ctx)
+        fmts.forEachIndexed { i, f -> group.addView(android.widget.RadioButton(ctx).apply { text = f.label; id = 1000 + i; setTextColor(Theme.WHITE) }) }
+        group.check(1000); col.addView(group)
+        var quality = 92
+        val qText = TextView(ctx).apply { text = "${Lang.tr("JPEG quality")}: 92"; setTextColor(Theme.WHITE); textSize = 12f }
+        col.addView(qText)
+        col.addView(android.widget.SeekBar(ctx).apply {
+            max = 50; progress = 42
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar, p: Int, u: Boolean) { quality = 50 + p; qText.text = "${Lang.tr("JPEG quality")}: $quality" }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar) {}
+            })
+        })
+        val skip = android.widget.CheckBox(ctx).apply { text = Lang.tr("Skip pictures that are already edited (name ends with _edited)"); isChecked = true; setTextColor(Theme.WHITE); textSize = 13f }
+        col.addView(skip)
+        dlg().setTitle("Folder options (results go to a new folder “Topz Actions”)").setView(android.widget.ScrollView(ctx).apply { addView(col) })
+            .setPositiveButton("Start") { _, _ -> runFolder(a, tree, fmts[(group.checkedRadioButtonId - 1000).coerceIn(0, fmts.size - 1)], quality, skip.isChecked) }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private class Img(val id: String, val name: String)
@@ -257,7 +338,7 @@ class ActionsUi(private val h: ActionsHost) {
         return null
     }
 
-    private fun runFolder(a: Action, tree: Uri, fmt: ImageIO.Format) {
+    private fun runFolder(a: Action, tree: Uri, fmt: ImageIO.Format, quality: Int, skipEdited: Boolean) {
         val rootId = DocumentsContract.getTreeDocumentId(tree)
         val cr = ctx.contentResolver
         val cancel = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -265,21 +346,28 @@ class ActionsUi(private val h: ActionsHost) {
         val progress = dlg().setTitle("Playing “${a.name}”").setView(msgView).setCancelable(false)
             .setNegativeButton("Stop") { _, _ -> cancel.set(true) }.show()
         Thread {
-            var ok = 0; val failed = ArrayList<String>()
+            var ok = 0; var skippedEdited = 0; val failed = ArrayList<String>()
+            var outShown: Uri? = null
             try {
-                val images = listImages(tree, rootId)
-                if (images.isEmpty()) { ctx.runOnUiThread { progress.dismiss(); toast("No pictures found in that folder") }; return@Thread }
+                val all = listImages(tree, rootId)
+                val images = if (skipEdited) all.filter { !isEditedName(it.name) } else all
+                skippedEdited = all.size - images.size
+                if (images.isEmpty()) {
+                    ctx.runOnUiThread { progress.dismiss(); toast(if (all.isEmpty()) "No pictures found in that folder" else "Every picture there is already edited (names end with _edited)", true) }
+                    return@Thread
+                }
                 val rootUri = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
                 val outId = findDir(tree, rootId, "Topz Actions")
                     ?: DocumentsContract.createDocument(cr, rootUri, DocumentsContract.Document.MIME_TYPE_DIR, "Topz Actions")?.let { DocumentsContract.getDocumentId(it) }
                     ?: throw IllegalStateException("Cannot create the output folder here. Choose a folder inside Pictures or Documents.")
                 val outUri = DocumentsContract.buildDocumentUriUsingTree(tree, outId)
+                outShown = outUri
                 for ((n, img) in images.withIndex()) {
                     if (cancel.get()) break
                     ctx.runOnUiThread { msgView.text = "${n + 1} / ${images.size}\n${img.name}" }
                     try {
                         val src = DocumentsContract.buildDocumentUriUsingTree(tree, img.id)
-                        processOne(a, src, outUri, img.name, fmt)
+                        processOne(a, src, outUri, img.name, fmt, quality)
                         ok++
                     } catch (e: OutOfMemoryError) { failed.add("${img.name}: not enough memory") }
                     catch (e: Throwable) { failed.add("${img.name}: ${e.message ?: e.javaClass.simpleName}") }
@@ -287,9 +375,13 @@ class ActionsUi(private val h: ActionsHost) {
                 val stopped = cancel.get()
                 ctx.runOnUiThread {
                     progress.dismiss()
-                    val sb = StringBuilder("${if (stopped) "Stopped. " else ""}$ok picture${if (ok == 1) "" else "s"} saved in “Topz Actions”.")
+                    val where = (rootId.substringAfter(':', "").trim('/')).let { if (it.isEmpty()) "Topz Actions" else "$it/Topz Actions" }
+                    val sb = StringBuilder("${if (stopped) "Stopped. " else ""}$ok picture${if (ok == 1) "" else "s"} saved in:\n$where")
+                    if (skippedEdited > 0) sb.append("\n\n$skippedEdited already-edited picture${if (skippedEdited == 1) "" else "s"} skipped.")
                     if (failed.isNotEmpty()) { sb.append("\n\n${failed.size} failed:\n"); failed.take(6).forEach { sb.append("• ").append(it).append('\n') } }
-                    dlg().setTitle("Folder done").setMessage(sb.toString()).setPositiveButton("OK", null).show()
+                    val d = dlg().setTitle("Folder done").setMessage(sb.toString()).setPositiveButton("OK", null)
+                    outShown?.let { u -> d.setNeutralButton("Open folder") { _, _ -> openFolder(u, where) } }
+                    d.show()
                 }
             } catch (e: Throwable) {
                 ctx.runOnUiThread { progress.dismiss(); dlg().setTitle("Could not play on the folder").setMessage(e.message ?: e.javaClass.simpleName).setPositiveButton("OK", null).show() }
@@ -298,7 +390,14 @@ class ActionsUi(private val h: ActionsHost) {
     }
 
     /** Decode one picture (at most about 16 megapixels), turn it upright by its EXIF tag, play the steps, write the result. */
-    private fun processOne(a: Action, src: Uri, outDir: Uri, name: String, fmt: ImageIO.Format) {
+    private fun openFolder(u: Uri, where: String) {
+        try {
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(u, DocumentsContract.Document.MIME_TYPE_DIR)
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Throwable) { toast("Your file manager could not open it. Look for: $where", true) }
+    }
+
+    private fun processOne(a: Action, src: Uri, outDir: Uri, name: String, fmt: ImageIO.Format, quality: Int) {
         val cr = ctx.contentResolver
         val bytes = cr.openInputStream(src)?.use { it.readBytes() } ?: throw IllegalStateException("cannot open")
         if (bytes.size > 80 * 1024 * 1024) throw IllegalStateException("file too large")
@@ -327,7 +426,7 @@ class ActionsUi(private val h: ActionsHost) {
         try {
             val base = name.substringBeforeLast('.', name)
             val doc = DocumentsContract.createDocument(cr, outDir, fmt.mime, "${base}_edited.${fmt.ext}") ?: throw IllegalStateException("cannot create the file")
-            cr.openOutputStream(doc)?.use { ImageIO.export(res, fmt, it) } ?: throw IllegalStateException("cannot write the file")
+            cr.openOutputStream(doc)?.use { ImageIO.export(res, fmt, it, quality) } ?: throw IllegalStateException("cannot write the file")
         } finally { res.recycle() }
     }
 }

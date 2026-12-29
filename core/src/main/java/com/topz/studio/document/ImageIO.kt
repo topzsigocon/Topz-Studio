@@ -16,10 +16,10 @@ object ImageIO {
     }
 
     @Suppress("DEPRECATION")
-    fun export(bmp: Bitmap, f: Format, out: OutputStream) {
+    fun export(bmp: Bitmap, f: Format, out: OutputStream, jpegQuality: Int = 95) {
         val ok = when (f) {
             Format.PNG -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-            Format.JPEG -> bmp.compress(Bitmap.CompressFormat.JPEG, 95, out)
+            Format.JPEG -> bmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality.coerceIn(40, 100), out)
             Format.WEBP ->
                 if (Build.VERSION.SDK_INT >= 30) bmp.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 100, out)
                 else bmp.compress(Bitmap.CompressFormat.WEBP, 100, out)

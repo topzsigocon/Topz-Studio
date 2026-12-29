@@ -91,7 +91,7 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 
 ## AA. Actions (0.30.0)
 - Record more than adjustments: brush strokes (as replayable vector brush strokes), Transform (scale / rotate), layer fx stack, selection steps, layer operations (merge, add layer, opacity, blend), export steps.
-- Share actions: export / import an action file; a built-in set of ready actions (sepia, black and white, poster, web size).
-- Folder batch: subfolders, file name pattern, watermark step, JPEG quality choice, keep EXIF, progress notification in the background, resume.
+- (Done 0.31.0: share file, ready-made set.) More ready-made actions (sepia needs a colour-matrix step).
+- Folder batch: subfolders, file name pattern, watermark step, keep EXIF, progress notification in the background, resume.
 - Play on all layers as ONE undo step; a stop button while it runs on layers.
-- Step editor: change the numbers of a step in place, not only reorder / delete.
+- (Done 0.31.0: edit step values.) Curves steps cannot be edited by number.

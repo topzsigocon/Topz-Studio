@@ -61,12 +61,51 @@ object ActionSteps {
     }
 
     fun curves(l: List<IntArray>) = ActionStep(CURVES, l.flatMap { it.toList() })
+
+    /** One editable setting of a step: its name and allowed range. Curves have none (they are drawn, not typed). */
+    class Spec(val label: String, val min: Int, val max: Int)
+
+    fun specs(t: String): List<Spec> = when (t) {
+        BC -> listOf(Spec("Brightness", -100, 100), Spec("Contrast", -100, 100))
+        HSL -> listOf(Spec("Hue", -180, 180), Spec("Saturation", -100, 100), Spec("Lightness", -100, 100))
+        LEVELS -> listOf(Spec("Black", 0, 254), Spec("White", 1, 255), Spec("Gamma %", 10, 300))
+        BLUR -> listOf(Spec("Radius", 1, 100))
+        SHARPEN -> listOf(Spec("Radius", 1, 50), Spec("Amount %", 10, 300))
+        RESIZE -> listOf(Spec("Longest side (px)", 16, 20000))
+        else -> emptyList()
+    }
+
+    /** [s] with its numbers forced into the allowed ranges (Levels white stays above black). */
+    fun clamped(s: ActionStep): ActionStep {
+        val sp = specs(s.type)
+        if (sp.isEmpty() || sp.size != s.p.size) return s
+        val v = s.p.mapIndexed { i, x -> x.coerceIn(sp[i].min, sp[i].max) }.toMutableList()
+        if (s.type == LEVELS && v[1] <= v[0]) v[1] = (v[0] + 1).coerceAtMost(255)
+        return ActionStep(s.type, v)
+    }
+}
+
+/** Ready-made actions the user can add to their own list. */
+object ReadyActions {
+    val all: List<Action> = listOf(
+        Action("Black and white", mutableListOf(ActionStep(ActionSteps.HSL, listOf(0, -100, 0)))),
+        Action("Vivid colours", mutableListOf(ActionStep(ActionSteps.HSL, listOf(0, 25, 0)), ActionStep(ActionSteps.BC, listOf(0, 15)))),
+        Action("Soft and light", mutableListOf(ActionStep(ActionSteps.BLUR, listOf(3)), ActionStep(ActionSteps.BC, listOf(10, -5)))),
+        Action("Sharpen photo", mutableListOf(ActionStep(ActionSteps.SHARPEN, listOf(2, 80)))),
+        Action("Web size 1600 px", mutableListOf(ActionStep(ActionSteps.RESIZE, listOf(1600)), ActionStep(ActionSteps.SHARPEN, listOf(1, 60)))),
+        Action("Small 800 px", mutableListOf(ActionStep(ActionSteps.RESIZE, listOf(800)), ActionStep(ActionSteps.SHARPEN, listOf(1, 50)))),
+        Action("Negative", mutableListOf(ActionStep(ActionSteps.INVERT))),
+        Action("Mirror", mutableListOf(ActionStep(ActionSteps.FLIPH)))
+    )
 }
 
 /** A named list of steps. */
 class Action(var name: String, val steps: MutableList<ActionStep> = ArrayList()) {
     fun copy(newName: String) = Action(newName, steps.toMutableList())
 }
+
+/** File names the folder batch has already produced ("..._edited.png"). */
+fun isEditedName(name: String): Boolean = name.substringBeforeLast('.', name).lowercase().endsWith("_edited")
 
 /** Saves Actions as text: one line per Action, `name<TAB>step;step;…` with the name URL-encoded. */
 object ActionStore {
