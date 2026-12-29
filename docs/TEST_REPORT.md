@@ -1,4 +1,7 @@
 # Test report — v0.29.3 (real results only)
+0.29.8: Save as name prompt: syntax check clean, not run on a device.
+0.29.7: error toast + 16 MP limit: syntax check clean, not run on a device.
+0.29.6: direct MediaStore save: syntax check clean, not run on a device.
 0.29.5: export fix is UI/IO code: syntax check clean, not run on a device (needs Android).
 0.29.4: TextWarpTest (8 methods): ALL PASS on a JVM. Syntax check clean on Model, Render, VecCanvas, MainActivity. NOT tested: the dialog, redraw speed on long text, JSON round trip of tw/ta (org.json needs Android), SVG output in another app, anything on a device.
 0.29.3: threading fix in the Edit strokes dialog only; syntax check clean, no new unit test (it needs Android). Check on the phone that the picture follows the slider while it is dragged.

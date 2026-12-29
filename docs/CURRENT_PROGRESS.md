@@ -1,4 +1,13 @@
-# Current progress — v0.29.5
+# Current progress — v0.29.8
+Owner tested 0.29.6 (direct save works; the first try at 72 DPI failed once, later all DPIs worked) and asked how to change the file name. Added a "Save as" name prompt before every vector export. Not run on a device. v0.29.7 notes follow.
+
+# Previous batch — v0.29.7
+Owner Dec 29: after Save in the picker the app jumped back to the painting view (not the vector editor) and the file was 0 KB. Cause found: the vector editor in layer mode keeps its data in a static bridge (VectorBridge); when the system ends the app process while the picker is open, the editor restarts with an empty bridge and closes itself, so the picker result is lost. Direct save to shared storage (0.29.6) apparently failed on the device, so the picker was used; 0.29.7 shows the real error and cuts the bitmap size limit from 40 to 16 MP to lower memory use. Not run on a device. v0.29.6 notes follow.
+
+# Previous batch — v0.29.6
+Export saved empty files at low DPI even in 0.29.5 and no toast appeared (owner, Dec 29): the file picker result never reached the editor. Exports now go straight to shared storage with MediaStore (no picker); the picker is only a fallback. Not run on a device. v0.29.5 notes follow.
+
+# Previous batch — v0.29.5
 Fix: vector editor exports (PNG, JPEG, .vdt) were saved as 0 KB while the app said "Saved" (owner report Dec 29). Likely cause: the write job was kept only in memory while the file picker was open; if the editor was recreated meanwhile it was lost but "Saved" still showed. Now the data is written to a cache file first and copied after the picker returns; empty or failed results show "Failed". Not run on a device. v0.29.4 notes follow.
 
 # Previous batch — v0.29.4

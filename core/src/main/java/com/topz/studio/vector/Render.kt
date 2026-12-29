@@ -476,7 +476,7 @@ object Export {
     /** Lowers DPI if the bitmap would exceed ~40 megapixels (OOM guard). */
     fun safeDpi(doc: Doc, dpi: Int): Float {
         var d = dpi.toFloat()
-        while ((doc.w / 25.4f * d).toLong() * (doc.h / 25.4f * d).toLong() > 40_000_000L) d *= 0.9f
+        while ((doc.w / 25.4f * d).toLong() * (doc.h / 25.4f * d).toLong() > 16_000_000L) d *= 0.9f
         return d
     }
 

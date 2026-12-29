@@ -303,14 +303,63 @@ class MainActivity : AppCompatActivity() {
     private val openFont = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) loadFonts(uris) }
 
     private fun toast(s: String) = Toast.makeText(this, Lang.tr(s), Toast.LENGTH_SHORT).show()
+    /** Ask for the file name first (remembered), then save. "Choose folder…" uses the system file picker instead. */
     private fun write(name: String, mime: String, w: (OutputStream) -> Unit) {
+        val dot = name.lastIndexOf('.'); val ext = if (dot > 0) name.substring(dot) else ""
+        val prefs = getSharedPreferences("vec_export", MODE_PRIVATE)
+        val et = EditText(this).apply {
+            setSingleLine(); setTextColor(Theme.WHITE); setHintTextColor(Theme.HINT)
+            setText(prefs.getString("name", if (dot > 0) name.substring(0, dot) else name)); setSelectAllOnFocus(true)
+        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        col.addView(TextView(this).apply { text = "File name (the $ext ending is added)"; setTextColor(Theme.MUTED); textSize = 11f })
+        col.addView(et)
+        fun clean() = et.text.toString().replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').ifEmpty { "drawing" }
+        trBuilder(this).setTitle("Save as").setView(col)
+            .setPositiveButton("Save") { _, _ -> val n = clean(); prefs.edit().putString("name", n).apply(); doWrite(n + ext, mime, false, w) }
+            .setNeutralButton("Choose folder…") { _, _ -> val n = clean(); prefs.edit().putString("name", n).apply(); doWrite(n + ext, mime, true, w) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun doWrite(name: String, mime: String, usePicker: Boolean, w: (OutputStream) -> Unit) {
         val f = java.io.File(cacheDir, "export_pending.bin")
         try {
             toast("Preparing…")
             f.outputStream().use { w(it) }
             if (f.length() == 0L) { toast("Failed: the export is empty"); return }
         } catch (e: Throwable) { f.delete(); toast("Failed: ${e.message ?: e.javaClass.simpleName}"); return }
-        createDoc.launch(name to mime)
+        if (usePicker) { createDoc.launch(name to mime); return }
+        // Save straight into Pictures/Topz Studio (images) or Download/Topz Studio (everything else): no file picker, so no lost result.
+        // The picker is only the fallback when this fails.
+        val saved = try { saveToDevice(name, mime, f) } catch (e: Throwable) {
+            try { java.io.File(filesDir, "export_error.txt").writeText(android.util.Log.getStackTraceString(e)) } catch (x: Throwable) { }
+            Toast.makeText(this, "Direct save failed: ${e.javaClass.simpleName}: ${e.message}. Opening the file picker.", Toast.LENGTH_LONG).show(); null
+        }
+        if (saved != null) { f.delete(); Toast.makeText(this, "Saved: $saved", Toast.LENGTH_LONG).show() } else createDoc.launch(name to mime)
+    }
+
+    /** Copy [src] into the shared Pictures or Download folder through MediaStore (no permission needed on Android 10+). Returns a short description or null. */
+    private fun saveToDevice(name: String, mime: String, src: java.io.File): String? {
+        val dot = name.lastIndexOf('.')
+        val file = name   // a name that already exists gets "(1)" added by Android
+        val image = mime.startsWith("image/")
+        val folder = if (image) "Pictures/Topz Studio" else "Download/Topz Studio"
+        val coll = if (image) android.provider.MediaStore.Images.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                   else android.provider.MediaStore.Downloads.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, file)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, folder)
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = contentResolver.insert(coll, values) ?: throw IllegalStateException("MediaStore refused the new file")
+        try {
+            contentResolver.openOutputStream(uri)?.use { o -> src.inputStream().use { it.copyTo(o) } } ?: throw IllegalStateException("cannot open")
+            val done = android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }
+            contentResolver.update(uri, done, null, null)
+        } catch (e: Throwable) { try { contentResolver.delete(uri, null, null) } catch (x: Throwable) { }; throw e }
+        val n = src.length()
+        return "$folder/$file (${if (n >= 1024) "${n / 1024} KB" else "$n bytes"})"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
