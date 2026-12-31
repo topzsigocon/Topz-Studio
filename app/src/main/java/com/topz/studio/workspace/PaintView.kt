@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -159,6 +160,17 @@ class PaintView(ctx: Context) : View(ctx) {
     var onColorPicked: (Int) -> Unit = {}
     var onDocChanged: () -> Unit = {}
     var onMessage: (String) -> Unit = {}
+
+    /** Hand-editing of a found subject straight on the canvas: one finger paints through this, two fingers zoom and pan as always. */
+    interface SubjectPainter { fun paint(x: Float, y: Float, first: Boolean); fun lift(); fun cancel() }
+    var subjectPainter: SubjectPainter? = null
+    /** Red picture of the found subject, drawn over the canvas (any size; stretched to the canvas). */
+    var subjectOverlay: Bitmap? = null
+    var subjectRingR = 0f
+    private var subjectRing: android.graphics.PointF? = null
+    private val overlayPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    /** Canvas pixels that one screen dp covers at the current zoom (so a brush of a fixed size on screen gets finer when zoomed in). */
+    fun docPerDp(): Float = resources.displayMetrics.density / scale
 
     private var scale = 1f
     private var panX = 0f
@@ -408,6 +420,8 @@ class PaintView(ctx: Context) : View(ctx) {
             }
             ants(c, p)
         }
+        subjectOverlay?.let { c.drawBitmap(it, null, RectF(0f, 0f, doc.w.toFloat(), doc.h.toFloat()), overlayPaint) }
+        subjectRing?.let { q -> framePaint.strokeWidth = 1.5f / scale; c.drawCircle(q.x, q.y, subjectRingR, framePaint) }
         if (guides.active) drawGuides(c)
         if (tool == Tool.RETOUCH && retouchMode == Retouch.CLONE) cloneNow?.let { q ->
             val r = 10f / scale
@@ -538,7 +552,7 @@ class PaintView(ctx: Context) : View(ctx) {
                 taps.pointerDown(e.getPointerId(0), e.x, e.y, t)
                 holdX = e.x; holdY = e.y; lastDownX = e.x; lastDownY = e.y
                 removeCallbacks(holdCheck)
-                if (longPressAction != GestureAction.NONE && tool == Tool.BRUSH) postDelayed(holdCheck, taps.holdMs)
+                if (longPressAction != GestureAction.NONE && tool == Tool.BRUSH && subjectPainter == null) postDelayed(holdCheck, taps.holdMs)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
@@ -549,7 +563,7 @@ class PaintView(ctx: Context) : View(ctx) {
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
                 removeCallbacks(holdCheck)
                 val kind = taps.pointerUp(e.getPointerId(e.actionIndex), t)
-                if (kind != TapKind.NONE && !ignoring && tapTool()) doGesture(if (kind == TapKind.TWO) twoTapAction else threeTapAction)
+                if (kind != TapKind.NONE && !ignoring && subjectPainter == null && tapTool()) doGesture(if (kind == TapKind.TWO) twoTapAction else threeTapAction)
             }
             MotionEvent.ACTION_CANCEL -> { removeCallbacks(holdCheck); taps.cancel() }
         }
@@ -565,7 +579,7 @@ class PaintView(ctx: Context) : View(ctx) {
 
     /** Fired by the hold timer: a still finger picks the colour under it (the dab it had started is rolled back). */
     private fun checkHold() {
-        if (ignoring || gesture || busy || rulerEdit || tool != Tool.BRUSH || longPressAction != GestureAction.PICKER) return
+        if (ignoring || gesture || busy || rulerEdit || subjectPainter != null || tool != Tool.BRUSH || longPressAction != GestureAction.PICKER) return
         if (!taps.holdDue(SystemClock.uptimeMillis())) return
         cancelStroke()
         ignoring = true
@@ -577,6 +591,7 @@ class PaintView(ctx: Context) : View(ctx) {
         // palm rejection: ignore finger touches shortly after the stylus was used
         if (e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && (stylusOnly || (palmMs > 0 && e.eventTime - lastStylus < palmMs))) { ignoring = true; return }
         val x = dx(e.x, e.y); val y = dy(e.x, e.y)
+        subjectPainter?.let { sp -> subjectRing = android.graphics.PointF(x, y); sp.paint(x, y, true); invalidate(); return }
         if (vbDelete) { vbDeleteAt(x, y); ignoring = true; return }
         if (rulerEdit && ruler != null && (tool == Tool.BRUSH || tool == Tool.ERASER || tool == Tool.SMUDGE)) { rulerDown(x, y); return }
         if (tool == Tool.RETOUCH && settingSource) {
@@ -774,6 +789,11 @@ class PaintView(ctx: Context) : View(ctx) {
     }
 
     private fun move(e: MotionEvent) {
+        subjectPainter?.let { sp ->
+            for (i in 0 until e.historySize) sp.paint(dx(e.getHistoricalX(i), e.getHistoricalY(i)), dy(e.getHistoricalX(i), e.getHistoricalY(i)), false)
+            val x = dx(e.x, e.y); val y = dy(e.x, e.y)
+            subjectRing = android.graphics.PointF(x, y); sp.paint(x, y, false); invalidate(); return
+        }
         if (rulerDrag != -9) { rulerMove(e); return }
         when (tool) {
             Tool.PICKER -> pick(dx(e.x, e.y), dy(e.x, e.y))
@@ -810,6 +830,7 @@ class PaintView(ctx: Context) : View(ctx) {
     }
 
     private fun up(e: MotionEvent) {
+        subjectPainter?.let { it.lift(); subjectRing = null; invalidate(); return }
         if (rulerDrag != -9) { rulerDrag = -9; return }
         if (tool == Tool.TRANSFORM) return
         if (tool == Tool.SELECT) { selectUp(dx(e.x, e.y), dy(e.x, e.y)); return }
@@ -838,6 +859,7 @@ class PaintView(ctx: Context) : View(ctx) {
     }
 
     private fun cancelStroke() {
+        if (subjectPainter != null) { subjectPainter?.cancel(); subjectRing = null; invalidate() }
         snapped = null
         rulerDrag = -9
         removeCallbacks(shapeHold)

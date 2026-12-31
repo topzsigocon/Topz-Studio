@@ -2,8 +2,7 @@ package com.topz.studio.workspace
 
 import android.app.Activity
 import android.graphics.Bitmap
-import android.graphics.Matrix
-import android.view.MotionEvent
+import android.view.WindowManager
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.view.Gravity
@@ -93,12 +92,12 @@ class SubjectUi(private val act: Activity, private val pv: PaintView, private va
     private var cover: ByteArray? = null
     private var guide: ByteArray? = null
     private var cw = 0; private var ch = 0
-    private var thumb: Bitmap? = null
     private var par = SubjectMask.Params()
     private class Stroke(val add: Boolean, val r: Int) { val pts = ArrayList<Int>() }
     private val strokes = ArrayList<Stroke>()
 
     val hasResult: Boolean get() = cover != null
+    private var active: androidx.appcompat.app.AlertDialog? = null
 
     private fun toast(m: String) = android.widget.Toast.makeText(act, Lang.tr(m), android.widget.Toast.LENGTH_LONG).show()
     private fun txt(t: String, size: Float = 12f, color: Int = Theme.WHITE) = TextView(act).apply { text = Lang.tr(t); textSize = size; setTextColor(color) }
@@ -137,13 +136,11 @@ class SubjectUi(private val act: Activity, private val pv: PaintView, private va
                 val k = minOf(1f, 1024f / maxOf(dw, dh)); val aw = maxOf(1, (dw * k).toInt()); val ah = maxOf(1, (dh * k).toInt())
                 val small = if (aw == snap.width && ah == snap.height) snap else Bitmap.createScaledBitmap(snap, aw, ah, true)
                 val px = IntArray(aw * ah); small.getPixels(px, 0, aw, 0, 0, aw, ah)
-                val tk = 480f / maxOf(aw, ah)
-                val tw = Bitmap.createScaledBitmap(small, maxOf(1, (aw * tk).toInt()), maxOf(1, (ah * tk).toInt()), true)
                 if (small !== snap) small.recycle()
                 snap.recycle()
                 val pred = SubjectModel.run(act, SubjectMask.prepare(px, aw, ah))
                 val a = SubjectMask.finish(pred, aw, ah)
-                cover = a; guide = SubjectMask.luma(px); cw = aw; ch = ah; thumb?.recycle(); thumb = tw
+                cover = a; guide = SubjectMask.luma(px); cw = aw; ch = ah
             } catch (e: OutOfMemoryError) { err = "Not enough memory for this picture."
             } catch (t: Throwable) { err = "Could not find the subject: ${t.message ?: t.javaClass.simpleName}" }
             act.runOnUiThread {
@@ -156,36 +153,30 @@ class SubjectUi(private val act: Activity, private val pv: PaintView, private va
         }.start()
     }
 
-    /** Shows the found subject in red over the picture. Sliders refine the edge; touching the picture adds (+) or removes (−) parts by hand. */
+    /** Puts the found subject on the canvas in red and opens a small panel: touch the canvas to add (+) or remove (−) parts, two fingers zoom and pan. */
     fun refine() {
         val cov = cover ?: return
-        val t = thumb ?: return
+        active?.dismiss()
         var mode = pv.selMode
-        var tool = 0                 // 0 = look, 1 = add, 2 = remove
-        var brush = 24
+        var add = true
+        var brushDp = 22
         var edits = ByteArray(cw * ch)
-        var edited = ByteArray(cw * ch)   // after snap / holes / specks and hand edits, before grow and soft edge
-        var shown = ByteArray(cw * ch)    // what the preview paints
+        var shown = ByteArray(cw * ch)
         var gen = 0
-        val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(4)) }
-        val img = ImageView(act).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER }
+        val ov = Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888)
+        val ovPx = IntArray(cw * ch)
+        val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(2), dp(14), dp(0)) }
         val info = txt("", 11f, Theme.MUTED)
-        col.addView(img, LinearLayout.LayoutParams(MATCH, dp(260)))
-        col.addView(info)
 
-        fun paintPreview() {
-            val pw = t.width; val ph = t.height
-            val px = IntArray(pw * ph); t.getPixels(px, 0, pw, 0, 0, pw, ph)
-            for (y in 0 until ph) for (x in 0 until pw) {
-                val c = (shown[minOf(ch - 1, y * ch / ph) * cw + minOf(cw - 1, x * cw / pw)].toInt() and 255) / 255f * 0.55f
-                if (c > 0f) {
-                    val p = px[y * pw + x]
-                    val r = (((p shr 16) and 255) * (1 - c) + 255 * c).toInt(); val g = (((p shr 8) and 255) * (1 - c) + 40 * c).toInt(); val b = ((p and 255) * (1 - c) + 40 * c).toInt()
-                    px[y * pw + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
-                }
-            }
-            img.setImageBitmap(Bitmap.createBitmap(px, pw, ph, Bitmap.Config.ARGB_8888))
-            info.text = "${Lang.tr("Covers")} ${(SubjectMask.coverage(shown) * 100).toInt()} % ${Lang.tr("of the picture. Red = selected.")}"
+        fun colourOf(v: Byte): Int { val a = ((v.toInt() and 255) * 0.5f).toInt(); return if (a == 0) 0 else (a shl 24) or (255 shl 16) or (40 shl 8) or 40 }
+        fun updateInfo() { info.text = "${Lang.tr("Covers")} ${(SubjectMask.coverage(shown) * 100).toInt()} % ${Lang.tr("of the picture. Red = selected.")}" }
+        fun fullOverlay() { for (i in ovPx.indices) ovPx[i] = colourOf(shown[i]); ov.setPixels(ovPx, 0, cw, 0, 0, cw, ch); pv.invalidate(); updateInfo() }
+        fun rectOverlay(x0: Int, y0: Int, x1: Int, y1: Int) {
+            val a = x0.coerceIn(0, cw - 1); val b = y0.coerceIn(0, ch - 1); val c = x1.coerceIn(0, cw - 1); val d = y1.coerceIn(0, ch - 1)
+            if (c < a || d < b) return
+            val w = c - a + 1; val h = d - b + 1; val tmp = IntArray(w * h)
+            for (y in 0 until h) for (x in 0 until w) tmp[y * w + x] = colourOf(shown[(b + y) * cw + a + x])
+            ov.setPixels(tmp, 0, w, a, b, w, h); pv.invalidate()
         }
         fun replayEdits() {
             edits = ByteArray(cw * ch)
@@ -197,103 +188,124 @@ class SubjectUi(private val act: Activity, private val pv: PaintView, private va
             info.text = Lang.tr("Working…")
             Thread {
                 val base = SubjectMask.base(cov, g, cw, ch, p)
-                val ed = SubjectMask.applyEdits(base, e)
-                val fin = SubjectMask.last(ed, cw, ch, p)
-                act.runOnUiThread { if (my == gen) { edited = ed; shown = fin; paintPreview() } }
+                val fin = SubjectMask.last(SubjectMask.applyEdits(base, e), cw, ch, p)
+                act.runOnUiThread { if (my == gen) { shown = fin; fullOverlay() } }
             }.start()
         }
-        shown = ByteArray(cw * ch); recompute()
+        fun close() { gen++; pv.subjectPainter = null; pv.subjectOverlay = null; pv.invalidate(); ov.recycle(); active = null }
 
-        // hand edits: touch the picture
-        img.setOnTouchListener { v, ev ->
-            if (tool == 0) return@setOnTouchListener false
-            val inv = Matrix(); if (!img.imageMatrix.invert(inv)) return@setOnTouchListener true
-            val pt = floatArrayOf(ev.x - img.paddingLeft, ev.y - img.paddingTop); inv.mapPoints(pt)
-            val mx = (pt[0] / t.width * cw).toInt(); val my = (pt[1] / t.height * ch).toInt()
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { v.parent?.requestDisallowInterceptTouchEvent(true); strokes.add(Stroke(tool == 1, brush)); true }
-                else -> true
-            }.also {
-                if (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_MOVE) {
-                    if (mx in -brush until cw + brush && my in -brush until ch + brush) {
-                        val st = strokes.last(); st.pts.add(mx); st.pts.add(my)
-                        SubjectMask.stamp(edits, cw, ch, mx, my, st.r, if (st.add) 1 else 2)
-                        SubjectMask.stamp(shown, cw, ch, mx, my, st.r, if (st.add) 255 else 0)   // quick preview; exact result after the finger lifts
-                        paintPreview()
-                    }
+        // painting on the canvas
+        pv.subjectPainter = object : PaintView.SubjectPainter {
+            var cur: Stroke? = null
+            var lx = 0; var ly = 0
+            override fun paint(x: Float, y: Float, first: Boolean) {
+                val wx = (x * cw / pv.doc.w).toInt(); val wy = (y * ch / pv.doc.h).toInt()
+                val rDoc = brushDp * pv.docPerDp(); val r = maxOf(1, (rDoc * cw / pv.doc.w).toInt())
+                pv.subjectRingR = rDoc
+                if (first || cur == null) { cur = Stroke(add, r).also { strokes.add(it) }; lx = wx; ly = wy }
+                val st = cur ?: return
+                val v = if (st.add) 1 else 2
+                // dabs along the way so a quick drag leaves no gaps
+                val dist = Math.hypot((wx - lx).toDouble(), (wy - ly).toDouble()); val steps = maxOf(1, (dist / maxOf(1, st.r / 3)).toInt())
+                var x0 = cw; var y0 = ch; var x1 = 0; var y1 = 0
+                for (i in 1..steps) {
+                    val px = lx + (wx - lx) * i / steps; val py = ly + (wy - ly) * i / steps
+                    st.pts.add(px); st.pts.add(py)
+                    SubjectMask.stamp(edits, cw, ch, px, py, st.r, v)
+                    SubjectMask.stamp(shown, cw, ch, px, py, st.r, if (st.add) 255 else 0)   // quick preview; exact result after the finger lifts
+                    x0 = minOf(x0, px - st.r); y0 = minOf(y0, py - st.r); x1 = maxOf(x1, px + st.r); y1 = maxOf(y1, py + st.r)
                 }
-                if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
-                    if (strokes.isNotEmpty() && strokes.last().pts.isEmpty()) strokes.removeAt(strokes.size - 1)
-                    recompute()
-                }
+                lx = wx; ly = wy
+                rectOverlay(x0, y0, x1, y1)
             }
+            override fun lift() { val c = cur ?: return; if (c.pts.isEmpty()) strokes.remove(c); cur = null; recompute() }
+            override fun cancel() { cur?.let { strokes.remove(it) }; if (cur != null) { cur = null; replayEdits(); recompute() } }
         }
+        pv.subjectOverlay = ov
+        replayEdits(); recompute()
 
-        fun row(label: String, min: Int, max: Int, value: Int, set: (Int) -> Unit, heavy: Boolean = true) {
-            val lab = txt("", 12f)
-            fun show(v: Int) { lab.text = Lang.tr(label) + " " + v }
-            show(value)
-            col.addView(lab)
-            col.addView(SeekBar(act).apply {
-                this.max = max - min; progress = value - min
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) { if (u) show(p + min) }
-                    override fun onStartTrackingTouch(s: SeekBar?) {}
-                    override fun onStopTrackingTouch(s: SeekBar?) { set((s?.progress ?: 0) + min); if (heavy) recompute() }
-                })
-            })
-        }
+        // ----- the panel -----
         fun chip(label: String, on: Boolean, click: () -> Unit) = TextView(act).apply {
             text = Lang.tr(label); textSize = 12f; minHeight = dp(36); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(4))
             setTextColor(if (on) Theme.ON_GOLD else Theme.METAL)
             background = GradientDrawable().apply { setColor(if (on) Theme.GOLD else Theme.MED_GRAY); cornerRadius = dp(8).toFloat() }
             setOnClickListener { click() }
         }
-        val lp = { ViewGroup.MarginLayoutParams(WRAP, WRAP).also { it.setMargins(0, dp(6), dp(6), dp(4)) } }
-
-        // hand edit tools
-        col.addView(txt("Touch the picture to fix it by hand", 12f).apply { setPadding(0, dp(8), 0, 0) })
-        val tools = FlowLayout(act)
-        fun drawTools() {
-            tools.removeAllViews()
-            tools.addView(chip("Look", tool == 0) { tool = 0; drawTools() }, lp())
-            tools.addView(chip("Add +", tool == 1) { tool = 1; drawTools() }, lp())
-            tools.addView(chip("Remove −", tool == 2) { tool = 2; drawTools() }, lp())
-            tools.addView(chip("Undo edit", false) { if (strokes.isNotEmpty()) { strokes.removeAt(strokes.size - 1); replayEdits(); recompute() } }, lp())
-            tools.addView(chip("Clear edits", false) { strokes.clear(); replayEdits(); recompute() }, lp())
+        val lp = { ViewGroup.MarginLayoutParams(WRAP, WRAP).also { it.setMargins(0, dp(2), dp(6), dp(2)) } }
+        fun row(into: LinearLayout, label: String, min: Int, max: Int, value: Int, set: (Int) -> Unit, heavy: Boolean = true) {
+            val lab = txt("", 12f)
+            fun show(v: Int) { lab.text = Lang.tr(label) + " " + v }
+            show(value)
+            into.addView(lab)
+            into.addView(SeekBar(act).apply {
+                this.max = max - min; progress = value - min
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) { if (u) { show(p + min); if (!heavy) set(p + min) } }
+                    override fun onStartTrackingTouch(s: SeekBar?) {}
+                    override fun onStopTrackingTouch(s: SeekBar?) { if (heavy) { set((s?.progress ?: 0) + min); recompute() } }
+                })
+            })
         }
-        drawTools(); col.addView(tools)
-        row("Brush size", 4, 80, brush, { brush = it }, heavy = false)
-
-        col.addView(txt("Edge", 12f, Theme.METAL).apply { setPadding(0, dp(10), 0, 0) })
-        row("Threshold (%)", 5, 95, par.threshold, { par = SubjectMask.Params(it, par.snap, par.holes, par.specks, par.grow, par.feather) })
-        row("Snap to picture edges, px (0 = off)", 0, 12, par.snap, { par = SubjectMask.Params(par.threshold, it, par.holes, par.specks, par.grow, par.feather) })
-        row("Grow (+) or shrink (−), px", -12, 12, par.grow, { par = SubjectMask.Params(par.threshold, par.snap, par.holes, par.specks, it, par.feather) })
-        row("Soft edge, px", 0, 12, par.feather, { par = SubjectMask.Params(par.threshold, par.snap, par.holes, par.specks, par.grow, it) })
-        col.addView(txt("Clean up", 12f, Theme.METAL).apply { setPadding(0, dp(10), 0, 0) })
-        row("Fill holes up to (% of subject, 0 = off)", 0, 20, par.holes, { par = SubjectMask.Params(par.threshold, par.snap, it, par.specks, par.grow, par.feather) })
-        row("Remove small pieces (% of the biggest, 0 = off)", 0, 30, par.specks, { par = SubjectMask.Params(par.threshold, par.snap, par.holes, it, par.grow, par.feather) })
-
-        val modes = FlowLayout(act); val mv = ArrayList<TextView>()
-        fun mark() = mv.forEachIndexed { i, v -> val on = Selection.Mode.values()[i] == mode; v.setTextColor(if (on) Theme.ON_GOLD else Theme.METAL); v.background = GradientDrawable().apply { setColor(if (on) Theme.GOLD else Theme.MED_GRAY); cornerRadius = dp(8).toFloat() } }
-        listOf("New" to Selection.Mode.REPLACE, "Add" to Selection.Mode.ADD, "Subtract" to Selection.Mode.SUBTRACT).forEach { (n, m) ->
-            mv.add(TextView(act).apply {
-                text = Lang.tr(n); textSize = 12f; minHeight = dp(36); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(4))
-                setOnClickListener { mode = m; mark() }
-            }.also { modes.addView(it, ViewGroup.MarginLayoutParams(WRAP, WRAP).also { l -> l.setMargins(0, dp(8), dp(6), dp(4)) }) })
+        val page = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        var showSettings = false
+        fun build() {
+            col.removeAllViews()
+            val top = FlowLayout(act)
+            top.addView(chip("Edit on canvas", !showSettings) { showSettings = false; build() }, lp())
+            top.addView(chip("Edge and clean-up", showSettings) { showSettings = true; build() }, lp())
+            col.addView(top)
+            page.removeAllViews()
+            if (!showSettings) {
+                val tools = FlowLayout(act)
+                tools.addView(chip("Add +", add) { add = true; build() }, lp())
+                tools.addView(chip("Remove −", !add) { add = false; build() }, lp())
+                tools.addView(chip("Undo edit", false) { if (strokes.isNotEmpty()) { strokes.removeAt(strokes.size - 1); replayEdits(); recompute() } }, lp())
+                tools.addView(chip("Clear edits", false) { strokes.clear(); replayEdits(); recompute() }, lp())
+                page.addView(tools)
+                row(page, "Brush size (on screen)", 6, 60, brushDp, { brushDp = it }, heavy = false)
+                page.addView(txt("One finger paints. Two fingers zoom and move the picture: zoom in for fine work.", 11f, Theme.MUTED))
+                col.addView(page)
+            } else {
+                val inner = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+                row(inner, "Threshold (%)", 5, 95, par.threshold, { par = SubjectMask.Params(it, par.snap, par.holes, par.specks, par.grow, par.feather) })
+                row(inner, "Snap to picture edges, px (0 = off)", 0, 12, par.snap, { par = SubjectMask.Params(par.threshold, it, par.holes, par.specks, par.grow, par.feather) })
+                row(inner, "Grow (+) or shrink (−), px", -12, 12, par.grow, { par = SubjectMask.Params(par.threshold, par.snap, par.holes, par.specks, it, par.feather) })
+                row(inner, "Soft edge, px", 0, 12, par.feather, { par = SubjectMask.Params(par.threshold, par.snap, par.holes, par.specks, par.grow, it) })
+                row(inner, "Fill holes up to (% of subject, 0 = off)", 0, 20, par.holes, { par = SubjectMask.Params(par.threshold, par.snap, it, par.specks, par.grow, par.feather) })
+                row(inner, "Remove small pieces (% of the biggest, 0 = off)", 0, 30, par.specks, { par = SubjectMask.Params(par.threshold, par.snap, par.holes, it, par.grow, par.feather) })
+                val modes = FlowLayout(act); val mv = ArrayList<TextView>()
+                fun mark() = mv.forEachIndexed { i, v -> val on = Selection.Mode.values()[i] == mode; v.setTextColor(if (on) Theme.ON_GOLD else Theme.METAL); v.background = GradientDrawable().apply { setColor(if (on) Theme.GOLD else Theme.MED_GRAY); cornerRadius = dp(8).toFloat() } }
+                listOf("New" to Selection.Mode.REPLACE, "Add" to Selection.Mode.ADD, "Subtract" to Selection.Mode.SUBTRACT).forEach { (n, m) ->
+                    mv.add(TextView(act).apply {
+                        text = Lang.tr(n); textSize = 12f; minHeight = dp(36); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(4))
+                        setOnClickListener { mode = m; mark() }
+                    }.also { modes.addView(it, lp()) })
+                }
+                inner.addView(txt("Selection mode", 12f, Theme.METAL).apply { setPadding(0, dp(8), 0, 0) })
+                mark(); inner.addView(modes)
+                page.addView(ScrollView(act).apply { addView(inner) }, LinearLayout.LayoutParams(MATCH, dp(190)))
+                col.addView(page)
+            }
+            col.addView(info)
         }
-        col.addView(txt("Selection mode", 12f, Theme.METAL).apply { setPadding(0, dp(10), 0, 0) })
-        mark(); col.addView(modes)
+        build()
 
-        trBuilder(act).setTitle("Select subject").setView(ScrollView(act).apply { addView(col) })
+        val d = trBuilder(act).setTitle("Select subject").setView(col)
             .setPositiveButton("Select") { _, _ ->
                 gen++                                   // ignore any calculation still running
-                if (SubjectMask.coverage(shown) <= 0f) { toast("Nothing is selected with these settings."); return@setPositiveButton }
-                pv.applySubject(shown, cw, ch, mode)
-                toast("Subject selected. Use Invert to select the background instead.")
+                if (SubjectMask.coverage(shown) <= 0f) toast("Nothing is selected with these settings.")
+                else { pv.applySubject(shown, cw, ch, mode); toast("Subject selected. Use Invert to select the background instead.") }
             }
-            .setNegativeButton("Cancel") { _, _ -> gen++ }
-            .setOnCancelListener { gen++ }
-            .show()
+            .setNegativeButton("Cancel", null)
+            .setOnDismissListener { close() }
+            .create()
+        active = d
+        d.setCanceledOnTouchOutside(false)
+        d.show()
+        d.window?.let { w ->
+            w.setGravity(Gravity.BOTTOM)
+            w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            w.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)   // touches above the panel reach the canvas
+        }
     }
 }

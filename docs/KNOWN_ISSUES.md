@@ -40,3 +40,5 @@
 - Select subject (0.35.0): u2netp is a small general model: rough edges on hair and fine detail, may pick the wrong object when several compete, and sees only the flattened visible picture at up to 1024 px (the selection is stretched to the canvas). The model must be imported once (no download). ONNX Runtime adds about 15 MB. Speed on a Snapdragon 665 is unmeasured. Compile and device behaviour of the ONNX Runtime calls are untested.
 
 - Select subject refinement (0.35.1): edge snap uses brightness only; hand edits use round dabs on a 1024 px working picture (not edge-aware); the preview during a stroke is approximate until the finger lifts; no zoom inside the refine preview.
+
+- Select subject on-canvas editing (0.35.2): the panel covers the lower part of the screen (zoom / move the picture up); the red overlay is drawn from a 1024 px working picture, so at high zoom edges look soft; the hand-edit preview is approximate until the finger lifts; not run on a device.

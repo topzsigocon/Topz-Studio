@@ -1,4 +1,10 @@
 # Changelog
+- 0.35.2 — **Select subject: hand edits on the canvas itself** (you asked for it: easier when zoomed in).
+  - After the subject is found it is drawn in red **on the canvas**; a small panel at the bottom stays out of the way (touches above it reach the canvas). **One finger** adds (+) or removes (−) parts; **two fingers zoom and move** the picture as always.
+  - The brush size is in **screen dp**, so the more you zoom in, the finer the brush on the picture.
+  - Brush strokes leave no gaps on fast drags; **Undo edit** / **Clear edits**; a two-finger touch that starts a zoom cancels the dab the first finger made.
+  - Panel pages: *Edit on canvas* (Add +, Remove −, Undo, Clear, brush size) and *Edge and clean-up* (threshold, snap to edges, grow / shrink, soft edge, fill holes, remove small pieces, New / Add / Subtract). Select / Cancel as before.
+  - While editing, the two-finger-tap undo and the hold-to-pick colour gestures are off.
 - 0.35.1 — **Select subject refinement** (after the first device test: smooth, but it needed refining).
   - **Snap to picture edges** (guided filter): the soft edge of the model follows the real edges of the picture (hair, outlines), 0–12 px.
   - **Fill holes** (holes up to a % of the subject) and **Remove small pieces** (pieces smaller than a % of the biggest) — both 0 = off.

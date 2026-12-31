@@ -13,8 +13,8 @@
    "size": 8733
   },
   "README.md": {
-   "sha1": "e451cd9d8657cd1f167ba7670740ae80b4a4cf96",
-   "size": 15183
+   "sha1": "c9732b0000015ee3bcc5485a370421c22d41f2ca",
+   "size": 15340
   },
   ".gitignore": {
    "sha1": "e2ef45f73978f6b16630c218dab704a13f35f568",
@@ -37,7 +37,7 @@
    "size": 3668
   },
   "app/build.gradle.kts": {
-   "sha1": "592198350b73031fb2265bae47003cf2a0db16bb",
+   "sha1": "6cd77efe41289c13634cbbffc5b4a0a663f71cb3",
    "size": 1969
   },
   "app/src/main/AndroidManifest.xml": {
@@ -45,8 +45,8 @@
    "size": 1373
   },
   "app/src/main/java/com/topz/studio/workspace/PaintView.kt": {
-   "sha1": "6e8e8ff31578486c301f318467e29d2e6f8fd13f",
-   "size": 40471
+   "sha1": "0337031505944942603ab0b70f681e43ff48a1e5",
+   "size": 42270
   },
   "app/src/main/java/com/topz/studio/workspace/CurveView.kt": {
    "sha1": "400186957884749b6ec565c1fa062848870b863f",
@@ -65,8 +65,8 @@
    "size": 115625
   },
   "app/src/main/java/com/topz/studio/workspace/SubjectUi.kt": {
-   "sha1": "9ced16bdf000d5ab0ba82ee6ee408722a2c9e678",
-   "size": 17861
+   "sha1": "165c43521a826cb5573812d7f5f9510904e8a2f0",
+   "size": 18800
   },
   "app/src/main/java/com/topz/studio/workspace/Timelapse.kt": {
    "sha1": "d5282fbf113d179249b39a714a70251c645f3e40",
@@ -93,8 +93,8 @@
    "size": 123874
   },
   "app/src/main/assets/lang/fil.tsv": {
-   "sha1": "fa1aa72f22a8455dcf3f088cd4a9cdf6cf0ca4f1",
-   "size": 51200
+   "sha1": "a4d945c90b05433fa6e27fdf018fe9eced72805b",
+   "size": 51523
   },
   "app/src/main/res/drawable-nodpi/ic_fg.png": {
    "sha1": "c15c002849902258eb884b959fe35e89ff5e2d57",
@@ -169,7 +169,7 @@
    "size": 733
   },
   "docs/CHECKPOINT.md": {
-   "sha1": "4085ae1af6bdd7709a2a733d0d20a1d160207508",
+   "sha1": "6d4118b6be7314b5c0301a00383ae64f1961ae6c",
    "size": 163
   },
   "docs/PROJECT_OVERVIEW.md": {
@@ -177,28 +177,28 @@
    "size": 679
   },
   "docs/CURRENT_PROGRESS.md": {
-   "sha1": "0df41c1d33308bb7fdb4fea0610b22ff6e06f29a",
-   "size": 22205
+   "sha1": "0432eed9b1602c1c24708a5d980c7c7ea45f8599",
+   "size": 22339
   },
   "docs/TEST_REPORT.md": {
-   "sha1": "a1e108b6116faf28fa2bb65e1570e06f5ef208ec",
-   "size": 26507
+   "sha1": "1e7eea9135981587cdaa747272d2231f871f14b0",
+   "size": 26733
   },
   "docs/ARCHITECTURE.md": {
    "sha1": "a8f7b5e47313fd7fb7b9d8fbbf0e8a8689385e15",
    "size": 601
   },
   "docs/CHANGELOG.md": {
-   "sha1": "b2d04c3aa8a79eb611347efe8a4ea2d7a476bac9",
-   "size": 26243
+   "sha1": "d67ab1e1cc84d8703d4fc3d86a98db98ac466388",
+   "size": 27193
   },
   "docs/VECTOR_ENGINE.md": {
    "sha1": "0443030ff451c79c61fe631ad4038e1335f75ddb",
    "size": 4195
   },
   "docs/KNOWN_ISSUES.md": {
-   "sha1": "5f16839cd5982b6540a20d6b2ffb777242dd4e75",
-   "size": 13017
+   "sha1": "368f8749c1452560031c6c24415374f553930fd7",
+   "size": 13311
   },
   "docs/NEXT_STEPS.md": {
    "sha1": "6b27e0073c5f63d8b09ca9c9c4f3e482c72a4a02",
@@ -501,16 +501,15 @@
    "size": 7586
   }
  },
- "total_bytes": 1827153,
+ "total_bytes": 1831975,
  "count": 125,
  "added": [],
  "changed": [
   "README.md",
   "app/build.gradle.kts",
   "app/src/main/assets/lang/fil.tsv",
+  "app/src/main/java/com/topz/studio/workspace/PaintView.kt",
   "app/src/main/java/com/topz/studio/workspace/SubjectUi.kt",
-  "core/src/main/java/com/topz/studio/subject/SubjectMask.kt",
-  "core/src/test/java/com/topz/studio/subject/SubjectMaskTest.kt",
   "docs/CHANGELOG.md",
   "docs/CHECKPOINT.md",
   "docs/CURRENT_PROGRESS.md",

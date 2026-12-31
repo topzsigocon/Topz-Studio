@@ -1,4 +1,8 @@
-# Current progress — v0.35.1
+# Current progress — v0.35.2
+
+v0.35.2: Select subject edits on the canvas (PaintView.SubjectPainter + overlay). Not run on a device.
+
+# Previous batch — v0.35.1
 
 v0.35.1: Select subject refinement (edge snap, holes, specks, hand edits). 0.35.0 was tested on the phone by the user: smooth, needed refinement.
 
