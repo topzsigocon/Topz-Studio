@@ -73,4 +73,13 @@ class ColorMathTest {
         assertTrue("dark bg gets white", ColorMath.readableOn(ColorMath.rgb(10, 20, 60)) == ColorMath.rgb(255, 255, 255))
         assertTrue("light bg gets black", ColorMath.readableOn(ColorMath.rgb(250, 240, 200)) == ColorMath.rgb(0, 0, 0))
     }
+
+    @Test fun standardGridIsTidy() {
+        val g = ColorMath.standardGrid()
+        assertTrue("seven rows of twelve", g.size == 7 && g.all { it.size == 12 })
+        assertTrue("greys from white to black", g[0].first() == ColorMath.rgb(255, 255, 255) && g[0].last() == ColorMath.rgb(0, 0, 0))
+        assertTrue("pure row starts with red", g[3][0] == ColorMath.rgb(255, 0, 0) && g[3][4] == ColorMath.rgb(0, 255, 0) || g[3][4] == ColorMath.rgb(0, 255, 0))
+        assertTrue("many distinct colours", g.flatten().toSet().size >= 70)
+        assertTrue("all opaque", g.flatten().all { ColorMath.a(it) == 255 })
+    }
 }

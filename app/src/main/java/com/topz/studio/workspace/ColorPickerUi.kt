@@ -342,6 +342,15 @@ class ColorPickerUi(private val h: ColorHost) {
         swatchPage.removeAllViews()
         swatchRow("Recent", h.recent())
         swatchRow("Basics", h.basics())
+        swatchPage.addView(txt("Standard colours", 11f, Theme.MUTED).apply { setPadding(0, dp(10), 0, dp(2)) })
+        for (r in ColorMath.standardGrid()) {
+            val f = FlowLayout(ctx)
+            for (c in r) f.addView(View(ctx).apply {
+                background = GradientDrawable().apply { setColor(c); cornerRadius = dp(5).toFloat(); setStroke(dp(1), 0x44808080) }
+                contentDescription = ColorMath.toHex(c); setOnClickListener { set(c, swatchTag) }
+            }, ViewGroup.MarginLayoutParams(dp(26), dp(26)).also { it.setMargins(0, dp(2), dp(3), 0) })
+            swatchPage.addView(f)
+        }
         // harmony
         swatchPage.addView(txt("Harmony of the current colour", 11f, Theme.MUTED).apply { setPadding(0, dp(10), 0, dp(2)) })
         val kinds = FlowLayout(ctx)
@@ -410,11 +419,11 @@ class ColorPickerUi(private val h: ColorHost) {
             change(l + ColorPalette(PaletteOps.uniqueName(l, n)), pick = l.size) } }, lp2())
         palettePage.addView(names)
         if (l.isEmpty()) {
-            palettePage.addView(txt("No palettes yet. Make one, add a ready palette, or import a file. Palettes are saved inside the project.", 12f, Theme.MUTED).apply { setPadding(0, dp(8), 0, dp(8)) })
+            palettePage.addView(txt("You have no palette of your own yet. Tap a colour below to use it, or tap “＋ Add” to keep a ready palette in this project. Your palettes are saved inside the project.", 12f, Theme.MUTED).apply { setPadding(0, dp(8), 0, dp(8)) })
             val r = FlowLayout(ctx)
-            r.addView(chip("Add a ready palette…") { presetDialog() }, lp2()); r.addView(chip("Import a file…") { importPalette() }, lp2())
-            r.addView(chip("From the picture…") { fromPictureDialog() }, lp2())
-            palettePage.addView(r); return
+            r.addView(chip("Import a file…") { importPalette() }, lp2()); r.addView(chip("From the picture…") { fromPictureDialog() }, lp2())
+            palettePage.addView(r)
+            readyPalettes(); return
         }
         val p = l[palIdx]
         // tools
@@ -434,6 +443,27 @@ class ColorPickerUi(private val h: ColorHost) {
         })
         grid.removeAllViews(); palettePage.addView(grid); fillGrid(grid, p)
         palettePage.addView(txt("Tap a swatch to use it. Touch and hold for rename, edit, move and delete.", 10f, Theme.MUTED).apply { setPadding(0, dp(6), 0, 0) })
+        readyPalettes()
+    }
+
+    /** The built-in palettes, always visible: tap a colour to use it, “＋ Add” keeps the whole palette in the project. */
+    private fun readyPalettes() {
+        palettePage.addView(txt("Ready-made palettes", 12f, Theme.METAL).apply { setPadding(0, dp(14), 0, dp(2)); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+        for (pre in PalettePresets.all) {
+            val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, 0) }
+            head.addView(txt("${pre.name} (${pre.swatches.size})", 11f, Theme.WHITE), LinearLayout.LayoutParams(0, WRAP, 1f))
+            head.addView(chip("＋ Add") {
+                val l = pals(); change(l + pre.copy(name = PaletteOps.uniqueName(l, pre.name)), pick = l.size)
+                toast("Added to this project")
+            })
+            palettePage.addView(head)
+            val f = FlowLayout(ctx)
+            for (sw in pre.swatches) f.addView(View(ctx).apply {
+                background = GradientDrawable().apply { setColor(sw.color); cornerRadius = dp(6).toFloat(); setStroke(dp(1), 0x55808080) }
+                contentDescription = ColorMath.toHex(sw.color); setOnClickListener { set(sw.color, swatchTag) }
+            }, ViewGroup.MarginLayoutParams(dp(34), dp(34)).also { it.setMargins(0, dp(3), dp(5), 0) })
+            palettePage.addView(f)
+        }
     }
 
     private val grid: FlowLayout by lazy { FlowLayout(ctx) }

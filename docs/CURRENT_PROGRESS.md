@@ -1,4 +1,7 @@
-# Current progress — v0.33.0
+# Current progress — v0.33.1
+Owner asked (Dec 31): "wala ba talagang presets na kulay ang swatches at palette?" The presets existed but were hidden behind a menu and the Palettes tab started empty. Now the ready-made palettes are always shown in the Palettes tab (tap a colour to use it, "＋ Add" keeps one in the project) and the Swatches tab has a 7 x 12 standard colour grid. Not run on a device. v0.33.0 notes follow.
+
+# Previous batch — v0.33.0
 Pro palette, stage 2 of 3: project palettes. Pure Palettes.kt (PalettesTest 6 methods pass on a JVM), palettes stored in the .topz file (palettes.txt entry, optional, so old files and old apps still open), Palettes tab in the colour picker. Owner reported 0.32.0 green and saw the new palette. Stage 3 next: export colour space + gamut warning. Not run on a device. v0.32.0 notes follow.
 
 # Previous batch — v0.32.0

@@ -124,6 +124,17 @@ object ColorMath {
 
     private fun lerp(x: Int, y: Int, t: Float) = (x + (y - x) * t).roundToInt()
 
+    // ---- standard colour grid ----
+    /**
+     * Rows of ready colours: greys, then light, pure, medium and dark versions of 12 hues (every 30 degrees).
+     * Every row has 12 colours, so it shows as a tidy grid.
+     */
+    fun standardGrid(): List<List<Int>> {
+        val greys = List(12) { i -> val v = 255 - (i * 255f / 11f).roundToInt(); rgb(v, v, v) }
+        fun row(s: Float, v: Float) = List(12) { i -> fromHsv(i * 30f, s, v) }
+        return listOf(greys, row(0.3f, 1f), row(0.6f, 1f), row(1f, 1f), row(1f, 0.75f), row(1f, 0.5f), row(0.6f, 0.35f))
+    }
+
     // ---- contrast (WCAG) ----
     fun luminance(c: Int): Double {
         fun ch(v: Int): Double { val s = v / 255.0; return if (s <= 0.03928) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4) }
