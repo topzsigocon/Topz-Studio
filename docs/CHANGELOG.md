@@ -1,4 +1,9 @@
 # Changelog
+- 0.35.0 — **Package 16: offline Select subject.**
+  - Selection tool bar → **Select subject**. The first time, the app asks for the model file `u2netp.onnx` (U²-Net portable, about 4.6 MB, Apache-2.0) — choose it once; it is copied into the app's private folder and checked (it must open and take a 320 × 320 colour picture). No internet is used, ever.
+  - The model finds the main subject of the visible picture (all visible layers). A refine screen shows it in red over the picture with **Threshold**, **Grow / shrink**, **Soft edge** and **New / Add / Subtract**; "Select" makes the selection (undoable like any selection). **Refine subject…** reopens the last result. Invert gives the background.
+  - New: `SubjectMask.kt` (pure: model input / output maths, threshold, grow, feather; SubjectMaskTest 7 methods), `Selection.setAlpha`, `SubjectUi.kt` (model import, ONNX Runtime session, refine dialog). New dependency: ONNX Runtime for Android 1.19.2 (MIT, arm64 only, about 15 MB in the APK).
+  - Checked here against the real u2netp.onnx file on a synthetic picture (inside the subject 100 % selected, outside 0 %); not run on a phone.
 - 0.34.0 — **Colour palettes, stage 3: colour spaces.**
   - New **Colour space** tab in the colour picker: choose sRGB, Display P3, Adobe RGB (1998) or Rec. 2020. It shows the current colour as R G B and HEX in that space, and lets you **type a colour that came from that space**; "Use as sRGB" converts it and shows a **gamut warning** when the colour is outside sRGB (it is clipped to the nearest sRGB colour).
   - Palettes tab → More ▾ → **Save as .gpl in a colour space…**: every value is converted, the file says which space in a comment line, and the file name ends with the space name.

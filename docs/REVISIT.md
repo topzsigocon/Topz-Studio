@@ -101,3 +101,6 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 - Stage 3 DONE in 0.34.0 (own maths, not the Android ColorSpace API): colour space tab, gamut warning on typed colours, palette .gpl in another space. Still open: export pictures (PNG/JPEG) tagged with a wide-gamut profile, perceptual gamut mapping instead of clipping, soft-proof view of the canvas.
 - Not possible without a big library: reading ICC profile files and a true CMYK soft-proof. Working in another space than sRGB means changing the painting engine.
 - Alpha / opacity in the picker; use the back colour in tools (gradient end, fill bucket alternative, eraser to back colour); eyedropper loupe; gradient / ramp builder that saves swatches; before / after compare for adjustments; keyboard shortcuts for stylus keyboards.
+
+## AC. Select subject (0.35.0)
+- Not built: tap-to-pick an object (needs a SAM-style model such as MobileSAM, heavier), a portrait matting model (MODNet) for softer hair edges, selecting a layer instead of the flattened picture, edge-aware refinement, bundling the model inside the APK, GPU / NNAPI execution.

@@ -74,6 +74,19 @@ class Selection(val w: Int, val h: Int) {
         dropIfBlank(mode)
     }
 
+    /** Selection from a coverage picture [a] (aw x ah, 0..255 per pixel) stretched to the canvas with smooth edges. */
+    fun setAlpha(a: ByteArray, aw: Int, ah: Int, mode: Mode) {
+        require(aw > 0 && ah > 0 && a.size >= aw * ah) { "bad coverage size" }
+        val px = IntArray(aw * ah) { ((a[it].toInt() and 255) shl 24) or 0xFFFFFF }
+        val src = Bitmap.createBitmap(px, aw, ah, Bitmap.Config.ARGB_8888)
+        val c = prepare(mode)
+        val p = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = Color.WHITE; blendMode = if (mode == Mode.SUBTRACT && mask != null) BlendMode.DST_OUT else BlendMode.SRC_OVER }
+        c.drawBitmap(src, null, android.graphics.Rect(0, 0, w, h), p)
+        src.recycle()
+        outline = null
+        dropIfBlank(Mode.SUBTRACT)
+    }
+
     fun selectAll() {
         val p = Path().apply { addRect(0f, 0f, w.toFloat(), h.toFloat(), Path.Direction.CW) }
         setPath(p, Mode.REPLACE)

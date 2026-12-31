@@ -1004,3 +1004,24 @@ Not a colour. Type #RRGGBB.	Hindi ito kulay. I-type ang #RRGGBB.
 Converted to sRGB exactly.	Eksaktong na-convert sa sRGB.
 Outside sRGB: this colour cannot be shown by the app's working space, so the nearest sRGB colour was used (it will look duller).	Labas sa sRGB: hindi kayang ipakita ng working space ng app ang kulay na ito, kaya ginamit ang pinakamalapit na sRGB (mas malabo ang itsura).
 Not included yet: loading ICC profile files, a true CMYK print proof, and painting in a wide space (the canvas stays sRGB). Palettes can be saved in another space from the Palettes tab (More ▾ → Save as .gpl in a colour space…).	Wala pa: pag-load ng ICC profile file, tunay na CMYK print proof, at pagpinta sa malawak na space (sRGB pa rin ang canvas). Puwedeng i-save ang palette sa ibang space sa Palettes tab (More ▾ → Save as .gpl in a colour space…).
+Select subject	Piliin ang pangunahing bagay
+Refine subject…	Ayusin ang napili…
+Choose u2netp.onnx…	Piliin ang u2netp.onnx…
+Select subject finds the main subject of the picture on your phone, with no internet. It needs a small model file (about 4.6 MB) that you add once.	Hinahanap ng Select subject ang pangunahing bagay sa picture sa mismong phone mo, walang internet. Kailangan nito ng maliit na model file (mga 4.6 MB) na idadagdag mo nang isang beses.
+File: u2netp.onnx (U²-Net portable, Apache-2.0). It is the file named u2netp.onnx of the rembg project, also mirrored on Hugging Face (edgetools/u2netp).	File: u2netp.onnx (U²-Net portable, Apache-2.0). Ito ang file na u2netp.onnx ng rembg project, may kopya rin sa Hugging Face (edgetools/u2netp).
+Checking the model…	Sinusuri ang model…
+Model added.	Naidagdag na ang model.
+Finding the subject…	Hinahanap ang pangunahing bagay…
+No clear subject was found in this picture.	Walang malinaw na pangunahing bagay sa picture na ito.
+Not enough memory for this picture.	Kulang ang memory para sa picture na ito.
+Threshold (%)	Threshold (%)
+Grow (+) or shrink (−), px	Palakihin (+) o paliitin (−), px
+Soft edge, px	Lambot ng gilid, px
+Covers	Sakop
+of the picture. Red = selected.	ng picture. Pula = napili.
+Nothing is selected with these settings.	Walang napili sa mga setting na ito.
+Subject selected. Use Invert to select the background instead.	Napili na ang pangunahing bagay. Gamitin ang Invert para ang background ang mapili.
+This file is too small to be the model.	Masyadong maliit ang file para maging model.
+This file is too big (the model should be about 4.6 MB).	Masyadong malaki ang file (mga 4.6 MB dapat ang model).
+Cannot read the file.	Hindi mabasa ang file.
+This is not u2netp: the model must take a 320 × 320 colour picture.	Hindi ito u2netp: dapat tumanggap ang model ng 320 × 320 na kulay na picture.

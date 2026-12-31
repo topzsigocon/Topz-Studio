@@ -12,7 +12,7 @@ android {
         targetSdk = 34
         // Minutes since 2026-01-01: always increases, so every new build installs over the old one.
         versionCode = ((System.currentTimeMillis() / 1000L - 1_767_225_600L) / 60L).toInt().coerceAtLeast(2)
-        versionName = "0.34.0"
+        versionName = "0.35.0"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     // Permanent signing key (keystore/topz-studio.jks). Every build - debug and release - is signed with
@@ -38,4 +38,6 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.activity:activity-ktx:1.8.2")
+    // Offline "Select subject": runs a small .onnx model that the user imports once (no internet use).
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.2")
 }

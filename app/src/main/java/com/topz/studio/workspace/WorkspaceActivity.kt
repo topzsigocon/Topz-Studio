@@ -127,6 +127,7 @@ class WorkspaceActivity : AppCompatActivity() {
             override fun pickFile(cb: (Uri) -> Unit) { fileCb = cb; actionFileLauncher.launch(arrayOf("*/*")) }
         })
     }
+    private val subject: SubjectUi by lazy { SubjectUi(this, pv) { cb -> fileCb = cb; actionFileLauncher.launch(arrayOf("*/*")) } }
     private val brushImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importBrushes(uri) }
     private val brushExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportBrushes(uri) }
     private val gifExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportGif(uri) }
@@ -1133,6 +1134,8 @@ class WorkspaceActivity : AppCompatActivity() {
         add(chip("All") { pv.selectAll() })
         add(chip("None") { pv.selectNone() })
         add(chip("Invert") { pv.invertSelection() })
+        add(chip("Select subject") { subject.start() })
+        if (subject.hasResult) add(chip("Refine subject…") { subject.refine() })
         add(chip("Clear pixels") { pv.clearSelected() })
         col.addView(row, lp(MATCH, WRAP))
         if (pv.selShape == SelShape.WAND) {

@@ -1,4 +1,8 @@
-# Current progress — v0.34.0
+# Current progress — v0.35.0
+
+v0.35.0: package 16 (Select subject, u2netp via ONNX Runtime). Needs a device test: model import, speed on the OPPO A72 (Snapdragon 665, 4 GB), quality on real photos.
+
+# Previous batch — v0.34.0
 
 v0.34.0: palette stage 3 (colour spaces). The picker swatch fix of 0.33.2 was confirmed on a device by the user.
 

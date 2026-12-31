@@ -351,6 +351,7 @@ class PaintView(ctx: Context) : View(ctx) {
     // ---- selection commands (used by the workspace buttons) ----
     fun selectAll() { guardSelection { doc.selectionEdit { doc.selection.selectAll() } } }
     fun selectNone() { if (doc.selection.active) guardSelection { doc.selectionEdit { doc.selection.clear() } } }
+    fun applySubject(a: ByteArray, aw: Int, ah: Int, mode: Selection.Mode) { guardSelection { doc.selectionEdit { doc.selection.setAlpha(a, aw, ah, mode) } } }
     fun invertSelection() { if (doc.selection.active) guardSelection { doc.selectionEdit { doc.selection.invert() } } else onMessage("Nothing is selected") }
 
     fun clearSelected() {
