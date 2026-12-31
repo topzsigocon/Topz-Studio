@@ -59,6 +59,11 @@ object TopzFile {
         z.putNextEntry(ZipEntry("manifest.json"))
         z.write(m.toString(2).toByteArray(Charsets.UTF_8))
         z.closeEntry()
+        if (doc.palettes.isNotEmpty()) {
+            z.putNextEntry(ZipEntry("palettes.txt"))
+            z.write(com.topz.studio.color.PaletteStore.encode(doc.palettes).toByteArray(Charsets.UTF_8))
+            z.closeEntry()
+        }
         doc.layers.forEachIndexed { i, l ->
             z.putNextEntry(ZipEntry("layers/$i.png"))
             if (!l.bmp.compress(Bitmap.CompressFormat.PNG, 100, z)) throw IOException("PNG encoding failed")
@@ -113,6 +118,7 @@ object TopzFile {
         val vectors = HashMap<String, String>()
         val vbrushes = HashMap<String, String>()
         val masks = HashMap<String, Bitmap>()
+        var palettesText: String? = null
         try {
             while (true) {
                 val e = z.nextEntry ?: break
@@ -164,6 +170,8 @@ object TopzFile {
                     val sp = specs ?: throw TopzFormatException("manifest.json must be the first entry")
                     if (sp.none { it.vector == name }) continue
                     vectors[name] = String(readLimited(z, MAX_VECTOR), Charsets.UTF_8)
+                } else if (name == "palettes.txt") {
+                    palettesText = try { String(readLimited(z, 4L * 1024 * 1024), Charsets.UTF_8) } catch (e: TopzFormatException) { null }   // damaged palettes never stop a project from opening
                 } else if (VBRUSH_NAME.matches(name)) {
                     val sp = specs ?: throw TopzFormatException("manifest.json must be the first entry")
                     if (sp.none { it.vbrush == name }) continue
@@ -194,6 +202,7 @@ object TopzFile {
                 doc.layers.add(l)
             }
             doc.active = active.coerceIn(0, doc.layers.size - 1)
+            palettesText?.let { t -> try { doc.palettes = com.topz.studio.color.PaletteStore.decode(t).take(200) } catch (e: Exception) { } }
             return doc
         } finally {
             for (b in decoded.values) b.recycle()

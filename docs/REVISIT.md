@@ -97,7 +97,7 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 - (Done 0.31.0: edit step values.) Curves steps cannot be edited by number.
 
 ## AB. Colour picker and palettes (0.32.0 onward)
-- Stage 2 (next): named project palettes saved in .topz, rename / duplicate / sort / search, swatch names and exact values, import / export (.gpl, .topzpal), share.
+- (Stage 2 done in 0.33.0.) Still open: app-wide palette library, swatch alpha, drag to reorder, palette share sheet, Adobe .ase / .aco import, ramp / gradient builder.
 - Stage 3: export in a chosen colour space (sRGB, Display P3, Adobe RGB, Rec. 2020) through the Android ColorSpace API, gamut warning.
 - Not possible without a big library: reading ICC profile files and a true CMYK soft-proof. Working in another space than sRGB means changing the painting engine.
 - Alpha / opacity in the picker; use the back colour in tools (gradient end, fill bucket alternative, eraser to back colour); eyedropper loupe; gradient / ramp builder that saves swatches; before / after compare for adjustments; keyboard shortcuts for stylus keyboards.

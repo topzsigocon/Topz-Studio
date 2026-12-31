@@ -13,8 +13,8 @@
    "size": 8733
   },
   "README.md": {
-   "sha1": "00e2b1774e6a1f9f1e8163640aadaa1271568bb4",
-   "size": 14377
+   "sha1": "991b8edadf236d06d1224de6210c65ad826a784e",
+   "size": 14476
   },
   ".gitignore": {
    "sha1": "e2ef45f73978f6b16630c218dab704a13f35f568",
@@ -37,7 +37,7 @@
    "size": 3668
   },
   "app/build.gradle.kts": {
-   "sha1": "43c6f3226e71199bfa8a1323244d0db11c967244",
+   "sha1": "430ef1bf285ff6b214ccbbaa46ee4a0257b69cbf",
    "size": 1790
   },
   "app/src/main/AndroidManifest.xml": {
@@ -53,16 +53,16 @@
    "size": 5305
   },
   "app/src/main/java/com/topz/studio/workspace/ColorPickerUi.kt": {
-   "sha1": "2530399075933c167fdc8d22f0ecac8dbf4e7e60",
-   "size": 20286
+   "sha1": "7d4ba59f29eb5f6f12c417a29b8f6bd83d072bd8",
+   "size": 34795
   },
   "app/src/main/java/com/topz/studio/workspace/Lang.kt": {
    "sha1": "f5a464ef3ee3a7eba53bdb2dcd427f62ff940eaa",
    "size": 3265
   },
   "app/src/main/java/com/topz/studio/workspace/WorkspaceActivity.kt": {
-   "sha1": "b9b617dd0968cf905280f983547e6d82d0e9526b",
-   "size": 114405
+   "sha1": "0df622d8322a304ac7afd4a9269a5058f3e122af",
+   "size": 115354
   },
   "app/src/main/java/com/topz/studio/workspace/Timelapse.kt": {
    "sha1": "d5282fbf113d179249b39a714a70251c645f3e40",
@@ -89,8 +89,8 @@
    "size": 123874
   },
   "app/src/main/assets/lang/fil.tsv": {
-   "sha1": "a01ee0ec765a2dd8659183f44dc2f8e056155af3",
-   "size": 44193
+   "sha1": "0e4671a133dd38b81a9f87e415795a330e5e6fa6",
+   "size": 46385
   },
   "app/src/main/res/drawable-nodpi/ic_fg.png": {
    "sha1": "c15c002849902258eb884b959fe35e89ff5e2d57",
@@ -153,8 +153,8 @@
    "size": 1541
   },
   "docs/REVISIT.md": {
-   "sha1": "4035045e957ceca8bd0891338b48ecf9e3234c4a",
-   "size": 11227
+   "sha1": "43419567fc20cb267475ea1c048cd2f65f128534",
+   "size": 11231
   },
   "docs/ROADMAP.md": {
    "sha1": "bc4440bd5970ad3d72dfe9924555969c5b061c77",
@@ -165,7 +165,7 @@
    "size": 733
   },
   "docs/CHECKPOINT.md": {
-   "sha1": "1cb7471372bc209dad9b16ee86038490dc9457e4",
+   "sha1": "3ec35d7112f9bcc0b70cf88689a224fbc82add4a",
    "size": 163
   },
   "docs/PROJECT_OVERVIEW.md": {
@@ -173,28 +173,28 @@
    "size": 679
   },
   "docs/CURRENT_PROGRESS.md": {
-   "sha1": "025bdf47e03029a4cfdcea209994aea6ffcdc1fc",
-   "size": 20718
+   "sha1": "859c5e436e8cadf804923a1d821d38d92e378b19",
+   "size": 21136
   },
   "docs/TEST_REPORT.md": {
-   "sha1": "184b29d1392fa2e915ebff35afd706fcf66fbdb0",
-   "size": 24443
+   "sha1": "2816f638e91fb7d2610039a1815fbaaa3b099637",
+   "size": 24974
   },
   "docs/ARCHITECTURE.md": {
    "sha1": "a8f7b5e47313fd7fb7b9d8fbbf0e8a8689385e15",
    "size": 601
   },
   "docs/CHANGELOG.md": {
-   "sha1": "0a140e847969077231e3a01e4c88e30f6adc6237",
-   "size": 21272
+   "sha1": "1b6741955e811fa58af5369fab369ae95b83591d",
+   "size": 22471
   },
   "docs/VECTOR_ENGINE.md": {
    "sha1": "0443030ff451c79c61fe631ad4038e1335f75ddb",
    "size": 4195
   },
   "docs/KNOWN_ISSUES.md": {
-   "sha1": "24f94510ca74b5a0137f62856099ad483811d0ba",
-   "size": 11776
+   "sha1": "e99e443534dde7e1ab05a2ba60d4fc7ef8d6cf96",
+   "size": 12057
   },
   "docs/NEXT_STEPS.md": {
    "sha1": "6b27e0073c5f63d8b09ca9c9c4f3e482c72a4a02",
@@ -260,6 +260,10 @@
    "sha1": "68ad908452bbbe00a3778176f141438b0438657e",
    "size": 2754
   },
+  "core/src/test/java/com/topz/studio/color/PalettesTest.kt": {
+   "sha1": "3a343af70b7bde580ecfbbea5d76545de35f3de8",
+   "size": 5652
+  },
   "core/src/test/java/com/topz/studio/color/ColorMathTest.kt": {
    "sha1": "2b55e96d346643ff1a8d94050576559231c248c9",
    "size": 5529
@@ -269,8 +273,8 @@
    "size": 12060
   },
   "core/src/main/java/com/topz/studio/document/TopzFile.kt": {
-   "sha1": "5e635ccb2029483ab96c974d9b38fa30311aa770",
-   "size": 11546
+   "sha1": "f827ded3effb8baf4f6826f7fbd32fcb58128104",
+   "size": 12214
   },
   "core/src/main/java/com/topz/studio/document/ImageIO.kt": {
    "sha1": "2ead4aca24d8b31d3a072ae8e1e54f70b43ba636",
@@ -333,8 +337,8 @@
    "size": 2582
   },
   "core/src/main/java/com/topz/studio/drawing/PaintDocument.kt": {
-   "sha1": "ab43dad3a14421c10cb7023e7648318114f8bce5",
-   "size": 24262
+   "sha1": "2e5b51b2feac6d65bdf7178d7701492c386fa63c",
+   "size": 24482
   },
   "core/src/main/java/com/topz/studio/drawing/VectorBrushRender.kt": {
    "sha1": "eeb796e9855af95f76f8b25ecd5a682f4c757edc",
@@ -468,23 +472,29 @@
    "sha1": "5a377b18fed110d332c3d8af158e22434585756c",
    "size": 2729
   },
+  "core/src/main/java/com/topz/studio/color/Palettes.kt": {
+   "sha1": "a8d5cf05f01e6cc6b505692aef0870acd23917fd",
+   "size": 8575
+  },
   "core/src/main/java/com/topz/studio/color/ColorMath.kt": {
    "sha1": "19096f56f674b03defa136a4f2c07f6639e55156",
    "size": 7015
   }
  },
- "total_bytes": 1723348,
- "count": 118,
+ "total_bytes": 1758645,
+ "count": 120,
  "added": [
-  "app/src/main/java/com/topz/studio/workspace/ColorPickerUi.kt",
-  "core/src/main/java/com/topz/studio/color/ColorMath.kt",
-  "core/src/test/java/com/topz/studio/color/ColorMathTest.kt"
+  "core/src/main/java/com/topz/studio/color/Palettes.kt",
+  "core/src/test/java/com/topz/studio/color/PalettesTest.kt"
  ],
  "changed": [
   "README.md",
   "app/build.gradle.kts",
   "app/src/main/assets/lang/fil.tsv",
+  "app/src/main/java/com/topz/studio/workspace/ColorPickerUi.kt",
   "app/src/main/java/com/topz/studio/workspace/WorkspaceActivity.kt",
+  "core/src/main/java/com/topz/studio/document/TopzFile.kt",
+  "core/src/main/java/com/topz/studio/drawing/PaintDocument.kt",
   "docs/CHANGELOG.md",
   "docs/CHECKPOINT.md",
   "docs/CURRENT_PROGRESS.md",

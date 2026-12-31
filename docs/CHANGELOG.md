@@ -1,4 +1,11 @@
 # Changelog
+- 0.33.0 — **Colour palettes, stage 2.** New "Palettes" tab in the colour picker.
+  - **Project palettes:** make, rename, duplicate, delete any number; each swatch can have a **name** and an exact colour (edit the HEX, or replace it with the current colour). Palettes are **saved inside the .topz project** (and its autosave), so they travel with the file.
+  - Touch a swatch to use it; **touch and hold** for rename, edit HEX, replace, duplicate, move earlier / later, delete. **Search** by name or HEX; **sort** by name, hue, lightness or saturation.
+  - **Add** the current colour, or its **tints, shades, dark-to-light run and harmony** colours (complementary, analogous, triadic, split, square); **add colours from the picture** (5 / 8 / 12 / 16 main colours); **ready palettes** (Topz gold and navy, Skin tones, Pastel, Earth, Neon, Greys, Rainbow).
+  - **Import** `.gpl` (GIMP / Krita / Inkscape), `.topzpal` or a plain list of HEX colours; **save as** `.gpl` or `.topzpal` to Download/Topz Studio.
+  - **Undo / redo** (↶ ↷) for palette changes while the picker is open (40 steps).
+  - New pure `Palettes.kt` (Swatch, ColorPalette, PaletteOps, PaletteStore, PaletteIO, PalettePresets).
 - 0.32.0 — **Pro colour picker, stage 1** (painting editor; tap the colour dot).
   - Four ways to choose: **Wheel** (with brightness), **Square** (saturation / brightness square plus hue bar), **Sliders** (RGB, HSL, HSB or CMYK with exact numbers) and **Swatches**; changing any one updates all of them, and the **HEX** box (#RGB, #RRGGBB, #RRGGBBAA, typed or pasted).
   - **Front and Back colours** with a swap button (the back colour is kept between sessions); a **Before** square to compare with the colour you started from (tap it to go back); the **contrast** between front and back with a plain-words reading (WCAG ratio).

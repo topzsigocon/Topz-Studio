@@ -948,3 +948,41 @@ very readable (AAA)	napakalinaw basahin (AAA)
 readable (AA)	malinaw basahin (AA)
 large text only	malalaking titik lang
 low contrast	mababang contrast
+Palettes	Mga palette
+＋ New palette	＋ Bagong palette
+Name of the new palette	Pangalan ng bagong palette
+No palettes yet. Make one, add a ready palette, or import a file. Palettes are saved inside the project.	Wala pang palette. Gumawa, magdagdag ng handang palette, o mag-import ng file. Naka-save ang mga palette sa loob ng proyekto.
+Add a ready palette…	Magdagdag ng handang palette…
+Import a file…	Mag-import ng file…
+From the picture…	Mula sa larawan…
+＋ Add this colour	＋ Idagdag ang kulay na ito
+More ▾	Higit pa ▾
+Search name or #hex	Maghanap ng pangalan o #hex
+Tap a swatch to use it. Touch and hold for rename, edit, move and delete.	Pindutin ang swatch para gamitin. Pindutin nang matagal para sa rename, edit, ilipat at burahin.
+This palette is empty. Use “＋ Add this colour”.	Walang laman ang palette na ito. Gamitin ang “＋ Idagdag ang kulay na ito”.
+Nothing matches.	Walang tumutugma.
+Edit the HEX…	I-edit ang HEX…
+Replace with the current colour	Palitan ng kasalukuyang kulay
+Move earlier	Ilipat nang mas maaga
+Move later	Ilipat nang mas huli
+Name of the swatch	Pangalan ng swatch
+HEX colour	HEX na kulay
+Not a colour: use #RRGGBB	Hindi kulay: gamitin ang #RRGGBB
+Rename palette	Palitan ang pangalan ng palette
+Sort…	Ayusin…
+Add tints, shades or harmony of the current colour…	Magdagdag ng tint, shade o harmony ng kasalukuyang kulay…
+Add colours from the picture…	Magdagdag ng kulay mula sa larawan…
+Import a file (.gpl, .topzpal, HEX list)…	Mag-import ng file (.gpl, .topzpal, listahan ng HEX)…
+Save as .gpl (GIMP)…	I-save bilang .gpl (GIMP)…
+Save as .topzpal…	I-save bilang .topzpal…
+Delete this palette	Burahin ang palette na ito
+Sort by	Ayusin ayon sa
+Tints (7, towards white)	Mga tint (7, papuntang puti)
+Shades (7, towards black)	Mga shade (7, papuntang itim)
+Dark to light (7)	Madilim hanggang maliwanag (7)
+Add to the palette	Idagdag sa palette
+Add a ready palette	Magdagdag ng handang palette
+How many colours?	Ilang kulay?
+The picture has no colours to take	Walang makuhang kulay sa larawan
+No colours found in that file	Walang nakitang kulay sa file na iyon
+Could not save the file	Hindi ma-save ang file

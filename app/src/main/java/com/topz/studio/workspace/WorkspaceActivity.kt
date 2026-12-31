@@ -1593,6 +1593,19 @@ class WorkspaceActivity : AppCompatActivity() {
             override fun recent() = recentColors()
             override fun remember(c: Int) { rememberColor(c) }
             override fun basics() = palette.toList()
+            override fun palettes() = pv.doc.palettes
+            override fun setPalettes(l: List<com.topz.studio.color.ColorPalette>) { pv.doc.palettes = l; markChanged() }
+            override fun pictureColors(n: Int): List<Int> {
+                val full = pv.snapshot()
+                try {
+                    val sc = max(1, max(full.width, full.height) / 200)
+                    val small = Bitmap.createScaledBitmap(full, max(1, full.width / sc), max(1, full.height / sc), true)
+                    val px = IntArray(small.width * small.height); small.getPixels(px, 0, small.width, 0, 0, small.width, small.height)
+                    if (small !== full) small.recycle()
+                    return com.topz.studio.vecedit.ColorQuant.quantize(px, n).palette.toList()
+                } finally { full.recycle() }
+            }
+            override fun pickFile(cb: (Uri) -> Unit) { fileCb = cb; actionFileLauncher.launch(arrayOf("*/*")) }
             override fun pickFromCanvas() { pv.tool = Tool.PICKER; refreshToolStates(); refreshQuick(); msg("Touch the canvas to pick a colour") }
         })
     }

@@ -87,6 +87,8 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
     val layers = ArrayList<PaintLayer>()
     var active = 0
     var paper: Int = Color.WHITE
+    /** Colour palettes of this project (saved in the .topz file). The list and its palettes are never changed in place. */
+    var palettes: List<com.topz.studio.color.ColorPalette> = emptyList()
     val history = History()
     val selection = Selection(w, h)
     private var strokeBuf: Bitmap? = null
@@ -248,7 +250,7 @@ class PaintDocument(val w: Int, val h: Int, withLayer: Boolean = true) {
     /** Independent copy of the pixels and layer settings (no history), e.g. for saving in the background. */
     fun snapshot(): PaintDocument {
         val d = PaintDocument(w, h, false)
-        d.dpi = dpi; d.paper = paper; d.active = active
+        d.dpi = dpi; d.paper = paper; d.active = active; d.palettes = palettes
         for (l in layers) {
             val c = PaintLayer(w, h, l.name, l.bmp.copy(Bitmap.Config.ARGB_8888, true))
             c.restore(l.state())

@@ -24,6 +24,12 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import com.topz.studio.color.ColorMath
+import com.topz.studio.color.ColorPalette
+import com.topz.studio.color.PaletteIO
+import com.topz.studio.color.PaletteOps
+import com.topz.studio.color.PalettePresets
+import com.topz.studio.color.SortBy
+import com.topz.studio.color.Swatch
 import com.topz.studio.vector.ColorWheelView
 import com.topz.studio.vector.FlowLayout
 import kotlin.math.max
@@ -42,6 +48,13 @@ interface ColorHost {
     fun basics(): List<Int>
     /** Close the picker and let the user touch the canvas to take a colour from it. */
     fun pickFromCanvas()
+    /** Palettes of the open project. */
+    fun palettes(): List<ColorPalette>
+    /** Store the changed palettes in the project (it is then marked as changed). */
+    fun setPalettes(l: List<ColorPalette>)
+    /** About [n] main colours of the picture. */
+    fun pictureColors(n: Int): List<Int>
+    fun pickFile(cb: (android.net.Uri) -> Unit)
 }
 
 /** A square of saturation (across) and brightness (down) for one hue, with a hue bar below it. */
@@ -114,6 +127,7 @@ class ColorPickerUi(private val h: ColorHost) {
     private lateinit var wheel: ColorWheelView; private lateinit var bright: SeekBar
     private lateinit var square: SvSquareView
     private lateinit var swatchPage: LinearLayout
+    private lateinit var palettePage: LinearLayout
     private var sliderRows: List<Triple<TextView, SeekBar, Int>> = emptyList()
     private var mode = 0
     private var work = FloatArray(4)
@@ -131,7 +145,7 @@ class ColorPickerUi(private val h: ColorHost) {
     )
 
     fun show() {
-        oldFg = h.fg(); oldBg = h.bg(); editBg = false; cur = oldFg; mode = 0; page = 0
+        oldFg = h.fg(); oldBg = h.bg(); editBg = false; cur = oldFg; mode = 0; page = 0; undoStack.clear(); redoStack.clear(); selected = -1
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(6), dp(14), dp(6)) }
 
         // header: before / foreground / background / swap / HEX
@@ -174,7 +188,7 @@ class ColorPickerUi(private val h: ColorHost) {
             }
             tabViews.add(t); tabs.addView(t, ViewGroup.MarginLayoutParams(WRAP, WRAP).also { it.setMargins(0, dp(2), dp(6), dp(2)) })
         }
-        tab("Wheel", 0); tab("Square", 1); tab("Sliders", 2); tab("Swatches", 3)
+        tab("Wheel", 0); tab("Square", 1); tab("Sliders", 2); tab("Swatches", 3); tab("Palettes", 4)
         col.addView(tabs, LinearLayout.LayoutParams(MATCH, WRAP))
 
         // page 0: wheel + brightness
@@ -208,7 +222,8 @@ class ColorPickerUi(private val h: ColorHost) {
         markModes(); p2.addView(modeRow); p2.addView(sl); buildSliders(sl)
         // page 3: swatches
         swatchPage = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        pages.clear(); pages.addAll(listOf(p0, p1, p2, swatchPage))
+        palettePage = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        pages.clear(); pages.addAll(listOf(p0, p1, p2, swatchPage, palettePage))
         val body = FrameLayout(ctx); pages.forEach { body.addView(it, FrameLayout.LayoutParams(MATCH, WRAP)) }
         col.addView(body, LinearLayout.LayoutParams(MATCH, WRAP))
         col.addView(TextView(ctx).apply {
@@ -240,6 +255,7 @@ class ColorPickerUi(private val h: ColorHost) {
         pages.forEachIndexed { i, v -> v.visibility = if (i == page) View.VISIBLE else View.GONE }
         tabViews.forEachIndexed { i, t -> val on = i == page; t.setTextColor(if (on) Theme.ON_GOLD else Theme.METAL); t.background = box(if (on) Theme.GOLD else Theme.MED_GRAY) }
         if (page == 3) buildSwatches()
+        if (page == 4) buildPalettes()
     }
 
     private fun loadWork(c: Int) {
@@ -344,5 +360,212 @@ class ColorPickerUi(private val h: ColorHost) {
         swatchRow("Tints (towards white)", ColorMath.tints(cur, 7))
         swatchRow("Shades (towards black)", ColorMath.shades(cur, 7))
         swatchRow("Same colour, dark to light", ColorMath.monochrome(cur, 7))
+    }
+
+    // ================= palettes =================
+    private var palIdx = 0
+    private var query = ""
+    private var selected = -1
+    private val undoStack = ArrayList<List<ColorPalette>>()
+    private val redoStack = ArrayList<List<ColorPalette>>()
+
+    private fun pals(): List<ColorPalette> = h.palettes()
+
+    /** Every palette change goes through here: it is stored in the project and can be undone. */
+    private fun change(l: List<ColorPalette>, pick: Int? = null) {
+        if (l == pals()) return
+        undoStack.add(pals()); if (undoStack.size > 40) undoStack.removeAt(0); redoStack.clear()
+        h.setPalettes(l); if (pick != null) palIdx = pick
+        palIdx = palIdx.coerceIn(0, max(0, l.size - 1)); selected = -1
+        buildPalettes()
+    }
+
+    private fun editCurrent(f: (ColorPalette) -> ColorPalette) {
+        val l = pals(); if (palIdx !in l.indices) return
+        change(l.toMutableList().also { it[palIdx] = f(l[palIdx]) })
+    }
+
+    private fun ask(title: String, initial: String, ok: (String) -> Unit) {
+        val et = EditText(ctx).apply { setSingleLine(); setText(initial); setSelectAllOnFocus(true); setTextColor(Theme.WHITE) }
+        val c = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0); addView(et) }
+        trBuilder(ctx).setTitle(title).setView(c).setPositiveButton("OK") { _, _ -> ok(et.text.toString().trim()) }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun chip(label: String, on: Boolean = false, click: () -> Unit) = TextView(ctx).apply {
+        text = Lang.tr(label); textSize = 12f; minHeight = dp(36); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), dp(10), dp(4))
+        setTextColor(if (on) Theme.ON_GOLD else Theme.METAL); background = box(if (on) Theme.GOLD else Theme.MED_GRAY, 8)
+        setOnClickListener { click() }
+    }
+
+    private fun lp2() = ViewGroup.MarginLayoutParams(WRAP, WRAP).also { it.setMargins(0, dp(3), dp(6), dp(3)) }
+
+    private fun buildPalettes() {
+        palettePage.removeAllViews()
+        val l = pals()
+        if (palIdx !in l.indices) palIdx = 0
+        // palette chips
+        val names = FlowLayout(ctx)
+        l.forEachIndexed { i, p -> names.addView(chip("${p.name} (${p.swatches.size})", i == palIdx) { palIdx = i; selected = -1; buildPalettes() }, lp2()) }
+        names.addView(chip("＋ New palette") { ask("Name of the new palette", PaletteOps.uniqueName(l, "Palette ${l.size + 1}")) { n ->
+            change(l + ColorPalette(PaletteOps.uniqueName(l, n)), pick = l.size) } }, lp2())
+        palettePage.addView(names)
+        if (l.isEmpty()) {
+            palettePage.addView(txt("No palettes yet. Make one, add a ready palette, or import a file. Palettes are saved inside the project.", 12f, Theme.MUTED).apply { setPadding(0, dp(8), 0, dp(8)) })
+            val r = FlowLayout(ctx)
+            r.addView(chip("Add a ready palette…") { presetDialog() }, lp2()); r.addView(chip("Import a file…") { importPalette() }, lp2())
+            r.addView(chip("From the picture…") { fromPictureDialog() }, lp2())
+            palettePage.addView(r); return
+        }
+        val p = l[palIdx]
+        // tools
+        val tools = FlowLayout(ctx)
+        tools.addView(chip("＋ Add this colour") { editCurrent { PaletteOps.add(it, cur) } }, lp2())
+        tools.addView(chip("↶") { undoPalette() }.apply { alpha = if (undoStack.isEmpty()) 0.4f else 1f }, lp2())
+        tools.addView(chip("↷") { redoPalette() }.apply { alpha = if (redoStack.isEmpty()) 0.4f else 1f }, lp2())
+        tools.addView(chip("More ▾") { paletteMenu(p) }, lp2())
+        palettePage.addView(tools)
+        palettePage.addView(EditText(ctx).apply {
+            setSingleLine(); hint = Lang.tr("Search name or #hex"); setHintTextColor(Theme.MUTED); setTextColor(Theme.WHITE); textSize = 13f; setText(query)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { val q = s?.toString() ?: ""; if (q != query) { query = q; fillGrid(grid, p) } }
+            })
+        })
+        grid.removeAllViews(); palettePage.addView(grid); fillGrid(grid, p)
+        palettePage.addView(txt("Tap a swatch to use it. Touch and hold for rename, edit, move and delete.", 10f, Theme.MUTED).apply { setPadding(0, dp(6), 0, 0) })
+    }
+
+    private val grid: FlowLayout by lazy { FlowLayout(ctx) }
+
+    private fun fillGrid(g: FlowLayout, p: ColorPalette) {
+        g.removeAllViews()
+        val shown = PaletteOps.search(p, query)
+        if (shown.isEmpty()) { g.addView(txt(if (p.swatches.isEmpty()) "This palette is empty. Use “＋ Add this colour”." else "Nothing matches.", 12f, Theme.MUTED)); return }
+        for (i in shown) {
+            val sw = p.swatches[i]
+            val cell = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+            cell.addView(View(ctx).apply {
+                background = GradientDrawable().apply { setColor(sw.color); cornerRadius = dp(8).toFloat(); setStroke(dp(if (i == selected) 3 else 1), if (i == selected) Theme.GOLD else 0x55808080) }
+            }, LinearLayout.LayoutParams(dp(44), dp(40)))
+            cell.addView(TextView(ctx).apply { text = sw.label; textSize = 8f; setTextColor(Theme.MUTED); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(44), WRAP))
+            cell.contentDescription = "${sw.label} ${ColorMath.toHex(sw.color)}"
+            cell.setOnClickListener { selected = i; set(sw.color, swatchTag); fillGrid(g, p) }
+            cell.setOnLongClickListener { swatchMenu(p, i); true }
+            g.addView(cell, ViewGroup.MarginLayoutParams(WRAP, WRAP).also { it.setMargins(0, dp(4), dp(6), dp(2)) })
+        }
+    }
+
+    private fun undoPalette() { if (undoStack.isEmpty()) return; redoStack.add(pals()); h.setPalettes(undoStack.removeAt(undoStack.size - 1)); selected = -1; buildPalettes() }
+    private fun redoPalette() { if (redoStack.isEmpty()) return; undoStack.add(pals()); h.setPalettes(redoStack.removeAt(redoStack.size - 1)); selected = -1; buildPalettes() }
+
+    private fun swatchMenu(p: ColorPalette, i: Int) {
+        val sw = p.swatches[i]
+        val items = arrayOf("Rename…", "Edit the HEX…", "Replace with the current colour", "Duplicate", "Move earlier", "Move later", "Delete")
+        trBuilder(ctx).setTitle(sw.label).setItems(items) { _, k ->
+            when (k) {
+                0 -> ask("Name of the swatch", sw.name) { n -> editCurrent { PaletteOps.replace(it, i, Swatch(n, sw.color)) } }
+                1 -> ask("HEX colour", ColorMath.toHex(sw.color)) { t -> val c = ColorMath.parseHex(t); if (c == null) toast("Not a colour: use #RRGGBB") else editCurrent { PaletteOps.replace(it, i, Swatch(sw.name, c)) } }
+                2 -> editCurrent { PaletteOps.replace(it, i, Swatch(sw.name, cur)) }
+                3 -> editCurrent { PaletteOps.duplicate(it, i) }
+                4 -> editCurrent { PaletteOps.move(it, i, i - 1) }
+                5 -> editCurrent { PaletteOps.move(it, i, i + 1) }
+                else -> editCurrent { PaletteOps.remove(it, i) }
+            }
+        }.show()
+    }
+
+    private fun toast(m: String) = android.widget.Toast.makeText(ctx, Lang.tr(m), android.widget.Toast.LENGTH_SHORT).show()
+
+    private fun paletteMenu(p: ColorPalette) {
+        val items = arrayOf("Rename…", "Duplicate", "Sort…", "Add tints, shades or harmony of the current colour…", "Add colours from the picture…", "Add a ready palette…",
+            "Import a file (.gpl, .topzpal, HEX list)…", "Save as .gpl (GIMP)…", "Save as .topzpal…", "Delete this palette")
+        trBuilder(ctx).setTitle(p.name).setItems(items) { _, k ->
+            val l = pals()
+            when (k) {
+                0 -> ask("Rename palette", p.name) { n -> if (n.isNotEmpty()) change(l.toMutableList().also { it[palIdx] = p.copy(name = PaletteOps.uniqueName(l.filter { x -> x !== p }, n)) }) }
+                1 -> change(l + p.copy(name = PaletteOps.uniqueName(l, p.name + " copy")), pick = l.size)
+                2 -> sortDialog()
+                3 -> variationDialog()
+                4 -> fromPictureDialog(addToCurrent = true)
+                5 -> presetDialog()
+                6 -> importPalette()
+                7 -> exportPalette(p, "gpl")
+                8 -> exportPalette(p, "topzpal")
+                else -> trBuilder(ctx).setTitle("Delete “${p.name}”?").setPositiveButton("Delete") { _, _ -> change(l.filterIndexed { i, _ -> i != palIdx }) }.setNegativeButton("Cancel", null).show()
+            }
+        }.show()
+    }
+
+    private fun sortDialog() {
+        val by = SortBy.values()
+        trBuilder(ctx).setTitle("Sort by").setItems(by.map { it.label }.toTypedArray()) { _, k -> editCurrent { PaletteOps.sort(it, by[k]) } }.show()
+    }
+
+    private fun variationDialog() {
+        val items = arrayOf("Tints (7, towards white)", "Shades (7, towards black)", "Dark to light (7)") + ColorMath.Harmony.values().map { "Harmony: ${it.label}" }
+        trBuilder(ctx).setTitle("Add to the palette").setItems(items) { _, k ->
+            val add = when (k) {
+                0 -> ColorMath.tints(cur, 7); 1 -> ColorMath.shades(cur, 7); 2 -> ColorMath.monochrome(cur, 7)
+                else -> ColorMath.harmony(cur, ColorMath.Harmony.values()[k - 3])
+            }
+            editCurrent { PaletteOps.addAll(it, add) }
+        }.show()
+    }
+
+    private fun presetDialog() {
+        val names = PalettePresets.all.map { "${it.name} (${it.swatches.size})" }.toTypedArray()
+        val on = BooleanArray(names.size)
+        trBuilder(ctx).setTitle("Add a ready palette").setMultiChoiceItems(names, on) { _, i, c -> on[i] = c }
+            .setPositiveButton("Add") { _, _ ->
+                var l = pals(); val first = l.size
+                PalettePresets.all.forEachIndexed { i, p -> if (on[i]) l = l + p.copy(name = PaletteOps.uniqueName(l, p.name)) }
+                if (l.size > first) change(l, pick = first)
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun fromPictureDialog(addToCurrent: Boolean = false) {
+        val counts = intArrayOf(5, 8, 12, 16)
+        trBuilder(ctx).setTitle("How many colours?").setItems(counts.map { "$it" }.toTypedArray()) { _, k ->
+            val cols = try { h.pictureColors(counts[k]) } catch (e: Throwable) { emptyList() }
+            if (cols.isEmpty()) { toast("The picture has no colours to take"); return@setItems }
+            val l = pals()
+            if (addToCurrent && palIdx in l.indices) editCurrent { PaletteOps.addAll(it, cols) }
+            else change(l + PaletteOps.addAll(ColorPalette(PaletteOps.uniqueName(l, "From the picture")), cols), pick = l.size)
+        }.show()
+    }
+
+    private fun importPalette() {
+        h.pickFile { uri ->
+            try {
+                var name = "Imported"
+                ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: name }
+                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("cannot open")
+                if (bytes.size > 4_000_000) throw IllegalStateException("file too large")
+                val got = PaletteIO.parseAny(name, String(bytes, Charsets.UTF_8))
+                if (got.isEmpty()) { toast("No colours found in that file"); return@pickFile }
+                var l = pals(); val first = l.size
+                for (g in got) l = l + g.copy(name = PaletteOps.uniqueName(l, g.name), swatches = g.swatches.take(2000))
+                change(l.take(200), pick = first)
+                toast("Imported ${got.size} palette${if (got.size == 1) "" else "s"}")
+            } catch (e: Throwable) { toast("Could not read the file: ${e.message ?: e.javaClass.simpleName}") }
+        }
+    }
+
+    /** Writes the palette as a text file into Download/Topz Studio (no picker). */
+    private fun exportPalette(p: ColorPalette, ext: String) {
+        try {
+            val safe = p.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "palette" }
+            val text = if (ext == "gpl") PaletteIO.toGpl(p) else com.topz.studio.color.PaletteStore.encode(listOf(p))
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "$safe.$ext")
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download/Topz Studio")
+            }
+            val coll = android.provider.MediaStore.Downloads.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val uri = ctx.contentResolver.insert(coll, values) ?: throw IllegalStateException("MediaStore refused the file")
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: throw IllegalStateException("cannot write")
+            android.widget.Toast.makeText(ctx, "${Lang.tr("Saved")}: Download/Topz Studio/$safe.$ext", android.widget.Toast.LENGTH_LONG).show()
+        } catch (e: Throwable) { android.widget.Toast.makeText(ctx, "${Lang.tr("Could not save the file")}: ${e.message ?: e.javaClass.simpleName}", android.widget.Toast.LENGTH_LONG).show() }
     }
 }
