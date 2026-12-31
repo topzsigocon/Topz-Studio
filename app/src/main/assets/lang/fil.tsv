@@ -991,3 +991,16 @@ Ready-made palettes	Mga handang palette
 ＋ Add	＋ Idagdag
 Added to this project	Naidagdag sa proyektong ito
 You have no palette of your own yet. Tap a colour below to use it, or tap “＋ Add” to keep a ready palette in this project. Your palettes are saved inside the project.	Wala ka pang sariling palette. Pindutin ang kulay sa ibaba para gamitin, o pindutin ang “＋ Idagdag” para itago ang handang palette sa proyektong ito. Naka-save ang mga palette mo sa loob ng proyekto.
+Colour space	Kulay na espasyo (colour space)
+Use as sRGB	Gamitin bilang sRGB
+Save as .gpl in a colour space…	I-save bilang .gpl sa isang colour space…
+Colour space of the saved values	Colour space ng mga na-save na halaga
+Everything in Topz Studio is kept in sRGB. Choose a colour space to read the current colour in it, or to type a colour that came from it.	Lahat sa Topz Studio ay nasa sRGB. Pumili ng colour space para makita ang kasalukuyang kulay doon, o para mag-type ng kulay na galing doon.
+Current colour in this space	Kasalukuyang kulay sa space na ito
+Type a colour from this space	Mag-type ng kulay mula sa space na ito
+Same as the HEX at the top.	Kapareho ng HEX sa itaas.
+Every sRGB colour fits inside this space, so nothing is lost. The values are what another app set to this space needs.	Kasya ang bawat sRGB na kulay sa space na ito, kaya walang nawawala. Ito ang mga halagang kailangan ng ibang app na naka-set sa space na ito.
+Not a colour. Type #RRGGBB.	Hindi ito kulay. I-type ang #RRGGBB.
+Converted to sRGB exactly.	Eksaktong na-convert sa sRGB.
+Outside sRGB: this colour cannot be shown by the app's working space, so the nearest sRGB colour was used (it will look duller).	Labas sa sRGB: hindi kayang ipakita ng working space ng app ang kulay na ito, kaya ginamit ang pinakamalapit na sRGB (mas malabo ang itsura).
+Not included yet: loading ICC profile files, a true CMYK print proof, and painting in a wide space (the canvas stays sRGB). Palettes can be saved in another space from the Palettes tab (More ▾ → Save as .gpl in a colour space…).	Wala pa: pag-load ng ICC profile file, tunay na CMYK print proof, at pagpinta sa malawak na space (sRGB pa rin ang canvas). Puwedeng i-save ang palette sa ibang space sa Palettes tab (More ▾ → Save as .gpl in a colour space…).

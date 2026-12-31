@@ -25,6 +25,8 @@ import android.widget.SeekBar
 import android.widget.TextView
 import com.topz.studio.color.ColorMath
 import com.topz.studio.color.ColorPalette
+import com.topz.studio.color.ColorSpaces
+import com.topz.studio.color.Space
 import com.topz.studio.color.PaletteIO
 import com.topz.studio.color.PaletteOps
 import com.topz.studio.color.PalettePresets
@@ -188,7 +190,7 @@ class ColorPickerUi(private val h: ColorHost) {
             }
             tabViews.add(t); tabs.addView(t, ViewGroup.MarginLayoutParams(WRAP, WRAP).also { it.setMargins(0, dp(2), dp(6), dp(2)) })
         }
-        tab("Wheel", 0); tab("Square", 1); tab("Sliders", 2); tab("Swatches", 3); tab("Palettes", 4)
+        tab("Wheel", 0); tab("Square", 1); tab("Sliders", 2); tab("Swatches", 3); tab("Palettes", 4); tab("Colour space", 5)
         col.addView(tabs, LinearLayout.LayoutParams(MATCH, WRAP))
 
         // page 0: wheel + brightness
@@ -223,7 +225,8 @@ class ColorPickerUi(private val h: ColorHost) {
         // page 3: swatches
         swatchPage = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         palettePage = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        pages.clear(); pages.addAll(listOf(p0, p1, p2, swatchPage, palettePage))
+        spacePage = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        pages.clear(); pages.addAll(listOf(p0, p1, p2, swatchPage, palettePage, spacePage))
         val body = FrameLayout(ctx); pages.forEach { body.addView(it, FrameLayout.LayoutParams(MATCH, WRAP)) }
         col.addView(body, LinearLayout.LayoutParams(MATCH, WRAP))
         col.addView(TextView(ctx).apply {
@@ -256,6 +259,7 @@ class ColorPickerUi(private val h: ColorHost) {
         tabViews.forEachIndexed { i, t -> val on = i == page; t.setTextColor(if (on) Theme.ON_GOLD else Theme.METAL); t.background = box(if (on) Theme.GOLD else Theme.MED_GRAY) }
         if (page == 3) buildSwatches()
         if (page == 4) buildPalettes()
+        if (page == 5) buildSpace()
     }
 
     private fun loadWork(c: Int) {
@@ -322,9 +326,59 @@ class ColorPickerUi(private val h: ColorHost) {
         val verdict = when { cr >= 7.0 -> "very readable (AAA)"; cr >= 4.5 -> "readable (AA)"; cr >= 3.0 -> "large text only"; else -> "low contrast" }
         info.text = "${Lang.tr(if (editBg) "Editing: Back" else "Editing: Front")}  ·  ${Lang.tr("Contrast front / back")} ${"%.1f".format(cr)} : 1 – ${Lang.tr(verdict)}"
         if (page == 3 && from !== swatchTag) buildSwatches()
+        if (page == 5 && from !== spaceTag) buildSpace()
     }
 
     private val swatchTag = Any()
+    private val spaceTag = Any()
+    private lateinit var spacePage: LinearLayout
+    private var spaceSel = Space.DISPLAY_P3
+    private var spaceTyped = ""
+    private var spaceNote = ""
+    private var spaceWarn = false
+
+    /** Colour space page: read the current colour out in another space, or type a colour that came from one. */
+    private fun buildSpace() {
+        spacePage.removeAllViews()
+        spacePage.addView(txt("Everything in Topz Studio is kept in sRGB. Choose a colour space to read the current colour in it, or to type a colour that came from it.", 11f, Theme.MUTED))
+        val row = FlowLayout(ctx)
+        Space.values().forEach { sp -> row.addView(chip(sp.label, sp == spaceSel) { spaceSel = sp; spaceNote = ""; buildSpace() }, lp2()) }
+        spacePage.addView(row)
+        spacePage.addView(TextView(ctx).apply { text = Lang.tr(spaceSel.label) + ": " + Lang.tr(spaceSel.note); textSize = 11f; setTextColor(Theme.MUTED) })
+        spacePage.addView(txt("Current colour in this space", 12f).apply { setPadding(0, dp(10), 0, dp(2)) })
+        val by = ColorSpaces.bytes(ColorSpaces.fromSrgb(cur, spaceSel))
+        val rd = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        rd.addView(View(ctx).apply { background = box(cur, 6) }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        rd.addView(TextView(ctx).apply { text = "  R ${by[0]}  G ${by[1]}  B ${by[2]}   ${ColorSpaces.hex(by)}"; textSize = 13f; setTextColor(Theme.WHITE) })
+        spacePage.addView(rd)
+        spacePage.addView(txt(if (spaceSel == Space.SRGB) "Same as the HEX at the top." else "Every sRGB colour fits inside this space, so nothing is lost. The values are what another app set to this space needs.", 11f, Theme.MUTED))
+        spacePage.addView(txt("Type a colour from this space", 12f).apply { setPadding(0, dp(12), 0, dp(2)) })
+        val et = EditText(ctx).apply {
+            setSingleLine(); setTextColor(Theme.WHITE); textSize = 14f; hint = "#RRGGBB"; setHintTextColor(Theme.MUTED); setText(spaceTyped)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { spaceTyped = s?.toString() ?: "" }
+            })
+        }
+        val er = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        er.addView(et, LinearLayout.LayoutParams(0, WRAP, 1f))
+        er.addView(chip("Use as sRGB") {
+            val c = ColorMath.parseHex(spaceTyped)
+            if (c == null) { spaceNote = "Not a colour. Type #RRGGBB."; spaceWarn = true }
+            else {
+                val r = ColorSpaces.toSrgb(ColorMath.r(c), ColorMath.g(c), ColorMath.b(c), spaceSel)
+                spaceWarn = !r.inGamut
+                spaceNote = if (r.inGamut) "Converted to sRGB exactly." else "Outside sRGB: this colour cannot be shown by the app's working space, so the nearest sRGB colour was used (it will look duller)."
+                set(r.color, spaceTag)
+            }
+            buildSpace()
+        }, lp2())
+        spacePage.addView(er)
+        if (spaceNote.isNotEmpty()) spacePage.addView(txt(spaceNote, 11f, if (spaceWarn) 0xFFE8A030.toInt() else Theme.METAL).apply { setPadding(0, dp(4), 0, 0) })
+        spacePage.addView(txt("Not included yet: loading ICC profile files, a true CMYK print proof, and painting in a wide space (the canvas stays sRGB). Palettes can be saved in another space from the Palettes tab (More ▾ → Save as .gpl in a colour space…).", 10f, Theme.MUTED).apply { setPadding(0, dp(12), 0, 0) })
+    }
 
     private fun swatchRow(title: String, colors: List<Int>) {
         if (colors.isEmpty()) return
@@ -509,7 +563,7 @@ class ColorPickerUi(private val h: ColorHost) {
 
     private fun paletteMenu(p: ColorPalette) {
         val items = arrayOf("Rename…", "Duplicate", "Sort…", "Add tints, shades or harmony of the current colour…", "Add colours from the picture…", "Add a ready palette…",
-            "Import a file (.gpl, .topzpal, HEX list)…", "Save as .gpl (GIMP)…", "Save as .topzpal…", "Delete this palette")
+            "Import a file (.gpl, .topzpal, HEX list)…", "Save as .gpl (GIMP)…", "Save as .topzpal…", "Save as .gpl in a colour space…", "Delete this palette")
         trBuilder(ctx).setTitle(p.name).setItems(items) { _, k ->
             val l = pals()
             when (k) {
@@ -522,6 +576,7 @@ class ColorPickerUi(private val h: ColorHost) {
                 6 -> importPalette()
                 7 -> exportPalette(p, "gpl")
                 8 -> exportPalette(p, "topzpal")
+                9 -> trBuilder(ctx).setTitle("Colour space of the saved values").setItems(Space.values().map { it.label }.toTypedArray()) { _, i -> exportPalette(p, "gpl", Space.values()[i]) }.show()
                 else -> trBuilder(ctx).setTitle("Delete “${p.name}”?").setPositiveButton("Delete") { _, _ -> change(l.filterIndexed { i, _ -> i != palIdx }) }.setNegativeButton("Cancel", null).show()
             }
         }.show()
@@ -583,10 +638,10 @@ class ColorPickerUi(private val h: ColorHost) {
     }
 
     /** Writes the palette as a text file into Download/Topz Studio (no picker). */
-    private fun exportPalette(p: ColorPalette, ext: String) {
+    private fun exportPalette(p: ColorPalette, ext: String, space: Space = Space.SRGB) {
         try {
-            val safe = p.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "palette" }
-            val text = if (ext == "gpl") PaletteIO.toGpl(p) else com.topz.studio.color.PaletteStore.encode(listOf(p))
+            val safe = p.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "palette" }.let { if (space == Space.SRGB) it else it + " (" + space.label + ")" }
+            val text = if (ext == "gpl") PaletteIO.toGpl(p, space) else com.topz.studio.color.PaletteStore.encode(listOf(p))
             val values = android.content.ContentValues().apply {
                 put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "$safe.$ext")
                 put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")

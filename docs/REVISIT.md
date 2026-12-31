@@ -98,6 +98,6 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 
 ## AB. Colour picker and palettes (0.32.0 onward)
 - (Stage 2 done in 0.33.0.) Still open: app-wide palette library, swatch alpha, drag to reorder, palette share sheet, Adobe .ase / .aco import, ramp / gradient builder.
-- Stage 3: export in a chosen colour space (sRGB, Display P3, Adobe RGB, Rec. 2020) through the Android ColorSpace API, gamut warning.
+- Stage 3 DONE in 0.34.0 (own maths, not the Android ColorSpace API): colour space tab, gamut warning on typed colours, palette .gpl in another space. Still open: export pictures (PNG/JPEG) tagged with a wide-gamut profile, perceptual gamut mapping instead of clipping, soft-proof view of the canvas.
 - Not possible without a big library: reading ICC profile files and a true CMYK soft-proof. Working in another space than sRGB means changing the painting engine.
 - Alpha / opacity in the picker; use the back colour in tools (gradient end, fill bucket alternative, eraser to back colour); eyedropper loupe; gradient / ramp builder that saves swatches; before / after compare for adjustments; keyboard shortcuts for stylus keyboards.

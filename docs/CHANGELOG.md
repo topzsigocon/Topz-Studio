@@ -1,4 +1,9 @@
 # Changelog
+- 0.34.0 — **Colour palettes, stage 3: colour spaces.**
+  - New **Colour space** tab in the colour picker: choose sRGB, Display P3, Adobe RGB (1998) or Rec. 2020. It shows the current colour as R G B and HEX in that space, and lets you **type a colour that came from that space**; "Use as sRGB" converts it and shows a **gamut warning** when the colour is outside sRGB (it is clipped to the nearest sRGB colour).
+  - Palettes tab → More ▾ → **Save as .gpl in a colour space…**: every value is converted, the file says which space in a comment line, and the file name ends with the space name.
+  - New pure `ColorSpaces.kt` (own matrices and transfer curves, no Android classes). ColorSpacesTest: 8 methods.
+  - Limits (in REVISIT AB): no ICC file loading, no true CMYK proof, the canvas stays sRGB, gamut clipping is plain clipping (no perceptual mapping).
 - 0.33.2 — **Fix: colour swatches were invisible** in the colour picker (Swatches / Palettes / harmony / tints). Cause: the shared FlowLayout measured every child height as "unspecified", so plain colour squares with a set height collapsed to 0. FlowLayout now uses an exact height when the child has one; wrapping children (text chips) behave as before. Not run on a device.
 - 0.33.1 — Ready colours are now visible without any menu. **Swatches** tab: a "Standard colours" grid (greys, then light, pure, medium and dark versions of 12 hues: 84 colours) under Recent and Basics. **Palettes** tab: the seven ready-made palettes (Topz gold and navy, Skin tones, Pastel, Earth, Neon, Greys, Rainbow) are always listed at the bottom; tap a colour to use it, "＋ Add" copies the palette into the project. A project with no palette of its own no longer shows an empty page. ColorMathTest now 9 methods.
 - 0.33.0 — **Colour palettes, stage 2.** New "Palettes" tab in the colour picker.

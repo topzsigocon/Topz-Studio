@@ -1,4 +1,8 @@
-# Current progress — v0.33.2
+# Current progress — v0.34.0
+
+v0.34.0: palette stage 3 (colour spaces). The picker swatch fix of 0.33.2 was confirmed on a device by the user.
+
+# Previous batch — v0.33.2
 
 v0.33.2: swatch visibility fix in FlowLayout (vector/MainActivity.kt). Awaiting device check.
 

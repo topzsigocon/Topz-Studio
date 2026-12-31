@@ -86,10 +86,13 @@ object PaletteStore {
 
 /** Palette files from other programs: GIMP `.gpl` and plain lists of HEX colours. */
 object PaletteIO {
-    fun toGpl(p: ColorPalette): String = buildString {
+    /** [space] other than sRGB writes every value converted to that space and says so in a comment line (GIMP ignores "#" lines). */
+    fun toGpl(p: ColorPalette, space: Space = Space.SRGB): String = buildString {
         append("GIMP Palette\nName: ").append(p.name.replace('\n', ' ')).append("\nColumns: 8\n#\n")
+        if (space != Space.SRGB) append("# Colour space: ").append(space.label).append(" (values converted from sRGB)\n")
         for (s in p.swatches) {
-            append("%3d %3d %3d".format(ColorMath.r(s.color), ColorMath.g(s.color), ColorMath.b(s.color))).append('\t')
+            val v = if (space == Space.SRGB) intArrayOf(ColorMath.r(s.color), ColorMath.g(s.color), ColorMath.b(s.color)) else ColorSpaces.bytes(ColorSpaces.fromSrgb(s.color, space))
+            append("%3d %3d %3d".format(v[0], v[1], v[2])).append('\t')
             append(s.label.replace('\n', ' ')).append('\n')
         }
     }
