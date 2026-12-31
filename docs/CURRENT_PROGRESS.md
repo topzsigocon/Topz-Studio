@@ -1,4 +1,7 @@
-# Current progress — v0.31.0
+# Current progress — v0.32.0
+Pro palette, stage 1 of 3 (owner request Dec 29–30): pure ColorMath (ColorMathTest 8 methods pass on a JVM) and a new colour picker (workspace/ColorPickerUi.kt) replacing the old wheel dialog. Stage 2: project palettes (named, saved in .topz, import / export incl. .gpl). Stage 3: colour-space export (sRGB, Display P3, Adobe RGB, Rec. 2020) and gamut warning. Not run on a device. v0.31.0 notes follow.
+
+# Previous batch — v0.31.0
 Owner tested 0.30.x on device: Actions replay on one layer and the folder batch (12 pictures) both worked. They could not find the results at first (subfolder "Topz Actions" inside the chosen folder). Actions v2 added: skip _edited pictures, JPEG quality, where-saved message + Open folder, ready-made actions, edit step values, save/import action files. Next (owner request): pro-grade colour palette in the painting editor, in stages. v0.30.1 notes follow.
 
 # Previous batch — v0.30.1

@@ -1,4 +1,10 @@
 # Changelog
+- 0.32.0 — **Pro colour picker, stage 1** (painting editor; tap the colour dot).
+  - Four ways to choose: **Wheel** (with brightness), **Square** (saturation / brightness square plus hue bar), **Sliders** (RGB, HSL, HSB or CMYK with exact numbers) and **Swatches**; changing any one updates all of them, and the **HEX** box (#RGB, #RRGGBB, #RRGGBBAA, typed or pasted).
+  - **Front and Back colours** with a swap button (the back colour is kept between sessions); a **Before** square to compare with the colour you started from (tap it to go back); the **contrast** between front and back with a plain-words reading (WCAG ratio).
+  - **Swatches:** recent colours, basics, **harmony** of the current colour (complementary, analogous, triadic, split complementary, square), **tints**, **shades** and a dark-to-light run of the same colour; tap any to use it.
+  - **Pick from the canvas** button (switches to the Pick tool). The picker now sits at the bottom without dimming, so the colour can be judged on the picture.
+  - CMYK is a plain formula, not a printer profile. Alpha is not in the picker (use the brush Opacity). New pure `color/ColorMath.kt` with unit tests.
 - 0.31.0 — **Actions v2.**
   - Folder options before a run: PNG / JPEG / WebP, JPEG quality (50–100, default 92) and **"Skip pictures that are already edited"** (on by default: names ending in `_edited` are left out, so choosing the results folder again does not process them twice).
   - The "Folder done" box now says **where** the files are (e.g. `Pictures/Fotos/Topz Actions`), how many were skipped or failed, and has an **Open folder** button (if the file manager cannot open it, a message names the folder).

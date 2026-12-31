@@ -1579,26 +1579,25 @@ class WorkspaceActivity : AppCompatActivity() {
         prefs.edit().putString("recent", l.take(12).joinToString(",") { Integer.toHexString(it) }).apply()
     }
 
-    private fun colorDialog() {
-        val old = pv.color
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
-        val wheel = ColorWheelView(this).apply { setColor(old) }
-        wheel.onChange = { c -> setColor(c) }
-        col.addView(wheel, lp(MATCH, dp(220)))
-        col.addView(slider("Bright", 0, 100, (wheel.value * 100).roundToInt()) { wheel.setValue(it / 100f) }, lp(MATCH, WRAP))
-        val quick = FlowLayout(this)
-        for (c in (recentColors() + palette.toList()).distinct().take(20)) {
-            quick.addView(View(this).apply {
-                background = rounded(c, 8)
-                setOnClickListener { wheel.setColor(c); setColor(c) }
-            }, ViewGroup.MarginLayoutParams(dp(32), dp(32)).also { it.setMargins(0, dp(8), dp(6), 0) })
-        }
-        col.addView(quick, lp(MATCH, WRAP))
-        dialog().setTitle("Colour").setView(ScrollView(this).apply { addView(col) })
-            .setPositiveButton("OK") { _, _ -> rememberColor(pv.color) }
-            .setNegativeButton("Cancel") { _, _ -> setColor(old) }
-            .show()
+    /** The second ("back") colour: swapped with the front colour in the colour picker. Kept between sessions. */
+    private var bgColor: Int = 0xFFFFFFFF.toInt()
+
+    private val colorPicker: ColorPickerUi by lazy {
+        bgColor = try { prefs.getString("bg_color", null)?.toLong(16)?.toInt() ?: bgColor } catch (e: Exception) { bgColor }
+        ColorPickerUi(object : ColorHost {
+            override val activity: android.app.Activity get() = this@WorkspaceActivity
+            override fun fg() = pv.color
+            override fun setFg(c: Int) { setColor(c) }
+            override fun bg() = bgColor
+            override fun setBg(c: Int) { bgColor = c; prefs.edit().putString("bg_color", java.lang.Long.toHexString(c.toLong() and 0xFFFFFFFFL)).apply() }
+            override fun recent() = recentColors()
+            override fun remember(c: Int) { rememberColor(c) }
+            override fun basics() = palette.toList()
+            override fun pickFromCanvas() { pv.tool = Tool.PICKER; refreshToolStates(); refreshQuick(); msg("Touch the canvas to pick a colour") }
+        })
     }
+
+    private fun colorDialog() { colorPicker.show() }
 
     // ---- file menu ----
     private fun fileMenu() {
