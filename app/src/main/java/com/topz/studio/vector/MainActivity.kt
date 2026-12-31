@@ -87,7 +87,7 @@ class FlowLayout(ctx: Context) : ViewGroup(ctx) {
         for (i in 0 until childCount) {
             val c = getChildAt(i); if (c.visibility == GONE) continue
             val lp = c.layoutParams as ViewGroup.MarginLayoutParams
-            c.measure(getChildMeasureSpec(wSpec, 0, lp.width), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            c.measure(getChildMeasureSpec(wSpec, 0, lp.width), if (lp.height >= 0) MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             val w = c.measuredWidth + lp.leftMargin + lp.rightMargin; val h = c.measuredHeight + lp.topMargin + lp.bottomMargin
             if (x > 0 && x + w > maxW) { widest = max(widest, x); x = 0; y += rowH; rowH = 0 }
             xs[i] = x; ys[i] = y; x += w; rowH = max(rowH, h)
