@@ -1025,3 +1025,17 @@ This file is too small to be the model.	Masyadong maliit ang file para maging mo
 This file is too big (the model should be about 4.6 MB).	Masyadong malaki ang file (mga 4.6 MB dapat ang model).
 Cannot read the file.	Hindi mabasa ang file.
 This is not u2netp: the model must take a 320 × 320 colour picture.	Hindi ito u2netp: dapat tumanggap ang model ng 320 × 320 na kulay na picture.
+Look	Tingnan
+Add +	Dagdag +
+Remove −	Alisin −
+Undo edit	I-undo ang ayos
+Clear edits	Burahin ang mga ayos
+Touch the picture to fix it by hand	Hawakan ang picture para ayusin nang mano-mano
+Edge	Gilid
+Clean up	Linisin
+Selection mode	Mode ng selection
+Brush size	Laki ng brush
+Snap to picture edges, px (0 = off)	Sumunod sa gilid ng picture, px (0 = patay)
+Fill holes up to (% of subject, 0 = off)	Punan ang butas hanggang (% ng bagay, 0 = patay)
+Remove small pieces (% of the biggest, 0 = off)	Alisin ang maliliit na piraso (% ng pinakamalaki, 0 = patay)
+Working…	Gumagawa…

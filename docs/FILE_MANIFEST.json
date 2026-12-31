@@ -13,8 +13,8 @@
    "size": 8733
   },
   "README.md": {
-   "sha1": "d035cfe708c9261e5189286a540b3d8e21a321ce",
-   "size": 15027
+   "sha1": "e451cd9d8657cd1f167ba7670740ae80b4a4cf96",
+   "size": 15183
   },
   ".gitignore": {
    "sha1": "e2ef45f73978f6b16630c218dab704a13f35f568",
@@ -37,7 +37,7 @@
    "size": 3668
   },
   "app/build.gradle.kts": {
-   "sha1": "fc4bf9a303c271659523830398fe0c071248f7a3",
+   "sha1": "592198350b73031fb2265bae47003cf2a0db16bb",
    "size": 1969
   },
   "app/src/main/AndroidManifest.xml": {
@@ -65,8 +65,8 @@
    "size": 115625
   },
   "app/src/main/java/com/topz/studio/workspace/SubjectUi.kt": {
-   "sha1": "d8b24e57bb8b71d37923c37d8ffaf3b5221dce7d",
-   "size": 12118
+   "sha1": "9ced16bdf000d5ab0ba82ee6ee408722a2c9e678",
+   "size": 17861
   },
   "app/src/main/java/com/topz/studio/workspace/Timelapse.kt": {
    "sha1": "d5282fbf113d179249b39a714a70251c645f3e40",
@@ -93,8 +93,8 @@
    "size": 123874
   },
   "app/src/main/assets/lang/fil.tsv": {
-   "sha1": "b93296da74920b2245b1603cc0ed7c985f046ceb",
-   "size": 50620
+   "sha1": "fa1aa72f22a8455dcf3f088cd4a9cdf6cf0ca4f1",
+   "size": 51200
   },
   "app/src/main/res/drawable-nodpi/ic_fg.png": {
    "sha1": "c15c002849902258eb884b959fe35e89ff5e2d57",
@@ -169,7 +169,7 @@
    "size": 733
   },
   "docs/CHECKPOINT.md": {
-   "sha1": "6a4e007fd6759e2c4b56cad574fccf35653d5ee3",
+   "sha1": "4085ae1af6bdd7709a2a733d0d20a1d160207508",
    "size": 163
   },
   "docs/PROJECT_OVERVIEW.md": {
@@ -177,28 +177,28 @@
    "size": 679
   },
   "docs/CURRENT_PROGRESS.md": {
-   "sha1": "d98d67803a299885d8c7e6e4dec5a929d1dea4b2",
-   "size": 22028
+   "sha1": "0df41c1d33308bb7fdb4fea0610b22ff6e06f29a",
+   "size": 22205
   },
   "docs/TEST_REPORT.md": {
-   "sha1": "52052ea06d48da983aa5b457181c63ce84614636",
-   "size": 26136
+   "sha1": "a1e108b6116faf28fa2bb65e1570e06f5ef208ec",
+   "size": 26507
   },
   "docs/ARCHITECTURE.md": {
    "sha1": "a8f7b5e47313fd7fb7b9d8fbbf0e8a8689385e15",
    "size": 601
   },
   "docs/CHANGELOG.md": {
-   "sha1": "42dfdcfb8aa550223667dc0aa4ad7cc79f91a146",
-   "size": 25392
+   "sha1": "b2d04c3aa8a79eb611347efe8a4ea2d7a476bac9",
+   "size": 26243
   },
   "docs/VECTOR_ENGINE.md": {
    "sha1": "0443030ff451c79c61fe631ad4038e1335f75ddb",
    "size": 4195
   },
   "docs/KNOWN_ISSUES.md": {
-   "sha1": "7f1f5927b776e067430ca1ebf4d31c0bd0e473ad",
-   "size": 12771
+   "sha1": "5f16839cd5982b6540a20d6b2ffb777242dd4e75",
+   "size": 13017
   },
   "docs/NEXT_STEPS.md": {
    "sha1": "6b27e0073c5f63d8b09ca9c9c4f3e482c72a4a02",
@@ -209,8 +209,8 @@
    "size": 453
   },
   "core/src/test/java/com/topz/studio/subject/SubjectMaskTest.kt": {
-   "sha1": "b04c8860fda6c3cbd8a217b7d400a035aa981f2d",
-   "size": 2919
+   "sha1": "554b7d1ca99efaccf1339bb23e0ee00ee9427ef3",
+   "size": 5499
   },
   "core/src/test/java/com/topz/studio/drawing/FxTest.kt": {
    "sha1": "cf950be9fe42dea88c5d706135a593a66ca9d3b8",
@@ -301,8 +301,8 @@
    "size": 3595
   },
   "core/src/main/java/com/topz/studio/subject/SubjectMask.kt": {
-   "sha1": "fa01ca102a0d684f49bcc0e6f2a5ae1fe2ed4536",
-   "size": 7071
+   "sha1": "09b2228f622b4932fb93730c5cb41d74311245b2",
+   "size": 14071
   },
   "core/src/main/java/com/topz/studio/theme/ThemePalette.kt": {
    "sha1": "1c2b7537304641b70990bb72c3c14df4b4c26c4c",
@@ -501,25 +501,20 @@
    "size": 7586
   }
  },
- "total_bytes": 1809449,
+ "total_bytes": 1827153,
  "count": 125,
- "added": [
-  "app/src/main/java/com/topz/studio/workspace/SubjectUi.kt",
-  "core/src/main/java/com/topz/studio/subject/SubjectMask.kt",
-  "core/src/test/java/com/topz/studio/subject/SubjectMaskTest.kt"
- ],
+ "added": [],
  "changed": [
   "README.md",
   "app/build.gradle.kts",
   "app/src/main/assets/lang/fil.tsv",
-  "app/src/main/java/com/topz/studio/workspace/PaintView.kt",
-  "app/src/main/java/com/topz/studio/workspace/WorkspaceActivity.kt",
-  "core/src/main/java/com/topz/studio/drawing/Selection.kt",
+  "app/src/main/java/com/topz/studio/workspace/SubjectUi.kt",
+  "core/src/main/java/com/topz/studio/subject/SubjectMask.kt",
+  "core/src/test/java/com/topz/studio/subject/SubjectMaskTest.kt",
   "docs/CHANGELOG.md",
   "docs/CHECKPOINT.md",
   "docs/CURRENT_PROGRESS.md",
   "docs/KNOWN_ISSUES.md",
-  "docs/REVISIT.md",
   "docs/TEST_REPORT.md"
  ],
  "removed": []

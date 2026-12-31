@@ -38,3 +38,5 @@
 - Colour spaces (0.34.0): conversion uses fixed matrices (D65) and plain clipping; Adobe RGB uses gamma 2.2 and Rec. 2020 the BT.2020 curve; no ICC profiles; only palettes and typed colours use other spaces (the canvas and exported pictures stay sRGB). Not run on a device.
 
 - Select subject (0.35.0): u2netp is a small general model: rough edges on hair and fine detail, may pick the wrong object when several compete, and sees only the flattened visible picture at up to 1024 px (the selection is stretched to the canvas). The model must be imported once (no download). ONNX Runtime adds about 15 MB. Speed on a Snapdragon 665 is unmeasured. Compile and device behaviour of the ONNX Runtime calls are untested.
+
+- Select subject refinement (0.35.1): edge snap uses brightness only; hand edits use round dabs on a 1024 px working picture (not edge-aware); the preview during a stroke is approximate until the finger lifts; no zoom inside the refine preview.

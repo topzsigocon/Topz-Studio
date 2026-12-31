@@ -1,4 +1,10 @@
 # Changelog
+- 0.35.1 — **Select subject refinement** (after the first device test: smooth, but it needed refining).
+  - **Snap to picture edges** (guided filter): the soft edge of the model follows the real edges of the picture (hair, outlines), 0–12 px.
+  - **Fill holes** (holes up to a % of the subject) and **Remove small pieces** (pieces smaller than a % of the biggest) — both 0 = off.
+  - **Fix it by hand:** touch the preview with **Add +** or **Remove −** (brush size slider); strokes are kept in order, with **Undo edit** and **Clear edits**. Hand edits always win over the automatic steps.
+  - The preview is bigger (260 dp, 480 px) and the heavy steps run in the background, only when a slider is released.
+  - Pure maths added to `SubjectMask` (guided, fillHoles, removeSpecks, base, stamp, applyEdits, last); SubjectMaskTest now 11 methods.
 - 0.35.0 — **Package 16: offline Select subject.**
   - Selection tool bar → **Select subject**. The first time, the app asks for the model file `u2netp.onnx` (U²-Net portable, about 4.6 MB, Apache-2.0) — choose it once; it is copied into the app's private folder and checked (it must open and take a 320 × 320 colour picture). No internet is used, ever.
   - The model finds the main subject of the visible picture (all visible layers). A refine screen shows it in red over the picture with **Threshold**, **Grow / shrink**, **Soft edge** and **New / Add / Subtract**; "Select" makes the selection (undoable like any selection). **Refine subject…** reopens the last result. Invert gives the background.

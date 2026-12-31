@@ -62,4 +62,48 @@ class SubjectMaskTest {
         val c = SubjectMask.coverage(r)
         assertTrue("half", Math.abs(c - 0.5f) < 0.01f)
     }
+
+    @Test fun guidedFilterSnapsTheEdgeToThePicture() {
+        val w = 100; val h = 40
+        val guide = ByteArray(w * h) { if ((it % w) < 50) 0 else 255.toByte() }      // sharp edge at x = 50
+        val cov = ByteArray(w * h) { val x = it % w; (255 * (1f / (1f + Math.exp(-(x - 46) / 2.0))).toFloat()).toInt().toByte() } // soft edge centred at 46
+        val g = SubjectMask.guided(cov, guide, w, h, 6)
+        var edge = -1; for (x in 0 until w) if ((g[20 * w + x].toInt() and 255) >= 128) { edge = x; break }
+        var edge0 = -1; for (x in 0 until w) if ((cov[20 * w + x].toInt() and 255) >= 128) { edge0 = x; break }
+        assertTrue("moved towards 50: " + edge0 + " -> " + edge, edge >= 49 && edge <= 51 && edge0 <= 47)
+    }
+
+    @Test fun holesAndSpecks() {
+        val w = 30; val h = 30
+        val a = ByteArray(w * h)
+        for (y in 5..24) for (x in 5..24) a[y * w + x] = 255.toByte()
+        for (y in 12..13) for (x in 12..13) a[y * w + x] = 0          // 4 px hole inside
+        a[1 * w + 1] = 255.toByte(); a[1 * w + 2] = 255.toByte()      // 2 px speck outside
+        val f = SubjectMask.fillHoles(a, w, h, 5)
+        assertTrue("hole filled", (f[12 * w + 12].toInt() and 255) == 255)
+        assertTrue("outside untouched", (f[0].toInt() and 255) == 0)
+        assertTrue("off keeps hole", (SubjectMask.fillHoles(a, w, h, 0)[12 * w + 12].toInt() and 255) == 0)
+        val r = SubjectMask.removeSpecks(a, w, h, 5)
+        assertTrue("speck gone", (r[1 * w + 1].toInt() and 255) == 0)
+        assertTrue("subject kept", (r[10 * w + 10].toInt() and 255) == 255)
+    }
+
+    @Test fun editsOverrideAndStampIsRound() {
+        val w = 20; val h = 20
+        val mask = ByteArray(w * h) { if ((it % w) < 10) 255.toByte() else 0 }
+        val e = ByteArray(w * h)
+        SubjectMask.stamp(e, w, h, 15, 10, 3, 1); SubjectMask.stamp(e, w, h, 3, 10, 2, 2)
+        val m = SubjectMask.applyEdits(mask, e)
+        assertTrue("added", (m[10 * w + 15].toInt() and 255) == 255)
+        assertTrue("corner of the dab stays out", (m[8 * w + 18].toInt() and 255) == 0)
+        assertTrue("removed", (m[10 * w + 3].toInt() and 255) == 0)
+        assertTrue("untouched", (m[2 * w + 2].toInt() and 255) == 255)
+    }
+
+    @Test fun baseWithEverythingOffEqualsThreshold() {
+        val w = 16; val h = 16
+        val cov = ByteArray(w * h) { if ((it % w) < 8) 200.toByte() else 30 }
+        val b = SubjectMask.base(cov, null, w, h, SubjectMask.Params(50, 0, 0, 0, 0, 0))
+        assertTrue("same as threshold", b.contentEquals(SubjectMask.threshold(cov, 127)))
+    }
 }

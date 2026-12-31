@@ -1,4 +1,8 @@
-# Current progress — v0.35.0
+# Current progress — v0.35.1
+
+v0.35.1: Select subject refinement (edge snap, holes, specks, hand edits). 0.35.0 was tested on the phone by the user: smooth, needed refinement.
+
+# Previous batch — v0.35.0
 
 v0.35.0: package 16 (Select subject, u2netp via ONNX Runtime). Needs a device test: model import, speed on the OPPO A72 (Snapdragon 665, 4 GB), quality on real photos.
 

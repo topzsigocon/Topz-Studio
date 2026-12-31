@@ -117,4 +117,125 @@ object SubjectMask {
 
     /** Share of the picture covered (0..1); used to tell the user when nothing or everything was found. */
     fun coverage(a: ByteArray): Float { var s = 0L; for (v in a) s += v.toInt() and 255; return if (a.isEmpty()) 0f else s / (255f * a.size) }
+
+    // ---- refinement (v0.35.1): snap to edges, holes, specks, hand edits ----
+
+    /** All the refine settings in one place. holes / specks are percentages, 0 = off; snap is the guided-filter radius in pixels, 0 = off. */
+    class Params(val threshold: Int = 50, val snap: Int = 3, val holes: Int = 2, val specks: Int = 3, val grow: Int = 0, val feather: Int = 2)
+
+    /** Brightness of each ARGB pixel (0..255); transparent pixels count as white paper. */
+    fun luma(px: IntArray): ByteArray = ByteArray(px.size) {
+        val p = px[it]; val a = (p ushr 24) / 255f
+        val y = (0.299f * ((p shr 16) and 255) + 0.587f * ((p shr 8) and 255) + 0.114f * (p and 255)) * a + 255f * (1 - a)
+        (y + 0.5f).toInt().coerceIn(0, 255).toByte()
+    }
+
+    private fun boxMean(src: FloatArray, w: Int, h: Int, r: Int): FloatArray {
+        val tmp = FloatArray(src.size); val out = FloatArray(src.size)
+        for (y in 0 until h) {
+            var sum = 0f; val row = y * w
+            for (x in 0..min(r, w - 1)) sum += src[row + x]
+            for (x in 0 until w) {
+                val lo = max(0, x - r); val hi = min(w - 1, x + r)
+                tmp[row + x] = sum / (hi - lo + 1)
+                if (x + r + 1 < w) sum += src[row + x + r + 1]
+                if (x - r >= 0) sum -= src[row + x - r]
+            }
+        }
+        for (x in 0 until w) {
+            var sum = 0f
+            for (y in 0..min(r, h - 1)) sum += tmp[y * w + x]
+            for (y in 0 until h) {
+                val lo = max(0, y - r); val hi = min(h - 1, y + r)
+                out[y * w + x] = sum / (hi - lo + 1)
+                if (y + r + 1 < h) sum += tmp[(y + r + 1) * w + x]
+                if (y - r >= 0) sum -= tmp[(y - r) * w + x]
+            }
+        }
+        return out
+    }
+
+    /** Guided filter (He et al.): makes the soft mask follow the edges of the picture (grey [guide]) within about [r] pixels. */
+    fun guided(cov: ByteArray, guide: ByteArray, w: Int, h: Int, r: Int, eps: Float = 0.004f): ByteArray {
+        if (r <= 0) return cov.copyOf()
+        val n = w * h
+        val i = FloatArray(n) { (guide[it].toInt() and 255) / 255f }
+        val p = FloatArray(n) { (cov[it].toInt() and 255) / 255f }
+        val mi = boxMean(i, w, h, r); val mp = boxMean(p, w, h, r)
+        val ii = boxMean(FloatArray(n) { i[it] * i[it] }, w, h, r); val ip = boxMean(FloatArray(n) { i[it] * p[it] }, w, h, r)
+        val a = FloatArray(n); val b = FloatArray(n)
+        for (k in 0 until n) { val v = ii[k] - mi[k] * mi[k]; val c = ip[k] - mi[k] * mp[k]; a[k] = c / (v + eps); b[k] = mp[k] - a[k] * mi[k] }
+        val ma = boxMean(a, w, h, r); val mb = boxMean(b, w, h, r)
+        return ByteArray(n) { ((ma[it] * i[it] + mb[it]).coerceIn(0f, 1f) * 255f + 0.5f).toInt().toByte() }
+    }
+
+    /** Connected pieces (4 neighbours) of the pixels where [on] is true: labels (0 = not part of any piece, pieces numbered from 1) and each piece's area (index = label). */
+    private fun pieces(on: BooleanArray, w: Int, h: Int, labels: IntArray): IntArray {
+        val areas = ArrayList<Int>(); areas.add(0)
+        val stack = IntArray(on.size)
+        for (s in on.indices) {
+            if (!on[s] || labels[s] != 0) continue
+            val id = areas.size; var sp = 0; var area = 0
+            stack[sp++] = s; labels[s] = id
+            while (sp > 0) {
+                val q = stack[--sp]; area++
+                val x = q % w; val y = q / w
+                if (x > 0 && on[q - 1] && labels[q - 1] == 0) { labels[q - 1] = id; stack[sp++] = q - 1 }
+                if (x < w - 1 && on[q + 1] && labels[q + 1] == 0) { labels[q + 1] = id; stack[sp++] = q + 1 }
+                if (y > 0 && on[q - w] && labels[q - w] == 0) { labels[q - w] = id; stack[sp++] = q - w }
+                if (y < h - 1 && on[q + w] && labels[q + w] == 0) { labels[q + w] = id; stack[sp++] = q + w }
+            }
+            areas.add(area)
+        }
+        return areas.toIntArray()
+    }
+
+    /** Fills holes inside the subject that are no bigger than [maxPercent] % of the subject's area (0 = off). */
+    fun fillHoles(a: ByteArray, w: Int, h: Int, maxPercent: Int): ByteArray {
+        if (maxPercent <= 0) return a.copyOf()
+        val fg = BooleanArray(a.size) { (a[it].toInt() and 255) >= 128 }
+        val subject = fg.count { it }
+        if (subject == 0) return a.copyOf()
+        val bg = BooleanArray(a.size) { !fg[it] }
+        val labels = IntArray(a.size); val areas = pieces(bg, w, h, labels)
+        val touchesEdge = BooleanArray(areas.size)
+        for (x in 0 until w) { touchesEdge[labels[x]] = true; touchesEdge[labels[(h - 1) * w + x]] = true }
+        for (y in 0 until h) { touchesEdge[labels[y * w]] = true; touchesEdge[labels[y * w + w - 1]] = true }
+        val limit = subject.toLong() * maxPercent / 100
+        return ByteArray(a.size) { k -> val l = labels[k]; if (fg[k]) a[k] else if (l > 0 && !touchesEdge[l] && areas[l] <= limit) 255.toByte() else a[k] }
+    }
+
+    /** Removes separate pieces smaller than [minPercentOfBiggest] % of the biggest piece (0 = off). */
+    fun removeSpecks(a: ByteArray, w: Int, h: Int, minPercentOfBiggest: Int): ByteArray {
+        if (minPercentOfBiggest <= 0) return a.copyOf()
+        val fg = BooleanArray(a.size) { (a[it].toInt() and 255) >= 128 }
+        val labels = IntArray(a.size); val areas = pieces(fg, w, h, labels)
+        var big = 0; for (i in 1 until areas.size) if (areas[i] > big) big = areas[i]
+        if (big == 0) return a.copyOf()
+        val limit = big.toLong() * minPercentOfBiggest / 100
+        return ByteArray(a.size) { k -> val l = labels[k]; if (l > 0 && areas[l] < limit) 0 else a[k] }
+    }
+
+    /** Snap to edges, cut at the threshold, then fill holes and remove specks. Heavy: do it when a slider is released. */
+    fun base(cov: ByteArray, guide: ByteArray?, w: Int, h: Int, p: Params): ByteArray {
+        val soft = if (guide != null && p.snap > 0) guided(cov, guide, w, h, p.snap) else cov
+        val t = (p.threshold.coerceIn(1, 99) * 255 / 100).coerceIn(1, 254)
+        return removeSpecks(fillHoles(threshold(soft, t), w, h, p.holes), w, h, p.specks)
+    }
+
+    /** Hand edits: 0 = leave, 1 = force selected, 2 = force not selected. */
+    fun applyEdits(mask: ByteArray, edits: ByteArray): ByteArray =
+        ByteArray(mask.size) { when (edits[it].toInt()) { 1 -> 255.toByte(); 2 -> 0; else -> mask[it] } }
+
+    /** Paints a round dab of [value] (1 or 2) into [edits]. */
+    fun stamp(edits: ByteArray, w: Int, h: Int, cx: Int, cy: Int, r: Int, value: Int) {
+        val r2 = r * r
+        for (y in max(0, cy - r)..min(h - 1, cy + r)) for (x in max(0, cx - r)..min(w - 1, cx + r)) {
+            val dx = x - cx; val dy = y - cy
+            if (dx * dx + dy * dy <= r2) edits[y * w + x] = value.toByte()
+        }
+    }
+
+    /** Last steps: grow / shrink, then soft edge. */
+    fun last(edited: ByteArray, w: Int, h: Int, p: Params): ByteArray = feather(grow(edited, w, h, p.grow), w, h, p.feather)
 }
