@@ -1175,7 +1175,11 @@ class WorkspaceActivity : AppCompatActivity() {
             .setNegativeButton("Cancel", null).show()
     }
 
-    private var libCategory = "All"
+    /** The brush library shows one group at a time (there is no "All" list: it made the app slow with many brushes). */
+    private var libCategory = ""
+    private var libLimit = 24
+    private var libLastCat = ""
+    private fun firstCategory() = BrushLibrary.builtInCategories.firstOrNull() ?: BrushGroups.DEFAULT
     /** Group being exported by the next export (null = all custom brushes). */
     private var exportGroup: String? = null
 
@@ -1202,8 +1206,10 @@ class WorkspaceActivity : AppCompatActivity() {
         val manage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun fill() {
             list.removeAllViews()
-            if (libCategory != "All" && BrushLibrary.categories.none { it == libCategory } && !isUserGroup(libCategory)) libCategory = "All"
-            val shown = BrushLibrary.presets.filter { libCategory == "All" || it.category.equals(libCategory, true) }
+            if (libCategory.isEmpty() || (BrushLibrary.categories.none { it == libCategory } && !isUserGroup(libCategory))) libCategory = firstCategory()
+            if (libLastCat != libCategory) { libLastCat = libCategory; libLimit = 24 }
+            val all = BrushLibrary.presets.filter { it.category.equals(libCategory, true) }
+            val shown = all.take(libLimit)
             manage.removeAllViews()
             if (isUserGroup(libCategory)) {
                 val g = libCategory
@@ -1218,10 +1224,10 @@ class WorkspaceActivity : AppCompatActivity() {
                     }, mlp(0, dp(4), dp(6), 0))
                     mrow.addView(chip("Delete group") {
                         val n = BrushLibrary.brushesIn(g).size
-                        if (n == 0) { BrushLibrary.deleteGroup(g, false); libCategory = "All"; saveBrushes(); dlg?.dismiss(); brushLibraryDialog() }
+                        if (n == 0) { BrushLibrary.deleteGroup(g, false); libCategory = firstCategory(); saveBrushes(); dlg?.dismiss(); brushLibraryDialog() }
                         else dialog().setTitle("Delete \"$g\"?").setMessage("The group has $n brush(es).")
-                            .setPositiveButton("Move to Custom") { _, _ -> BrushLibrary.deleteGroup(g, false); libCategory = "All"; saveBrushes(); dlg?.dismiss(); brushLibraryDialog() }
-                            .setNeutralButton("Delete brushes too") { _, _ -> BrushLibrary.deleteGroup(g, true); libCategory = "All"; saveBrushes(); dlg?.dismiss(); brushLibraryDialog() }
+                            .setPositiveButton("Move to Custom") { _, _ -> BrushLibrary.deleteGroup(g, false); libCategory = firstCategory(); saveBrushes(); dlg?.dismiss(); brushLibraryDialog() }
+                            .setNeutralButton("Delete brushes too") { _, _ -> BrushLibrary.deleteGroup(g, true); libCategory = firstCategory(); saveBrushes(); dlg?.dismiss(); brushLibraryDialog() }
                             .setNegativeButton("Cancel", null).show()
                     }, mlp(0, dp(4), dp(6), 0))
                 }
@@ -1259,6 +1265,7 @@ class WorkspaceActivity : AppCompatActivity() {
                 }
                 list.addView(row, lp(MATCH, WRAP).also { it.setMargins(0, dp(3), 0, 0) })
             }
+            if (all.size > shown.size) list.addView(chip("Show 24 more (" + (all.size - shown.size) + " left)") { libLimit += 24; fill() }, lp(WRAP, WRAP).also { it.setMargins(0, dp(8), 0, 0) })
         }
         // Categories: one scrolling row for the built-in ones (+ Custom), and one button for all the imported / own groups,
         // so a long list of imported sets no longer pushes the brushes off the screen.
@@ -1276,7 +1283,7 @@ class WorkspaceActivity : AppCompatActivity() {
             groupBtn.setTextColor(if (g) Theme.ON_GOLD else Theme.METAL); groupBtn.background = rounded(if (g) Theme.GOLD else Theme.MED_GRAY, 8)
         }
         val scrollRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val builtTabs = listOf("All") + BrushLibrary.builtInCategories + BrushLibrary.userGroups().filter { it.equals(BrushGroups.DEFAULT, true) }
+        val builtTabs = BrushLibrary.builtInCategories + BrushLibrary.userGroups().filter { it.equals(BrushGroups.DEFAULT, true) }
         for (c in builtTabs) {
             val label = if (isUserGroup(c)) c + " (" + BrushLibrary.brushesIn(c).size + ")" else c
             val v = chip(label) { libCategory = c; fill(); markTabs() }

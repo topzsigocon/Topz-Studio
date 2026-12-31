@@ -1,4 +1,7 @@
 # Changelog
+- 0.35.3 — **Brush library without "All"** and **more ready palettes**.
+  - The brush library no longer has an "All" tab. It opens on the first group (Pencil) and shows one group at a time, so only that group's brush previews are drawn (every row draws its own stroke preview; with all 65+ brushes plus imported sets this was slow on a phone). A group with more than 24 brushes shows the first 24 and a "Show 24 more" button. Groups, imported sets, rename / move / export are unchanged.
+  - Ready palettes: now 17 — added Material, Flat UI, Vintage, Retro 70s, Sunset, Ocean, Forest, Autumn, Watercolour, Cyberpunk, Candy, Coffee, Cool greys, Warm greys (they appear in the Palettes tab and in More ▾ → ready palettes).
 - 0.35.2 — **Select subject: hand edits on the canvas itself** (you asked for it: easier when zoomed in).
   - After the subject is found it is drawn in red **on the canvas**; a small panel at the bottom stays out of the way (touches above it reach the canvas). **One finger** adds (+) or removes (−) parts; **two fingers zoom and move** the picture as always.
   - The brush size is in **screen dp**, so the more you zoom in, the finer the brush on the picture.

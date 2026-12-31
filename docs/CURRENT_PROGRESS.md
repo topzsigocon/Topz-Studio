@@ -1,4 +1,8 @@
-# Current progress — v0.35.2
+# Current progress — v0.35.3
+
+v0.35.3: removed the brush library "All" tab (paged by group), 10+ more ready palettes. User confirmed 0.35.2 Select subject on canvas is okay.
+
+# Previous batch — v0.35.2
 
 v0.35.2: Select subject edits on the canvas (PaintView.SubjectPainter + overlay). Not run on a device.
 

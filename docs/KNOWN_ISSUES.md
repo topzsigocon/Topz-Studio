@@ -42,3 +42,5 @@
 - Select subject refinement (0.35.1): edge snap uses brightness only; hand edits use round dabs on a 1024 px working picture (not edge-aware); the preview during a stroke is approximate until the finger lifts; no zoom inside the refine preview.
 
 - Select subject on-canvas editing (0.35.2): the panel covers the lower part of the screen (zoom / move the picture up); the red overlay is drawn from a 1024 px working picture, so at high zoom edges look soft; the hand-edit preview is approximate until the finger lifts; not run on a device.
+
+- Brush library (0.35.3): no "All" list, so a brush must be looked for by group; very large imported sets are paged by 24; previews are still drawn on the UI thread (a cache or background drawing would be the next step if a group is still slow).
