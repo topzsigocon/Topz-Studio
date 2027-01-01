@@ -44,3 +44,5 @@
 - Select subject on-canvas editing (0.35.2): the panel covers the lower part of the screen (zoom / move the picture up); the red overlay is drawn from a 1024 px working picture, so at high zoom edges look soft; the hand-edit preview is approximate until the finger lifts; not run on a device.
 
 - Brush library (0.35.3): no "All" list, so a brush must be looked for by group; very large imported sets are paged by 24; previews are still drawn on the UI thread (a cache or background drawing would be the next step if a group is still slow).
+
+- Transform lift (0.35.4): with a soft-edged selection the outer half of the edge keeps part of the original pixels, and the inner half is removed fully, so a subject moved back exactly in place may show a faint see-through ring. A "keep original" option or true matting of the fringe is the next step if it shows.

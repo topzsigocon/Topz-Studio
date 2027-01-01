@@ -411,7 +411,13 @@ class TransformSession private constructor(
             val inP = Paint().apply { blendMode = BlendMode.DST_IN }
             if (sel != null) fc.drawBitmap(sel, -b.left.toFloat(), -b.top.toFloat(), inP)
             val lc = Canvas(layer.bmp)
-            if (sel != null) lc.drawBitmap(sel, 0f, 0f, Paint().apply { blendMode = BlendMode.DST_OUT })
+            // The soft edge of a selection used to leave (1 - coverage) of the subject behind as a faint ghost outline once the
+            // pixels were moved. The inner half of the soft edge is now taken out completely (coverage x 2, capped); only the outer half,
+            // which is mostly background, keeps a share.
+            if (sel != null) lc.drawBitmap(sel, 0f, 0f, Paint().apply {
+                blendMode = BlendMode.DST_OUT
+                colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(floatArrayOf(1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 2f, 0f)))
+            })
             else lc.drawColor(0, BlendMode.CLEAR)
             return TransformSession(doc, layer, fl, b, rec, sel != null)
         }

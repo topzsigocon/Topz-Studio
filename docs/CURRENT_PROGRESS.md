@@ -1,4 +1,8 @@
-# Current progress — v0.35.3
+# Current progress — v0.35.4
+
+v0.35.4: ghost outline after transforming a soft selection fixed (TransformSession.begin). Next agreed: package 14 rest (MP4 time-lapse, stroke replay) + number boxes on the colour sliders and CMYK/HSV readout.
+
+# Previous batch — v0.35.3
 
 v0.35.3: removed the brush library "All" tab (paged by group), 10+ more ready palettes. User confirmed 0.35.2 Select subject on canvas is okay.
 

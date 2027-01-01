@@ -1,4 +1,5 @@
 # Test report — v0.29.3 (real results only)
+0.35.4: change in TransformSession.begin (Android Bitmap/Canvas code, cannot be unit-tested on a JVM). Syntax check only. NOT run on a device.
 0.35.3: PalettesTest (6 methods) ALL PASS on a JVM with the 17 presets (>= 7 colours each, unique names, survive saving). Syntax check clean on WorkspaceActivity and Palettes. The brush library change is NOT run on a device.
 0.35.2: no new pure logic (SubjectMaskTest unchanged, 11 methods pass). Syntax check clean on SubjectUi and PaintView. The on-canvas painting, overlay, pinch zoom while editing and the non-modal panel are NOT run on a device.
 0.35.1: SubjectMaskTest now 11 methods (added: guided filter moves a soft edge onto the picture edge, holes and specks, hand-edit stamp/override, base with everything off equals threshold): ALL PASS on a JVM. Syntax check clean on SubjectUi. Guide is the grey level of the picture (an edge between two colours of equal brightness is not snapped). UI not run on a device.
