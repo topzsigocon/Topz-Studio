@@ -338,6 +338,54 @@ class PaintView(ctx: Context) : View(ctx) {
         refresh(null); onDocChanged()
     }
 
+    // ---- replay of the drawing from the undo history ----
+    /** True while the drawing is being replayed (the history is walked back to its oldest step and then forward, step by step). */
+    @Volatile var replaying = false
+        private set
+    private var replayLeft = 0
+    private var replayDone: (() -> Unit)? = null
+    private var replayTick: Runnable? = null
+    /** Steps the replay would show (what the undo history still holds). */
+    fun replaySteps(): Int = doc.history.undoCount
+
+    /** Replays the drawing in about [totalMs] milliseconds. [done] runs when it has ended (also after [stopReplay]). Returns false when it cannot start. */
+    fun startReplay(totalMs: Long, done: () -> Unit): Boolean {
+        if (replaying || busy) return false
+        if (transform != null) endTransform(true)
+        cancelStroke()
+        if (doc.history.undoCount < 2) { onMessage("There are not enough steps to replay yet"); return false }
+        replaying = true; busy = true; replayDone = done
+        var back = 0
+        while (doc.history.undo()) back++
+        replayLeft = back
+        refresh(null)
+        val frameMs = 40L
+        val k = maxOf(1, Math.ceil(back.toDouble() / maxOf(1L, totalMs / frameMs)).toInt())
+        val r = object : Runnable {
+            override fun run() {
+                if (!replaying) return
+                var c = 0
+                while (c < k && replayLeft > 0 && doc.history.redo()) { c++; replayLeft-- }
+                refresh(null)
+                if (replayLeft <= 0 || c == 0) stopReplay() else postDelayed(this, frameMs)
+            }
+        }
+        replayTick = r
+        postDelayed(r, 400)
+        return true
+    }
+
+    /** Ends the replay at once: every step still to come is redone, so the drawing is exactly as it was. */
+    fun stopReplay() {
+        if (!replaying) return
+        replayTick?.let { removeCallbacks(it) }; replayTick = null
+        while (replayLeft > 0 && doc.history.redo()) replayLeft--
+        replayLeft = 0
+        replaying = false; busy = false
+        refresh(null); onDocChanged()
+        replayDone?.invoke(); replayDone = null
+    }
+
     fun undo() { if (transform != null) { endTransform(false); return }; cancelStroke(); if (doc.history.undo()) { refresh(null); onDocChanged() } }
     fun redo() { if (transform != null) return; cancelStroke(); if (doc.history.redo()) { refresh(null); onDocChanged() } }
 

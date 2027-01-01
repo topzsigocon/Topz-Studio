@@ -1,4 +1,5 @@
 # Test report — v0.29.3 (real results only)
+0.36.0: VideoMathTest (4 methods: size alignment, time stamps / rates, YUV of white, black, red, blue and transparent, plane sizes) ALL PASS on a JVM. Syntax check clean on Mp4Writer, Timelapse, PaintView, WorkspaceActivity, ColorPickerUi. NOT compiled against the Android media APIs (no SDK); MP4 encoding, replay and the number boxes are NOT run on a device.
 0.35.4: change in TransformSession.begin (Android Bitmap/Canvas code, cannot be unit-tested on a JVM). Syntax check only. NOT run on a device.
 0.35.3: PalettesTest (6 methods) ALL PASS on a JVM with the 17 presets (>= 7 colours each, unique names, survive saving). Syntax check clean on WorkspaceActivity and Palettes. The brush library change is NOT run on a device.
 0.35.2: no new pure logic (SubjectMaskTest unchanged, 11 methods pass). Syntax check clean on SubjectUi and PaintView. The on-canvas painting, overlay, pinch zoom while editing and the non-modal panel are NOT run on a device.

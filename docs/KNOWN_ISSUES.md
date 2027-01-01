@@ -46,3 +46,5 @@
 - Brush library (0.35.3): no "All" list, so a brush must be looked for by group; very large imported sets are paged by 24; previews are still drawn on the UI thread (a cache or background drawing would be the next step if a group is still slow).
 
 - Transform lift (0.35.4): with a soft-edged selection the outer half of the edge keeps part of the original pixels, and the inner half is removed fully, so a subject moved back exactly in place may show a faint see-through ring. A "keep original" option or true matting of the fringe is the next step if it shows.
+
+- MP4 (0.36.0): frames are only 480 px (what the recording keeps), so the video is small; encoders differ between phones (flexible YUV input is used, 16-aligned size); video has no sound. Replay: shows what the undo history holds; every step redraws the canvas, so a big canvas plays slower than asked; the drawing is marked as changed afterwards.

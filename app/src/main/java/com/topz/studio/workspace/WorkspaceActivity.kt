@@ -130,6 +130,7 @@ class WorkspaceActivity : AppCompatActivity() {
     private val subject: SubjectUi by lazy { SubjectUi(this, pv) { cb -> fileCb = cb; actionFileLauncher.launch(arrayOf("*/*")) } }
     private val brushImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importBrushes(uri) }
     private val brushExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportBrushes(uri) }
+    private val mp4ExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportMp4(uri) }
     private val gifExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportGif(uri) }
     private val psdExportLauncher = registerForActivityResult(CreateAny()) { uri -> if (uri != null) exportPsd(uri) }
     private val svgImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importSvg(uri) }
@@ -199,6 +200,7 @@ class WorkspaceActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        pv.stopReplay()          // never leave the drawing half way back in its history
         pv.endTransform(true)
         handler.removeCallbacks(autosaveTask)
         autosave()
@@ -865,13 +867,37 @@ class WorkspaceActivity : AppCompatActivity() {
             }
         })
         col.addView(TextView(this).apply {
-            text = "This recording: ${timelapse.frames} frame(s). Small pictures of the canvas are kept on this device only; the app keeps the last 3 recordings. Export makes an animated GIF."
+            text = "This recording: ${timelapse.frames} frame(s). Small pictures of the canvas are kept on this device only; the app keeps the last 3 recordings. Export makes an animated GIF or an MP4 video."
             setTextColor(Theme.METAL); textSize = 12f; setPadding(0, dp(6), 0, dp(8))
         })
         fun export(sec: Int) { if (timelapse.frames < 2) { msg("Draw a little more first: there are not enough frames yet"); return }; tlSeconds = sec; dlg?.dismiss(); gifExportLauncher.launch("topz-timelapse.gif" to "image/gif") }
         col.addView(chip("Export GIF - short (about 6 s)") { export(6) }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) })
         col.addView(chip("Export GIF - standard (about 12 s)") { export(12) }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) })
         col.addView(chip("Export GIF - long (about 25 s)") { export(25) }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) })
+        fun exportVideo(sec: Int) { if (timelapse.frames < 2) { msg("Draw a little more first: there are not enough frames yet"); return }; tlSeconds = sec; dlg?.dismiss(); mp4ExportLauncher.launch("topz-timelapse.mp4" to "video/mp4") }
+        col.addView(chip("Export MP4 video - short (about 6 s)") { exportVideo(6) }, lp(MATCH, WRAP).also { it.setMargins(0, dp(10), 0, dp(2)) })
+        col.addView(chip("Export MP4 video - standard (about 12 s)") { exportVideo(12) }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) })
+        col.addView(chip("Export MP4 video - long (about 25 s)") { exportVideo(25) }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) })
+        fun replay(sec: Int) {
+            dlg?.dismiss()
+            val steps = pv.replaySteps()
+            var panel: AlertDialog? = null
+            val ok = pv.startReplay(sec * 1000L) { panel?.dismiss() }
+            if (!ok) return
+            val pd = dialog().setTitle("Replaying your drawing").setMessage("$steps step(s) from the undo history. Nothing changes: the drawing ends exactly as it is now.")
+                .setCancelable(false).setNegativeButton("Stop") { _, _ -> pv.stopReplay() }.create()
+            panel = pd
+            pd.show()
+            pd.window?.let { w -> w.setGravity(Gravity.BOTTOM); w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND); w.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL) }
+            if (!pv.replaying) pd.dismiss()
+        }
+        col.addView(TextView(this).apply {
+            text = "Replay: watch your drawing being made again, step by step, from the undo history (only the steps the history still holds)."
+            setTextColor(Theme.METAL); textSize = 12f; setPadding(0, dp(12), 0, dp(4))
+        })
+        col.addView(chip("Replay - fast (about 10 s)") { replay(10) }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) })
+        col.addView(chip("Replay - normal (about 30 s)") { replay(30) }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) })
+        col.addView(chip("Replay - slow (about 60 s)") { replay(60) }, lp(MATCH, WRAP).also { it.setMargins(0, dp(2), 0, dp(2)) })
         col.addView(chip("Clear this recording") { dlg?.dismiss(); timelapse.clearCurrent(); msg("Recording cleared") }, lp(MATCH, WRAP).also { it.setMargins(0, dp(10), 0, dp(2)) })
         dlg = dialog().setTitle("Time-lapse").setView(ScrollView(this).apply { addView(col) }).setPositiveButton("Done", null).show()
     }
@@ -888,6 +914,22 @@ class WorkspaceActivity : AppCompatActivity() {
                 msg("Not enough memory to export")
             } catch (e: Exception) {
                 msg("Export failed: ${e.message}")
+            }
+        }.start()
+    }
+
+    private fun exportMp4(uri: Uri) {
+        msg("Making the video…")
+        val sec = tlSeconds
+        Thread {
+            try {
+                val pfd = contentResolver.openFileDescriptor(uri, "rw") ?: throw IOException("Cannot open the file")
+                val n = pfd.use { timelapse.exportMp4(it.fileDescriptor, sec) }
+                msg(if (n > 0) "Exported the video ($n frames)" else "Nothing to export yet")
+            } catch (e: OutOfMemoryError) {
+                msg("Not enough memory to export")
+            } catch (e: Exception) {
+                msg("Video export failed: ${e.message ?: e.javaClass.simpleName}. The GIF export still works.")
             }
         }.start()
     }
@@ -1934,7 +1976,7 @@ class WorkspaceActivity : AppCompatActivity() {
     }
 
     private fun autosave() {
-        if (pv.transform != null || !changed || !saving.compareAndSet(false, true)) return
+        if (pv.transform != null || pv.replaying || !changed || !saving.compareAndSet(false, true)) return
         val snap = try { pv.doc.snapshot() } catch (e: OutOfMemoryError) { saving.set(false); return }
         changed = false
         val target = autosaveFile

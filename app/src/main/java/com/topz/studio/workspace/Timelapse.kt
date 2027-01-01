@@ -99,5 +99,30 @@ class Timelapse(private val root: File) {
         return written
     }
 
+    /** Waits for pending saves, then writes an MP4 of about [seconds] seconds. Returns the number of frames written (0 = nothing to export). */
+    fun exportMp4(fd: java.io.FileDescriptor, seconds: Int, fps: Int = 24, maxSide: Int = 480): Int {
+        val d = dir ?: return 0
+        io.submit { }.get()
+        val all = files(d)
+        if (all.size < 2) return 0
+        val pick = TimelapseMath.sample(all.size, TimelapseMath.framesFor(seconds, fps))
+        val first = BitmapFactory.decodeFile(all[pick[0]].path) ?: return 0
+        val (w, h) = TimelapseMath.fit(first.width, first.height, maxSide)
+        val mp4 = Mp4Writer(fd, w, h, fps)
+        var written = 0; var ok = false
+        try {
+            for ((n, i) in pick.withIndex()) {
+                val b = if (n == 0) first else BitmapFactory.decodeFile(all[i].path) ?: continue
+                val scaled = if (b.width == w && b.height == h) b else Bitmap.createScaledBitmap(b, w, h, true)
+                mp4.addFrame(scaled, if (n == pick.lastIndex) com.topz.studio.timelapse.VideoMath.holdFrames(1500, fps) else 1)   // the finished picture stays for 1.5 s
+                written++
+                if (scaled !== b) scaled.recycle()
+                b.recycle()
+            }
+            ok = true
+        } finally { mp4.finish(ok) }
+        return written
+    }
+
     companion object { const val MAX = 900; const val KEEP_SESSIONS = 3 }
 }

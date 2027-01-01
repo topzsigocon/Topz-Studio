@@ -1,4 +1,8 @@
-# Current progress — v0.35.4
+# Current progress — v0.36.0
+
+v0.36.0: MP4 time-lapse, history replay, number boxes + CMYK/HSV readout. 0.35.4 (ghost outline fix) confirmed by the user. Needs a device test: MP4 (encoder differences between phones), replay.
+
+# Previous batch — v0.35.4
 
 v0.35.4: ghost outline after transforming a soft selection fixed (TransformSession.begin). Next agreed: package 14 rest (MP4 time-lapse, stroke replay) + number boxes on the colour sliders and CMYK/HSV readout.
 

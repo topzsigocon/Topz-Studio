@@ -281,8 +281,17 @@ class ColorPickerUi(private val h: ColorHost) {
     private fun buildSliders(into: LinearLayout) {
         into.removeAllViews(); loadWork(cur)
         val rows = ArrayList<Triple<TextView, SeekBar, Int>>()
+        val boxes = ArrayList<EditText>()
         chans[mode].forEachIndexed { i, (name, mx) ->
             val label = txt("$name ${work[i].roundToInt()}", 12f).apply { minWidth = dp(64) }
+            // number box: type the exact value
+            val box = EditText(ctx).apply {
+                setSingleLine(); inputType = InputType.TYPE_CLASS_NUMBER; setTextColor(Theme.WHITE); textSize = 13f; gravity = Gravity.CENTER
+                minWidth = dp(52); imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                filters = arrayOf(android.text.InputFilter.LengthFilter(3))
+                setText(work[i].roundToInt().toString())
+            }
+            boxes.add(box)
             val sb = SeekBar(ctx).apply {
                 max = mx; progress = work[i].roundToInt().coerceIn(0, mx)
                 progressTintList = ColorStateList.valueOf(Theme.METAL); thumbTintList = ColorStateList.valueOf(Theme.METAL)
@@ -290,24 +299,40 @@ class ColorPickerUi(private val h: ColorHost) {
                     override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) {
                         if (!u) return
                         work[i] = p.toFloat(); label.text = "$name $p"
+                        updatingNum = true; box.setText(p.toString()); updatingNum = false
                         set(fromWork(), sliderTag, keepWork = true)
                     }
                     override fun onStartTrackingTouch(s: SeekBar?) {}
                     override fun onStopTrackingTouch(s: SeekBar?) {}
                 })
             }
-            val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; addView(label); addView(sb, LinearLayout.LayoutParams(0, WRAP, 1f)) }
+            box.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    if (updatingNum) return
+                    val v = s?.toString()?.toIntOrNull() ?: return
+                    val c = v.coerceIn(0, mx)
+                    work[i] = c.toFloat(); updatingNum = true; sb.progress = c; label.text = "$name $c"; updatingNum = false
+                    set(fromWork(), sliderTag, keepWork = true)
+                }
+            })
+            box.setOnFocusChangeListener { _, focus -> if (!focus) { updatingNum = true; box.setText(work[i].roundToInt().coerceIn(0, mx).toString()); updatingNum = false } }
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; addView(label); addView(sb, LinearLayout.LayoutParams(0, WRAP, 1f)); addView(box, LinearLayout.LayoutParams(dp(64), WRAP)) }
             into.addView(row); rows.add(Triple(label, sb, mx))
         }
-        sliderRows = rows
+        sliderRows = rows; numBoxes = boxes
     }
 
     private val sliderTag = Any()
+    private var numBoxes: List<EditText> = emptyList()
+    private var updatingNum = false
 
     private fun refreshSliders() {
         chans[mode].forEachIndexed { i, (name, _) ->
             val (label, sb, mx) = sliderRows.getOrNull(i) ?: return@forEachIndexed
             sb.progress = work[i].roundToInt().coerceIn(0, mx); label.text = "$name ${work[i].roundToInt()}"
+            numBoxes.getOrNull(i)?.let { b -> if (!b.hasFocus()) { updatingNum = true; b.setText(work[i].roundToInt().coerceIn(0, mx).toString()); updatingNum = false } }
         }
     }
 
@@ -352,6 +377,18 @@ class ColorPickerUi(private val h: ColorHost) {
         rd.addView(TextView(ctx).apply { text = "  R ${by[0]}  G ${by[1]}  B ${by[2]}   ${ColorSpaces.hex(by)}"; textSize = 13f; setTextColor(Theme.WHITE) })
         spacePage.addView(rd)
         spacePage.addView(txt(if (spaceSel == Space.SRGB) "Same as the HEX at the top." else "Every sRGB colour fits inside this space, so nothing is lost. The values are what another app set to this space needs.", 11f, Theme.MUTED))
+        spacePage.addView(txt("The same colour in the other colour models", 12f).apply { setPadding(0, dp(12), 0, dp(2)) })
+        val hsv = ColorMath.toHsv(cur); val hsl = ColorMath.toHsl(cur); val cmyk = ColorMath.toCmyk(cur)
+        fun pc(v: Float) = (v * 100f).roundToInt()
+        spacePage.addView(TextView(ctx).apply {
+            text = "RGB  ${ColorMath.r(cur)}, ${ColorMath.g(cur)}, ${ColorMath.b(cur)}\n" +
+                "HEX  ${ColorMath.toHex(cur)}\n" +
+                "HSV  H ${hsv[0].roundToInt()}°  S ${pc(hsv[1])} %  V ${pc(hsv[2])} %\n" +
+                "HSL  H ${hsl[0].roundToInt()}°  S ${pc(hsl[1])} %  L ${pc(hsl[2])} %\n" +
+                "CMYK  C ${pc(cmyk[0])} %  M ${pc(cmyk[1])} %  Y ${pc(cmyk[2])} %  K ${pc(cmyk[3])} %"
+            textSize = 13f; setTextColor(Theme.WHITE); setTextIsSelectable(true)
+        })
+        spacePage.addView(txt("CMYK here is the simple screen formula, not a printer profile.", 11f, Theme.MUTED))
         spacePage.addView(txt("Type a colour from this space", 12f).apply { setPadding(0, dp(12), 0, dp(2)) })
         val et = EditText(ctx).apply {
             setSingleLine(); setTextColor(Theme.WHITE); textSize = 14f; hint = "#RRGGBB"; setHintTextColor(Theme.MUTED); setText(spaceTyped)

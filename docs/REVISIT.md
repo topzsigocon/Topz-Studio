@@ -104,3 +104,6 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 
 ## AC. Select subject (0.35.0)
 - Not built: tap-to-pick an object (needs a SAM-style model such as MobileSAM, heavier), a portrait matting model (MODNet) for softer hair edges, selecting a layer instead of the flattened picture, edge-aware refinement, bundling the model inside the APK, GPU / NNAPI execution.
+
+## AD. Time-lapse and replay (0.36.0)
+- Not built: HD video (record larger frames), replay as a video file, stroke-by-stroke replay of brush strokes with their own speed (needs stored stroke data, not only history), adding music, choosing frame rate.
