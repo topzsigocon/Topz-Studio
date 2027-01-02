@@ -372,7 +372,7 @@ class WorkspaceActivity : AppCompatActivity() {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(pv.color); setStroke(dp(3), Theme.GOLD) }
         }
         cw.addView(dot, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
-        cw.setOnClickListener { colorDialog() }
+        cw.setOnClickListener { quickColor.show(cw) }
         colorBtn = dot
         bar.addView(cw, lp(dp(56), MATCH))
         return bar
@@ -470,7 +470,11 @@ class WorkspaceActivity : AppCompatActivity() {
         redoBtn?.alpha = if (pv.doc.history.canRedo) 1f else 0.35f
     }
 
-    private fun updateColorBtn() { (colorBtn?.background as? GradientDrawable)?.setColor(pv.color) }
+    private fun updateColorBtn() {
+        (colorBtn?.background as? GradientDrawable)?.setColor(pv.color)
+        if (quickColorReady) quickColor.refresh()
+    }
+    private var quickColorReady = false
 
     private fun toggleLayers() {
         pv.endTransform(true)
@@ -1634,9 +1638,9 @@ class WorkspaceActivity : AppCompatActivity() {
     /** The second ("back") colour: swapped with the front colour in the colour picker. Kept between sessions. */
     private var bgColor: Int = 0xFFFFFFFF.toInt()
 
-    private val colorPicker: ColorPickerUi by lazy {
+    private val colorHost: ColorHost by lazy {
         bgColor = try { prefs.getString("bg_color", null)?.toLong(16)?.toInt() ?: bgColor } catch (e: Exception) { bgColor }
-        ColorPickerUi(object : ColorHost {
+        object : ColorHost {
             override val activity: android.app.Activity get() = this@WorkspaceActivity
             override fun fg() = pv.color
             override fun setFg(c: Int) { setColor(c) }
@@ -1659,10 +1663,18 @@ class WorkspaceActivity : AppCompatActivity() {
             }
             override fun pickFile(cb: (Uri) -> Unit) { fileCb = cb; actionFileLauncher.launch(arrayOf("*/*")) }
             override fun pickFromCanvas() { pv.tool = Tool.PICKER; refreshToolStates(); refreshQuick(); msg("Touch the canvas to pick a colour") }
-        })
+        }
     }
 
+    private val colorPicker: ColorPickerUi by lazy { ColorPickerUi(colorHost) }
+
     private fun colorDialog() { colorPicker.show() }
+
+    /** Small colour card beside the colour button (does not dim or block the canvas). */
+    private val quickColor: QuickColorUi by lazy {
+        quickColorReady = true
+        QuickColorUi(colorHost) { colorDialog() }
+    }
 
     // ---- file menu ----
     private fun fileMenu() {

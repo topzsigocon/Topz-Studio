@@ -1,4 +1,8 @@
-# Current progress — v0.36.0
+# Current progress — v0.37.0
+
+v0.37.0: quick colour pop-up (QuickColorUi). Not run on a device.
+
+# Previous batch — v0.36.0
 
 v0.36.0: MP4 time-lapse, history replay, number boxes + CMYK/HSV readout. 0.35.4 (ghost outline fix) confirmed by the user. Needs a device test: MP4 (encoder differences between phones), replay.
 
