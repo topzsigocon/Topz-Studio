@@ -88,6 +88,7 @@ class WorkspaceActivity : AppCompatActivity() {
     private var undoBtn: View? = null
     private var redoBtn: View? = null
     private var colorBtn: View? = null
+    private var guidesBtn: View? = null
     private var quickHolder: LinearLayout? = null
     private var layersOpen: Boolean? = null     // null = default for the orientation
     private var layersPanelBacking: LinearLayout? = null
@@ -158,6 +159,7 @@ class WorkspaceActivity : AppCompatActivity() {
         const val MENU = "M4 6h16|M4 12h16|M4 18h10"
         const val CLOSE = "M6 6l12 12|M18 6L6 18"
         const val EYE = "M2 12c3-6 7-7 10-7s7 1 10 7c-3 6-7 7-10 7S5 18 2 12z|@M11 11h2v2h-2z"
+        const val GUIDES = "M4 4h16v16H4z|M4 9.3h16|M4 14.7h16|M9.3 4v16|M14.7 4v16"
         const val LOCK = "M6 11h12v9H6z|M8 11V8c0-3 8-3 8 0v3"
     }
 
@@ -320,6 +322,11 @@ class WorkspaceActivity : AppCompatActivity() {
         bar.addView(iconBtn(Ic.LAYERS) { toggleLayers() }, lp(dp(44), dp(44)))
         undoBtn = iconBtn(Ic.UNDO) { pv.undo() }.also { bar.addView(it, lp(dp(44), dp(44))) }
         redoBtn = iconBtn(Ic.REDO) { pv.redo() }.also { bar.addView(it, lp(dp(44), dp(44))) }
+        guidesBtn = iconBtn(Ic.GUIDES) { guidesDialog() }.also {
+            it.setOnLongClickListener { msg("Guides: " + pv.guides.summary()); true }
+            bar.addView(it, lp(dp(44), dp(44)))
+        }
+        updateGuidesBtn()
         bar.addView(iconBtn(Ic.VECTOR) { startActivity(Intent(this, MainActivity::class.java)) }, lp(dp(44), dp(44)))
         wrap.addView(bar, lp(MATCH, dp(48)))
         wrap.addView(View(this).apply { setBackgroundColor(0x55D4AF37) }, lp(MATCH, dp(1)))
@@ -405,13 +412,13 @@ class WorkspaceActivity : AppCompatActivity() {
                 } else {
                     col.addView(size, lp(MATCH, WRAP)); col.addView(opacity, lp(MATCH, WRAP))
                 }
-                val gr = FlowLayout(this)
-                gr.addView(chip("Guides: " + pv.guides.summary()) { guidesDialog() }, mlp(0, dp(4), dp(6), dp(4)))
+                // the Guides switch now lives in the top bar (grid icon); only the ruler chips stay here
                 if (pv.guides.ruler != com.topz.studio.guide.RulerType.OFF) {
+                    val gr = FlowLayout(this)
                     gr.addView(chip("Edit ruler: " + if (pv.rulerEdit) "on" else "off") { pv.rulerEdit = !pv.rulerEdit; refreshQuick() }, mlp(0, dp(4), dp(6), dp(4)))
                     gr.addView(chip("Reset ruler") { pv.resetRuler() }, mlp(0, dp(4), dp(6), dp(4)))
+                    col.addView(gr, lp(MATCH, WRAP))
                 }
-                col.addView(gr, lp(MATCH, WRAP))
             }
             Tool.FILL -> {
                 col.addView(slider("Tolerance", 0, 128, pv.fillTolerance) { pv.fillTolerance = it }, lp(MATCH, WRAP))
@@ -1722,12 +1729,20 @@ class WorkspaceActivity : AppCompatActivity() {
     private fun loadGuides() {
         val keys = listOf("sym", "segments", "grid", "gridSpacing", "show", "ruler")
         pv.guides = com.topz.studio.guide.DrawingGuides.fromMap(keys.associateWith { prefs.getString("guide_$it", null) })
+        updateGuidesBtn()
     }
 
     private fun saveGuides() {
         val e = prefs.edit(); for ((k, v) in pv.guides.toMap()) e.putString("guide_$k", v); e.apply()
         pv.guides = pv.guides   // redraw and rebuild the grid
+        updateGuidesBtn()
         refreshQuick()
+    }
+
+    /** The top-bar Guides icon shows a soft gold plate while any guide (symmetry, grid, ruler) is on. */
+    private fun updateGuidesBtn() {
+        val on = pv.guides.summary() != "Off"
+        guidesBtn?.background = if (on) rounded(Theme.MED_GRAY, 8) else null
     }
 
     private fun guidesDialog() {

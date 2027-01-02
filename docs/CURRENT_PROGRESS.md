@@ -1,4 +1,8 @@
-# Current progress — v0.37.3
+# Current progress — v0.37.4
+
+v0.37.4: Guides icon in the top bar, chip removed from the brush panel. 0.37.3 quick colour card (Swatches / Mix) confirmed on the phone by screenshot. Not run on a device.
+
+# Previous batch — v0.37.3
 
 v0.37.3: quick colour card split into Swatches / Mix tabs; duplicated block from 0.37.2 removed. Not run on a device.
 

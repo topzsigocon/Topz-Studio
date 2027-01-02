@@ -1,4 +1,5 @@
 # Test report — v0.29.3 (real results only)
+0.37.4: top-bar Guides icon (View code). Syntax check clean on WorkspaceActivity. NOT compiled or run on a device.
 0.37.3: QuickColorUi tabs (View code). Syntax check clean; the only declaration of each local was checked by reading. NOT compiled or run on a device.
 0.37.2: QuickColorUi changes (View code). Syntax check clean. NOT run on a device (position was seen working on the phone in 0.37.1).
 0.37.1: popup position change in QuickColorUi (View code). Syntax check clean. NOT run on a device.
