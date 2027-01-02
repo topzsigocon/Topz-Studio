@@ -114,9 +114,15 @@ class QuickColorUi(private val host: ColorHost, private val openFull: () -> Unit
         pw.elevation = ctx.dp(8).toFloat()
         pw.setOnDismissListener { popup = null; square = null; recentRow = null; fgDot = null; bgDot = null; swatchBox = null }
         popup = pw
-        // below the colour button, but never off the screen
-        pw.showAsDropDown(anchor, 0, 0, Gravity.START)
-        pw.update(anchor, 0, 0, w, -1)
+        // above the colour button (it sits at the bottom of the screen), never off the screen
+        val dm = ctx.resources.displayMetrics
+        col.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val loc = IntArray(2); anchor.getLocationOnScreen(loc)
+        val minTop = ctx.dp(70)
+        val h = minOf(col.measuredHeight, loc[1] - minTop - ctx.dp(4))
+        val y = maxOf(minTop, loc[1] - h - ctx.dp(4))
+        pw.height = h
+        pw.showAtLocation(anchor.rootView, Gravity.TOP or Gravity.START, maxOf(ctx.dp(8), dm.widthPixels - w - ctx.dp(8)), y)
     }
 
     private fun fillSwatches(nameView: TextView) {

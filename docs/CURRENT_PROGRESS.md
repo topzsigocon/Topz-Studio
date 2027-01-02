@@ -1,4 +1,8 @@
-# Current progress — v0.37.0
+# Current progress — v0.37.1
+
+v0.37.1: quick colour card now opens above the button (was off-screen). Not run on a device.
+
+# Previous batch — v0.37.0
 
 v0.37.0: quick colour pop-up (QuickColorUi). Not run on a device.
 
