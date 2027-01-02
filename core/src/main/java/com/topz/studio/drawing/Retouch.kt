@@ -12,11 +12,13 @@ import kotlin.math.roundToInt
 object Retouch {
     const val NONE = 0; const val DODGE = 1; const val BURN = 2; const val SATURATE = 3; const val DESATURATE = 4
     const val BLUR = 5; const val SHARPEN = 6; const val CLONE = 7
-    val MODES = intArrayOf(CLONE, DODGE, BURN, SATURATE, DESATURATE, BLUR, SHARPEN)
+    /** Healing modes work on a whole stroke when the finger lifts (see [Heal]), not dab by dab. */
+    const val HEAL = 8; const val SPOT = 9
+    val MODES = intArrayOf(CLONE, HEAL, SPOT, DODGE, BURN, SATURATE, DESATURATE, BLUR, SHARPEN)
 
     fun name(m: Int) = when (m) {
         DODGE -> "Dodge (lighten)"; BURN -> "Burn (darken)"; SATURATE -> "Sponge: saturate"; DESATURATE -> "Sponge: desaturate"
-        BLUR -> "Blur"; SHARPEN -> "Sharpen"; CLONE -> "Clone stamp"; else -> "?"
+        BLUR -> "Blur"; SHARPEN -> "Sharpen"; CLONE -> "Clone stamp"; HEAL -> "Healing brush"; SPOT -> "Spot heal"; else -> "?"
     }
 
     /** 1 in the hard core, falling smoothly to 0 at the edge of the dab. */

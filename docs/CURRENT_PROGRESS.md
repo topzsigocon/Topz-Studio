@@ -1,4 +1,12 @@
-# Current progress — v0.38.0
+# Current progress — v0.39.1
+
+v0.39.1: compile fix in Heal.kt (CI log). From now on the JVM checks run with `-language-version 1.9` (the CI's Kotlin 1.9.22 rules), which reproduces this error.
+
+# Previous batch — v0.39.0
+
+v0.39.0: Healing brush + Spot heal (Retouch tool). HealTest 5 methods pass on a JVM. 0.38.0 New brush… confirmed on the phone by screenshot. Not run on a device.
+
+# Previous batch — v0.38.0
 
 v0.38.0: New brush… in the brush library. 0.37.5 MP4 length fix confirmed on the phone (24.9 s for the 25 s option). Not run on a device.
 

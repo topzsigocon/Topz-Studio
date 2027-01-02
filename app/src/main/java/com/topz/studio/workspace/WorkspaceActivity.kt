@@ -428,7 +428,7 @@ class WorkspaceActivity : AppCompatActivity() {
             Tool.RETOUCH -> {
                 val b = pv.brush
                 col.addView(slider("Size", 1, 300, b.size.roundToInt().coerceIn(1, 300)) { b.size = it.toFloat() }, lp(MATCH, WRAP))
-                col.addView(slider(if (pv.retouchMode == Retouch.CLONE) "Opacity" else "Strength", 1, 100, (b.opacity * 100).roundToInt().coerceIn(1, 100)) { b.opacity = it / 100f }, lp(MATCH, WRAP))
+                col.addView(slider(if (pv.retouchMode == Retouch.CLONE || pv.retouchMode == Retouch.HEAL || pv.retouchMode == Retouch.SPOT) "Opacity" else "Strength", 1, 100, (b.opacity * 100).roundToInt().coerceIn(1, 100)) { b.opacity = it / 100f }, lp(MATCH, WRAP))
                 col.addView(slider("Softness", 0, 100, ((1f - b.hardness) * 100).roundToInt().coerceIn(0, 100)) { b.hardness = 1f - it / 100f }, lp(MATCH, WRAP))
                 val modes = FlowLayout(this)
                 for (m in Retouch.MODES) {
@@ -437,14 +437,17 @@ class WorkspaceActivity : AppCompatActivity() {
                         .apply { if (on) { setTextColor(Theme.ON_GOLD); background = rounded(Theme.GOLD, 8) } }, mlp(0, dp(4), dp(6), dp(4)))
                 }
                 col.addView(modes, lp(MATCH, WRAP))
-                if (pv.retouchMode == Retouch.CLONE) {
+                if (pv.retouchMode == Retouch.SPOT) {
+                    hint("Paint over the spot (a blemish, dust, a wire) a little bigger than it is, then lift your finger: the app looks nearby for the best matching place and heals the spot with its texture. Use a selection to limit it.")
+                } else if (pv.retouchMode == Retouch.CLONE || pv.retouchMode == Retouch.HEAL) {
                     val r = FlowLayout(this)
                     r.addView(chip(if (pv.settingSource) "Tap the picture to set the source…" else if (pv.cloneSrc == null) "Set source" else "Set new source") {
                         pv.settingSource = !pv.settingSource; refreshQuick()
                     }.apply { if (pv.settingSource) { setTextColor(Theme.ON_GOLD); background = rounded(Theme.GOLD, 8) } }, mlp(0, dp(4), dp(6), dp(4)))
                     if (pv.cloneSrc != null) r.addView(chip("Clear source") { pv.clearCloneSource(); refreshQuick() }, mlp(0, dp(4), dp(6), dp(4)))
                     col.addView(r, lp(MATCH, WRAP))
-                    hint("Tap 'Set source', tap the spot to copy from, then paint where the copy should go. The distance stays the same for the next strokes. It copies from the same layer.")
+                    hint(if (pv.retouchMode == Retouch.HEAL) "Tap 'Set source', tap a clean spot to copy from, then paint over the blemish and lift your finger: the texture comes from the source, the colour and light from around the blemish. The distance stays the same for the next strokes."
+                        else "Tap 'Set source', tap the spot to copy from, then paint where the copy should go. The distance stays the same for the next strokes. It copies from the same layer.")
                 } else hint("Paint over the area. The effect builds up with every pass. Use a selection to limit it.")
             }
             Tool.SELECT -> selectBar(col)

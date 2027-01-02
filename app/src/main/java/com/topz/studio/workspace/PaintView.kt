@@ -18,6 +18,8 @@ import com.topz.studio.drawing.Retouch
 import com.topz.studio.drawing.Brush
 import com.topz.studio.drawing.BrushLibrary
 import com.topz.studio.drawing.FloodFill
+import com.topz.studio.drawing.Heal
+import com.topz.studio.drawing.HealOps
 import com.topz.studio.drawing.PaintDocument
 import com.topz.studio.drawing.Selection
 import com.topz.studio.drawing.StrokeRenderer
@@ -202,6 +204,7 @@ class PaintView(ctx: Context) : View(ctx) {
     var transform: TransformSession? = null
         private set
     private val framePaint = Paint().apply { style = Paint.Style.STROKE; color = Theme.GOLD }
+    private val healPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = 0x77D4AF37 }
 
     // selection drag state (document coordinates)
     private var selDragging = false
@@ -471,7 +474,14 @@ class PaintView(ctx: Context) : View(ctx) {
         subjectOverlay?.let { c.drawBitmap(it, null, RectF(0f, 0f, doc.w.toFloat(), doc.h.toFloat()), overlayPaint) }
         subjectRing?.let { q -> framePaint.strokeWidth = 1.5f / scale; c.drawCircle(q.x, q.y, subjectRingR, framePaint) }
         if (guides.active) drawGuides(c)
-        if (tool == Tool.RETOUCH && retouchMode == Retouch.CLONE) cloneNow?.let { q ->
+        healPts?.let { pts ->
+            val path = Path(); path.moveTo(pts[0], pts[1])
+            var k = 2; while (k + 1 < pts.size) { path.lineTo(pts[k], pts[k + 1]); k += 2 }
+            if (pts.size == 2) path.lineTo(pts[0] + 0.01f, pts[1])
+            healPaint.strokeWidth = max(1f, brush.size)
+            c.drawPath(path, healPaint)
+        }
+        if (tool == Tool.RETOUCH && (retouchMode == Retouch.CLONE || retouchMode == Retouch.HEAL)) cloneNow?.let { q ->
             val r = 10f / scale
             framePaint.strokeWidth = 2f / scale
             c.drawCircle(q.x, q.y, r, framePaint); c.drawLine(q.x - r * 1.6f, q.y, q.x + r * 1.6f, q.y, framePaint); c.drawLine(q.x, q.y - r * 1.6f, q.x, q.y + r * 1.6f, framePaint)
@@ -647,6 +657,7 @@ class PaintView(ctx: Context) : View(ctx) {
             onMessage("Clone source set: now paint where the copy should go")
             invalidate(); ignoring = true; return
         }
+        if (tool == Tool.RETOUCH && (retouchMode == Retouch.HEAL || retouchMode == Retouch.SPOT)) { healDown(x, y); return }
         when (tool) {
             Tool.PICKER -> pick(x, y)
             Tool.HAND -> { hx = e.x; hy = e.y }
@@ -660,6 +671,87 @@ class PaintView(ctx: Context) : View(ctx) {
                 beginStroke(q.x, q.y, pr(e, e.pressure), tiltOf(e, -1), azOf(e, -1))
             }
         }
+    }
+
+    // ---- healing brush and spot heal: the marked area is healed when the finger lifts ----
+    private var healPts: ArrayList<Float>? = null
+
+    private fun healDown(x: Float, y: Float) {
+        val mode = retouchMode
+        val msg = checkLayer() ?: when {
+            maskEditing() -> "Retouch tools work on the layer, not on its mask"
+            mode == Retouch.HEAL && cloneSrc == null -> "Healing brush: tap 'Set source', then tap the spot to copy from"
+            else -> null
+        }
+        if (msg != null) { onMessage(msg); ignoring = true; return }
+        if (mode == Retouch.HEAL) {
+            val src = cloneSrc!!
+            val off = cloneOff ?: android.graphics.PointF(x - src.x, y - src.y).also { cloneOff = it }
+            cloneNow = android.graphics.PointF(x - off.x, y - off.y)
+        }
+        healPts = arrayListOf(x, y)
+        invalidate()
+    }
+
+    private fun healFinish() {
+        val pts = healPts ?: return
+        healPts = null
+        invalidate()
+        val l = doc.activeLayer()
+        val r = max(1f, brush.size / 2f)
+        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+        var k = 0; while (k + 1 < pts.size) { minX = min(minX, pts[k]); maxX = max(maxX, pts[k]); minY = min(minY, pts[k + 1]); maxY = max(maxY, pts[k + 1]); k += 2 }
+        val margin = max(8, (r * 0.6f).toInt() + 4)   // the ring of untouched pixels whose colours the healing matches
+        val x0 = max(0, floor(minX - r).toInt() - margin); val y0 = max(0, floor(minY - r).toInt() - margin)
+        val x1 = min(doc.w, floor(maxX + r).toInt() + 1 + margin); val y1 = min(doc.h, floor(maxY + r).toInt() + 1 + margin)
+        val w = x1 - x0; val h = y1 - y0
+        if (w < 4 || h < 4) return
+        if (w.toLong() * h > 2_000_000L) { onMessage("The marked area is too big: heal it in smaller parts"); return }
+        // the marked area as a soft mask
+        val mb = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val mc = Canvas(mb)
+        val mp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; strokeWidth = r * 2f }
+        val feather = min(max(1.5f, r * (1f - brush.hardness.coerceIn(0f, 1f)) * 0.6f), margin / 2f)   // the soft edge must stay inside the ring
+        mp.maskFilter = android.graphics.BlurMaskFilter(feather, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        val path = Path(); path.moveTo(pts[0] - x0, pts[1] - y0)
+        k = 2; while (k + 1 < pts.size) { path.lineTo(pts[k] - x0, pts[k + 1] - y0); k += 2 }
+        if (pts.size == 2) path.lineTo(pts[0] - x0 + 0.01f, pts[1] - y0)
+        mc.drawPath(path, mp)
+        val mpx = IntArray(w * h); mb.getPixels(mpx, 0, w, 0, 0, w, h); mb.recycle()
+        val strength = brush.opacity.coerceIn(0.05f, 1f)
+        val mask = FloatArray(w * h) { val v = (mpx[it] ushr 24) / 255f * strength; if (v < 0.01f) 0f else v }
+        doc.selection.mask?.let { sm ->
+            val sp = IntArray(w * h); sm.getPixels(sp, 0, w, x0, y0, w, h)
+            for (i in 0 until w * h) mask[i] *= (sp[i] ushr 24) / 255f
+        }
+        var marked = false
+        for (i in 0 until w * h) if (mask[i] > 0.01f) { marked = true; break }
+        if (!marked) return
+        val dst = IntArray(w * h); l.bmp.getPixels(dst, 0, w, x0, y0, w, h)
+        val src: IntArray
+        if (retouchMode == Retouch.HEAL) {
+            val o = cloneOff ?: return
+            val sx = x0 - o.x.roundToInt(); val sy = y0 - o.y.roundToInt()
+            if (sx < 0 || sy < 0 || sx + w > doc.w || sy + h > doc.h) { onMessage("The source is outside the picture: set a new source"); return }
+            src = IntArray(w * h); l.bmp.getPixels(src, 0, w, sx, sy, w, h)
+        } else {
+            // spot heal: look around for the place that looks most like the surroundings of the spot
+            val ext = max(w, h)
+            var grow = ext * 3
+            if ((w + 2L * grow) * (h + 2L * grow) > 4_000_000L) grow = ext * 2
+            val wx0 = max(0, x0 - grow); val wy0 = max(0, y0 - grow)
+            val wx1 = min(doc.w, x1 + grow); val wy1 = min(doc.h, y1 + grow)
+            val ww = wx1 - wx0; val wh = wy1 - wy0
+            val win = IntArray(ww * wh); l.bmp.getPixels(win, 0, ww, wx0, wy0, ww, wh)
+            val off = Heal.pickSource(win, ww, wh, mask, x0 - wx0, y0 - wy0, w, h, Heal.candidates(ext))
+            if (off == null) { onMessage("No place nearby fits this spot: use the Healing brush with a source you choose"); return }
+            src = IntArray(w * h)
+            for (yy in 0 until h) System.arraycopy(win, (y0 - wy0 + off[1] + yy) * ww + (x0 - wx0 + off[0]), src, yy * w, w)
+        }
+        val out = Heal.heal(dst, src, mask, w, h) ?: run { onMessage("Nothing to heal here"); return }
+        if (l.alphaLock) for (i in 0 until w * h) out[i] = (dst[i] and 0xFF000000.toInt()) or (out[i] and 0xFFFFFF)
+        val entry = HealOps.commit(l, x0, y0, w, h, out)
+        if (entry != null) { doc.history.push(entry); refresh(Rect(x0, y0, x1, y1)); onDocChanged() }
     }
 
     private fun checkLayer(): String? {
@@ -843,6 +935,12 @@ class PaintView(ctx: Context) : View(ctx) {
             subjectRing = android.graphics.PointF(x, y); sp.paint(x, y, false); invalidate(); return
         }
         if (rulerDrag != -9) { rulerMove(e); return }
+        healPts?.let { pts ->
+            for (i in 0 until e.historySize) { pts.add(dx(e.getHistoricalX(i), e.getHistoricalY(i))); pts.add(dy(e.getHistoricalX(i), e.getHistoricalY(i))) }
+            val x = dx(e.x, e.y); val y = dy(e.x, e.y); pts.add(x); pts.add(y)
+            cloneOff?.let { o -> if (retouchMode == Retouch.HEAL) cloneNow = android.graphics.PointF(x - o.x, y - o.y) }
+            invalidate(); return
+        }
         when (tool) {
             Tool.PICKER -> pick(dx(e.x, e.y), dy(e.x, e.y))
             Tool.HAND -> { panX += e.x - hx; panY += e.y - hy; hx = e.x; hy = e.y; invalidate() }
@@ -879,6 +977,7 @@ class PaintView(ctx: Context) : View(ctx) {
 
     private fun up(e: MotionEvent) {
         subjectPainter?.let { it.lift(); subjectRing = null; invalidate(); return }
+        if (healPts != null) { healFinish(); return }
         if (rulerDrag != -9) { rulerDrag = -9; return }
         if (tool == Tool.TRANSFORM) return
         if (tool == Tool.SELECT) { selectUp(dx(e.x, e.y), dy(e.x, e.y)); return }
@@ -908,6 +1007,7 @@ class PaintView(ctx: Context) : View(ctx) {
 
     private fun cancelStroke() {
         if (subjectPainter != null) { subjectPainter?.cancel(); subjectRing = null; invalidate() }
+        if (healPts != null) { healPts = null; invalidate() }
         snapped = null
         rulerDrag = -9
         removeCallbacks(shapeHold)

@@ -107,3 +107,8 @@ Before starting a batch, check whether it unblocks an item here. When an item is
 
 ## AD. Time-lapse and replay (0.36.0)
 - Not built: HD video (record larger frames), replay as a video file, stroke-by-stroke replay of brush strokes with their own speed (needs stored stroke data, not only history), adding music, choosing frame rate.
+
+## AE. Healing (0.39.0)
+- Built: Healing brush (manual source, like Clone) and Spot heal (source picked automatically). Both heal the whole marked stroke when the finger lifts (Poisson / membrane matching of colour and light; the source's texture is kept).
+- Limits: no live preview while painting (only the gold marking); the marked area is limited to about 2 megapixels per stroke; the solver works on a coarse grid for big areas (smooth colours, fine detail comes from the source); spot heal compares colours of the ring around the spot (not texture statistics) and looks up to 3 times the spot size away; transparent pixels are only blended by alpha (not healed); it works on the flattened active layer only (no "sample all layers").
+- Not built: Patch tool (select an area, drag to a better place), Content-aware fill / remove object (needs patch-based synthesis or an inpainting model; candidate: LaMa-type model through ONNX Runtime, heavy for 4 GB phones), red-eye, liquify / warp, frequency separation helper, heal from all layers, live heal preview.

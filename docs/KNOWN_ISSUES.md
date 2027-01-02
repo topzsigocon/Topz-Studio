@@ -49,3 +49,4 @@
 
 - MP4 (0.36.0): frames are only 480 px (what the recording keeps), so the video is small; encoders differ between phones (flexible YUV input is used, 16-aligned size); video has no sound. Replay: shows what the undo history holds; every step redraws the canvas, so a big canvas plays slower than asked; the drawing is marked as changed afterwards.
 - 0.37.0 quick colour card: untested on a device; it is not focusable, so Back closes the screen, not the card (close it with ✕ or the colour button). Layout on very small screens not checked.
+- 0.39.0 healing: no live preview, ~2 MP per stroke, spot heal picks by colour only; untested on a device.

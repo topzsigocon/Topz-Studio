@@ -1,4 +1,6 @@
 # Test report — v0.29.3 (real results only)
+0.39.1: HealTest (5 methods) ALL PASS on a JVM compiled with -language-version 1.9 (which also reproduces the 0.39.0 CI error). Android files syntax-checked only.
+0.39.0: HealTest (5 methods: blemish on a gradient disappears and the outside stays untouched; a brighter source takes the tone of the surroundings but keeps its texture; large area on the coarse grid; nothing / everything marked; spot-heal source picking) ALL PASS on a JVM. Syntax check clean on PaintView, WorkspaceActivity, Retouch, HealOps. The PaintView code (mask drawing, layer pixel reads, undo) is Android code: NOT compiled or run on a device.
 0.38.0: New brush (Android dialog code, cannot be unit-tested on a JVM). Syntax check clean on WorkspaceActivity. NOT compiled or run on a device. 0.37.5 MP4 (25 s option) checked from the phone file: 24.9 s, 597 frames, H.264 272x480.
 0.37.5: VideoMathTest (now 5 methods incl. shortDrawingsAreSlowedDown) ALL PASS on a JVM. Syntax check clean on Timelapse. MP4 files from the phone (0.36.0) checked with ffprobe/ffmpeg: H.264 High, 272x480, 24 fps, decode without error. NOT run on a device after the length change.
 0.37.4: top-bar Guides icon (View code). Syntax check clean on WorkspaceActivity. NOT compiled or run on a device.
