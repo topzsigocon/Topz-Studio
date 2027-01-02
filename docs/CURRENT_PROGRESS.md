@@ -1,4 +1,8 @@
-# Current progress — v0.37.4
+# Current progress — v0.37.5
+
+v0.37.5: MP4 length follows the chosen time. 0.36.0 MP4 export and Replay confirmed working on the OPPO A72 (user files checked with ffprobe / ffmpeg: valid H.264, decodes, correct content). Not run on a device after this change.
+
+# Previous batch — v0.37.4
 
 v0.37.4: Guides icon in the top bar, chip removed from the brush panel. 0.37.3 quick colour card (Swatches / Mix) confirmed on the phone by screenshot. Not run on a device.
 

@@ -13,8 +13,8 @@
    "size": 8733
   },
   "README.md": {
-   "sha1": "7be0342767558949864e9915ecffa8c66bdb4c79",
-   "size": 16309
+   "sha1": "1fd212a5bb0d1e4f03e07c9c7d33b949d0c3624e",
+   "size": 16389
   },
   ".gitignore": {
    "sha1": "e2ef45f73978f6b16630c218dab704a13f35f568",
@@ -37,7 +37,7 @@
    "size": 3668
   },
   "app/build.gradle.kts": {
-   "sha1": "ace8dce3e5863583b81097f0f42ee85676ea7e31",
+   "sha1": "18756e52c328ef7a3e5f9d692837ebc61845f951",
    "size": 1969
   },
   "app/src/main/AndroidManifest.xml": {
@@ -77,8 +77,8 @@
    "size": 18800
   },
   "app/src/main/java/com/topz/studio/workspace/Timelapse.kt": {
-   "sha1": "2cdfb4bddad492f600def85bd109211c10a10f52",
-   "size": 6057
+   "sha1": "c8e3eb004d04ab6a2209ec2a431b5c56254db8a1",
+   "size": 6178
   },
   "app/src/main/java/com/topz/studio/workspace/Theme.kt": {
    "sha1": "80d1aec7a351672f1ff30932cad1d19cbac40d34",
@@ -177,7 +177,7 @@
    "size": 733
   },
   "docs/CHECKPOINT.md": {
-   "sha1": "3975782370ce51b68a24c299c2664b1bdca72abe",
+   "sha1": "e8883d8111887ecd2b28245be67af487cc3485f9",
    "size": 163
   },
   "docs/PROJECT_OVERVIEW.md": {
@@ -185,20 +185,20 @@
    "size": 679
   },
   "docs/CURRENT_PROGRESS.md": {
-   "sha1": "8d5998cdf6d3ad69499bf68cd9fcf69624d6e283",
-   "size": 23690
+   "sha1": "9c6ff9fa45c99e5cc8af4bfe371643fd89f7620d",
+   "size": 23951
   },
   "docs/TEST_REPORT.md": {
-   "sha1": "53bf39d16f229e8d5826d0d2d583edaf9f57b1de",
-   "size": 28128
+   "sha1": "0bb714f8790bbbc7c72d51386527839d16fcf5e5",
+   "size": 28410
   },
   "docs/ARCHITECTURE.md": {
    "sha1": "a8f7b5e47313fd7fb7b9d8fbbf0e8a8689385e15",
    "size": 601
   },
   "docs/CHANGELOG.md": {
-   "sha1": "da8083d4f97810cf826c7469658bcd05441f99a9",
-   "size": 31899
+   "sha1": "b76fd751f38a27de39ef4dd5c40df6cc66f1ffbd",
+   "size": 32384
   },
   "docs/VECTOR_ENGINE.md": {
    "sha1": "0443030ff451c79c61fe631ad4038e1335f75ddb",
@@ -269,8 +269,8 @@
    "size": 9363
   },
   "core/src/test/java/com/topz/studio/timelapse/VideoMathTest.kt": {
-   "sha1": "c4f55e13019e84cedb498b541ea5449f6902affe",
-   "size": 2225
+   "sha1": "5d72ceee58931b7fec1ba3ae70b02f0cf2ddb21e",
+   "size": 2623
   },
   "core/src/test/java/com/topz/studio/vector/TextWarpTest.kt": {
    "sha1": "558e9dca5b4ec084df24c9ea42abf098e75eb591",
@@ -449,8 +449,8 @@
    "size": 6570
   },
   "core/src/main/java/com/topz/studio/timelapse/VideoMath.kt": {
-   "sha1": "43fb55b33c7f8ba42431c5728aa703f1db7508d8",
-   "size": 2445
+   "sha1": "82b8e6a9dd634a9603698cc6fdcc39ed13dba665",
+   "size": 2832
   },
   "core/src/main/java/com/topz/studio/vector/Fonts.kt": {
    "sha1": "d60d9380288e5267363270db71dbc8749329a54b",
@@ -517,13 +517,15 @@
    "size": 7586
   }
  },
- "total_bytes": 1875854,
+ "total_bytes": 1877868,
  "count": 129,
  "added": [],
  "changed": [
   "README.md",
   "app/build.gradle.kts",
-  "app/src/main/java/com/topz/studio/workspace/WorkspaceActivity.kt",
+  "app/src/main/java/com/topz/studio/workspace/Timelapse.kt",
+  "core/src/main/java/com/topz/studio/timelapse/VideoMath.kt",
+  "core/src/test/java/com/topz/studio/timelapse/VideoMathTest.kt",
   "docs/CHANGELOG.md",
   "docs/CHECKPOINT.md",
   "docs/CURRENT_PROGRESS.md",

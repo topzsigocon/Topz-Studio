@@ -23,6 +23,13 @@ class VideoMathTest {
         assertTrue("rate cap", VideoMath.bitRate(4000, 4000, 60) == 8_000_000)
     }
 
+    @Test fun shortDrawingsAreSlowedDown() {
+        assertTrue("86 steps in 25 s", VideoMath.repeatPerFrame(600, 86) == 6)
+        assertTrue("many steps", VideoMath.repeatPerFrame(600, 600) == 1 && VideoMath.repeatPerFrame(144, 1000) == 1)
+        assertTrue("two steps are capped", VideoMath.repeatPerFrame(600, 2) == 24)
+        assertTrue("none", VideoMath.repeatPerFrame(600, 0) == 1)
+    }
+
     @Test fun yuvOfWhiteBlackRedGreenBlue() {
         fun one(c: Int): IntArray { val r = VideoMath.toYuv420(IntArray(4) { c }, 2, 2); return intArrayOf(b(r.y[0]), b(r.u[0]), b(r.v[0])) }
         val white = one(0xFFFFFFFF.toInt()); val black = one(0xFF000000.toInt())

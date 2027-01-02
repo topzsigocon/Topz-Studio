@@ -14,6 +14,13 @@ object VideoMath {
     /** How many times the last frame is shown so the finished picture stays for [holdMs] milliseconds. */
     fun holdFrames(holdMs: Int, fps: Int): Int = maxOf(1, holdMs * fps / 1000)
 
+    /**
+     * How many times each picture is shown so that [n] pictures fill about [target] frames (a short drawing with few
+     * steps then gets a slower video instead of a very short one). At least 1; at most [maxRepeat] (1 s at 24 fps).
+     */
+    fun repeatPerFrame(target: Int, n: Int, maxRepeat: Int = 24): Int =
+        if (n <= 0) 1 else (target / n).coerceIn(1, maxRepeat)
+
     class Yuv(val y: ByteArray, val u: ByteArray, val v: ByteArray)
 
     /**

@@ -110,11 +110,12 @@ class Timelapse(private val root: File) {
         val (w, h) = TimelapseMath.fit(first.width, first.height, maxSide)
         val mp4 = Mp4Writer(fd, w, h, fps)
         var written = 0; var ok = false
+        val rep = com.topz.studio.timelapse.VideoMath.repeatPerFrame(TimelapseMath.framesFor(seconds, fps), pick.size)
         try {
             for ((n, i) in pick.withIndex()) {
                 val b = if (n == 0) first else BitmapFactory.decodeFile(all[i].path) ?: continue
                 val scaled = if (b.width == w && b.height == h) b else Bitmap.createScaledBitmap(b, w, h, true)
-                mp4.addFrame(scaled, if (n == pick.lastIndex) com.topz.studio.timelapse.VideoMath.holdFrames(1500, fps) else 1)   // the finished picture stays for 1.5 s
+                mp4.addFrame(scaled, if (n == pick.lastIndex) com.topz.studio.timelapse.VideoMath.holdFrames(1500, fps) else rep)   // the finished picture stays for 1.5 s
                 written++
                 if (scaled !== b) scaled.recycle()
                 b.recycle()
