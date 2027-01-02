@@ -1,4 +1,6 @@
 # Test report — v0.29.3 (real results only)
+0.37.3: QuickColorUi tabs (View code). Syntax check clean; the only declaration of each local was checked by reading. NOT compiled or run on a device.
+0.37.2: QuickColorUi changes (View code). Syntax check clean. NOT run on a device (position was seen working on the phone in 0.37.1).
 0.37.1: popup position change in QuickColorUi (View code). Syntax check clean. NOT run on a device.
 0.37.0: QuickColorUi is Android View code, cannot be unit-tested on a JVM. Syntax check clean on QuickColorUi and WorkspaceActivity. NOT compiled or run on a device.
 0.36.0: VideoMathTest (4 methods: size alignment, time stamps / rates, YUV of white, black, red, blue and transparent, plane sizes) ALL PASS on a JVM. Syntax check clean on Mp4Writer, Timelapse, PaintView, WorkspaceActivity, ColorPickerUi. NOT compiled against the Android media APIs (no SDK); MP4 encoding, replay and the number boxes are NOT run on a device.

@@ -1,4 +1,12 @@
-# Current progress — v0.37.1
+# Current progress — v0.37.3
+
+v0.37.3: quick colour card split into Swatches / Mix tabs; duplicated block from 0.37.2 removed. Not run on a device.
+
+# Previous batch — v0.37.2
+
+v0.37.2: quick colour card: recent colours debounced, Full picker button visible. Not run on a device.
+
+# Previous batch — v0.37.1
 
 v0.37.1: quick colour card now opens above the button (was off-screen). Not run on a device.
 
