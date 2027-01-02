@@ -1,4 +1,8 @@
-# Current progress — v0.37.5
+# Current progress — v0.38.0
+
+v0.38.0: New brush… in the brush library. 0.37.5 MP4 length fix confirmed on the phone (24.9 s for the 25 s option). Not run on a device.
+
+# Previous batch — v0.37.5
 
 v0.37.5: MP4 length follows the chosen time. 0.36.0 MP4 export and Replay confirmed working on the OPPO A72 (user files checked with ffprobe / ffmpeg: valid H.264, decodes, correct content). Not run on a device after this change.
 

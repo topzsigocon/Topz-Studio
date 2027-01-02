@@ -1358,6 +1358,15 @@ class WorkspaceActivity : AppCompatActivity() {
         col.addView(manage, lp(MATCH, WRAP))
         col.addView(list, lp(MATCH, WRAP).also { it.setMargins(0, dp(8), 0, 0) })
         val acts = FlowLayout(this)
+        acts.addView(chip("New brush…") {
+            nameDialog("New brush", "My brush") { n ->
+                val g = if (isUserGroup(libCategory)) libCategory else BrushGroups.DEFAULT
+                // a plain round brush to build on; the editor opens at once and keeps the changes in this library entry
+                val nb = BrushLibrary.addUser(Brush(name = n, category = g, size = 12f, hardness = 0.9f, spacing = 0.06f, smoothing = 0.2f))
+                saveBrushes(); useBrush(nb); newBrushRef = nb
+                dlg?.dismiss(); brushEditor()
+            }
+        }, mlp(0, dp(10), dp(6), 0))
         acts.addView(chip("Edit current") { dlg?.dismiss(); brushEditor() }, mlp(0, dp(10), dp(6), 0))
         acts.addView(chip("Save current as…") {
             nameDialog("Save brush as", pv.brush.name) { n ->
@@ -1558,9 +1567,20 @@ class WorkspaceActivity : AppCompatActivity() {
                     BrushLibrary.addUser(b.copy(name = n, category = "Custom")); saveBrushes(); msg("Saved to Custom")
                 }
             }
-            .setOnDismissListener { refreshQuick() }
+            .setOnDismissListener {
+                // a brush made with "New brush…": keep what was changed in its library entry
+                newBrushRef?.let { r ->
+                    val i = BrushLibrary.user.indexOfFirst { it === r }
+                    if (i >= 0) { BrushLibrary.user[i] = pv.brush.copy(name = r.name, category = r.category, builtIn = false, eraser = false); saveBrushes() }
+                }
+                newBrushRef = null
+                refreshQuick()
+            }
             .show()
     }
+
+    /** The library entry of a brush that was just made with "New brush…" (its editor saves into it when closed). */
+    private var newBrushRef: Brush? = null
 
     private fun importBrushes(uri: Uri) {
         Thread {
